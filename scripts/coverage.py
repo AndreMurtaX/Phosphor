@@ -617,10 +617,8 @@ def main():
         # If any of these is ever implemented, its entry stops matching and this
         # gate fails, naming the line to delete -- which is right, because the
         # sentence beside it would have become false on the same day.
-        ('README.md', 'regex_replace$'): 'DELIBERATE: a Plan9Basic name, said here to be absent',
         ('README.md', 'regex_escape$'): 'DELIBERATE: a Plan9Basic name, said here to be absent',
         ('README.md', 'regex_isvalid'): 'DELIBERATE: a Plan9Basic name, said here to be absent',
-        ('docs/decisions.md', 'regex_replace$'): 'DELIBERATE: a Plan9Basic name, said here to be absent',
         ('docs/decisions.md', 'regex_escape$'): 'DELIBERATE: a Plan9Basic name, said here to be absent',
         ('docs/decisions.md', 'regex_isvalid'): 'DELIBERATE: a Plan9Basic name, said here to be absent',
         ('docs/decisions.md', 'regex_match'): 'DELIBERATE: a Plan9Basic name, said here to be absent',

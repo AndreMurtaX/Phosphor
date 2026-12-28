@@ -1793,9 +1793,12 @@ procedure TPhosphorCompiler.ParseFor;
 var
   ln, condStart, jFalse, incPoint, afterLoop: Integer;
   endVar: THiddenSlot;
+  stepVar: THiddenSlot;     // where a step that is not a literal is kept
   step: TValue;
   down: Boolean;
   neg: Boolean;
+  literal: Boolean;
+  stepStart, jUp, jTest: Integer;
   vname: String;
 begin
   ln := FLex.Cur().Line;
@@ -1819,12 +1822,18 @@ begin
   ParseExpr();                                     // end value
   EmitStoreHidden(endVar, ln);
 
-  // STEP: optional numeric literal (possibly negative); default +1
+  { STEP: a signed literal, or any expression; default +1. The literal keeps a form
+    of its own because its sign is known here, so the loop tests one direction. An
+    expression is evaluated ONCE, after the bound and like it, and the loop asks its
+    sign each time round. }
   step := ValInt(1);
   down := False;
+  literal := True;
+  stepVar := endVar;       // unused unless the step is an expression
   if IsKeyword('step') then
   begin
     FLex.Advance();
+    stepStart := FLex.Mark();
     neg := False;
     if FLex.Cur().Kind = tkMinus then begin neg := True; FLex.Advance(); end
     else if FLex.Cur().Kind = tkPlus then FLex.Advance();
@@ -1838,8 +1847,19 @@ begin
       if neg then step := ValDouble(-FLex.Cur().DblVal) else step := ValDouble(FLex.Cur().DblVal);
       FLex.Advance();
     end
-    else begin Fail('for step must be a numeric literal', FLex.Cur().Line); Exit; end;
-    down := AsDouble(step) < 0;
+    else literal := False;
+    // `step 2` is a literal; `step 2 * k` only begins with one.
+    if not (FLex.Cur().Kind in [tkEOL, tkColon, tkEOF]) then literal := False;
+    if literal then
+      down := AsDouble(step) < 0
+    else
+    begin
+      FLex.Reset(stepStart);
+      ParseExpr();
+      if FFailed then Exit;
+      stepVar := NewHidden(vtNumber);
+      EmitStoreHidden(stepVar, ln);
+    end;
   end;
 
   PushLoop();
@@ -1847,15 +1867,36 @@ begin
     error purposes -- see EmitLoopBoundary. Two boundaries, not one: `resume`
     after a fault in the check must not run the increment a second time. }
   condStart := EmitLoopBoundary(ln);
-  EmitLoadVar(vname, ln);
-  EmitLoadHidden(endVar, ln);
-  if down then FProg.Emit(opGE, 0, 0, ln) else FProg.Emit(opLE, 0, 0, ln);
+  if literal then
+  begin
+    EmitLoadVar(vname, ln);
+    EmitLoadHidden(endVar, ln);
+    if down then FProg.Emit(opGE, 0, 0, ln) else FProg.Emit(opLE, 0, 0, ln);
+  end
+  else
+  begin
+    // if step < 0 then v >= bound else v <= bound
+    EmitLoadHidden(stepVar, ln);
+    FProg.Emit(opPushConst, FProg.Consts.Add(ValInt(0)), 0, ln);
+    FProg.Emit(opLT, 0, 0, ln);
+    jUp := FProg.Emit(opJumpIfFalse, 0, 0, ln);
+    EmitLoadVar(vname, ln);
+    EmitLoadHidden(endVar, ln);
+    FProg.Emit(opGE, 0, 0, ln);
+    jTest := FProg.Emit(opJump, 0, 0, ln);
+    FProg.Patch(jUp, FProg.Count);
+    EmitLoadVar(vname, ln);
+    EmitLoadHidden(endVar, ln);
+    FProg.Emit(opLE, 0, 0, ln);
+    FProg.Patch(jTest, FProg.Count);
+  end;
   jFalse := FProg.Emit(opJumpIfFalse, 0, 0, ln);
   ParseBlockUntil(['next']);
   if FFailed then Exit;
   incPoint := EmitLoopBoundary(ln);              // continue jumps to the increment
   EmitLoadVar(vname, ln);
-  FProg.Emit(opPushConst, FProg.Consts.Add(step), 0, ln);
+  if literal then FProg.Emit(opPushConst, FProg.Consts.Add(step), 0, ln)
+  else EmitLoadHidden(stepVar, ln);
   FProg.Emit(opAdd, 0, 0, ln);
   EmitStoreVar(vname, ln);
   FProg.Emit(opJump, condStart, 0, ln);

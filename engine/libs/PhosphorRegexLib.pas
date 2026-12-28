@@ -1027,6 +1027,132 @@ begin
   if sl <> nil then Result := ValHandle(RegisterHandle(sl));
 end;
 
+{ regex_replace$(pattern$, text$, with$): every match replaced. with$ may name
+  groups -- $0 to $9, or a number in braces after the dollar -- and $$ is a dollar
+  sign; any other dollar is itself. A group the pattern does not have, or that took
+  no part in the match, is '', the answer regex_group$ gives.
+
+  NOT TRegExpr.Replace, for three reasons. Its template language also reads case
+  modes and a backslash escape, which would make a Windows path in with$ mean
+  something. Nothing in it can be charged. And over UTF-8 it matches nothing at
+  every BYTE, so an empty match lands inside a character and splits it.
+
+  The result grows by doubling: appending match by match to a String copies all of
+  it each time the heap cannot extend it in place. }
+function t_regex_replace(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  r: TRegExpr;
+  text, tmpl, buf: String;
+  used, prev, at, len: Integer;
+  spent: Boolean;
+
+  // The bytes of AFrom from AStart, ACount of them; False once the budget is gone.
+  function Put(const AFrom: String; AStart, ACount: Integer): Boolean;
+  begin
+    if ACount <= 0 then Exit(True);
+    Result := BudgetCharge(ACount);
+    if not Result then Exit;
+    if ACount > Length(buf) - used then
+      SetLength(buf, (used + ACount) * 2);
+    Move(AFrom[AStart], buf[used + 1], ACount);
+    Inc(used, ACount);
+  end;
+
+  function PutGroup(N: Integer): Boolean;
+  begin
+    if (N > r.SubExprMatchCount) or (r.MatchPos[N] < 1) then Exit(True);
+    Result := Put(text, r.MatchPos[N], r.MatchLen[N]);
+  end;
+
+  // with$ for the current match.
+  function PutTemplate: Boolean;
+  var
+    i, j, n: Integer;
+  begin
+    i := 1;
+    while i <= Length(tmpl) do
+    begin
+      j := i;
+      while (j <= Length(tmpl)) and (tmpl[j] <> '$') do Inc(j);
+      if not Put(tmpl, i, j - i) then Exit(False);
+      if j > Length(tmpl) then Exit(True);
+      i := j + 1;                                   // past the dollar
+      if (i <= Length(tmpl)) and (tmpl[i] = '$') then
+      begin
+        if not Put(tmpl, i, 1) then Exit(False);
+        Inc(i);
+      end
+      else if (i <= Length(tmpl)) and (tmpl[i] in ['0'..'9']) then
+      begin
+        if not PutGroup(Ord(tmpl[i]) - Ord('0')) then Exit(False);
+        Inc(i);
+      end
+      else
+      begin
+        n := 0;
+        j := i + 1;
+        if (i <= Length(tmpl)) and (tmpl[i] = '{') then
+          while (j <= Length(tmpl)) and (tmpl[j] in ['0'..'9']) and (n < 1000) do
+          begin
+            n := n * 10 + Ord(tmpl[j]) - Ord('0');
+            Inc(j);
+          end;
+        if (j > i + 1) and (j <= Length(tmpl)) and (tmpl[j] = '}') then
+        begin
+          if not PutGroup(n) then Exit(False);
+          i := j + 1;
+        end
+        else if not Put(tmpl, i - 1, 1) then Exit(False);
+      end;
+    end;
+    Result := True;
+  end;
+
+begin
+  Result := ValStr('');
+  if not RegexGuard('regex_replace$', Args[0].Str, Args[1].Str, Err) then Exit;
+  text := Args[1].Str;
+  tmpl := Args[2].Str;
+  buf := '';
+  used := 0;
+  prev := 1;
+  spent := False;     // leaves the loop; BudgetSpent is what reports it
+  r := TRegExpr.Create();
+  try
+    try
+      r.Expression := Args[0].Str;
+      if r.Exec(text) then
+        repeat
+          at := r.MatchPos[0];
+          len := r.MatchLen[0];
+          // An empty match between the bytes of one character is not a place.
+          if (len = 0) and (at <= Length(text)) and (Ord(text[at]) in [$80..$BF]) then
+          begin
+            if not BudgetCharge(1) then spent := True;
+          end
+          // RULE 2: the loop is ours, one unit a match and one a byte written.
+          else if not (BudgetCharge(1) and Put(text, prev, at - prev) and PutTemplate()) then
+            spent := True
+          else
+            prev := at + len;
+        until spent or not r.ExecNext;
+      if not spent then spent := not Put(text, prev, Length(text) - prev + 1);
+    except
+      on E: Exception do Err := MakeError(peRuntime, 'regex error: ' + E.Message);
+    end;
+  finally
+    r.Free;
+  end;
+  if BudgetSpent() then
+  begin
+    Err := BudgetRefusal('regex_replace$');
+    Exit;
+  end;
+  if IsError(Err) then Exit;
+  SetLength(buf, used);
+  Result := ValStr(buf);
+end;
+
 procedure RegisterRegexFuncs(Reg: TPhosphorRegistry);
 begin
   Reg.Add('regex_find$:$$',      @t_regex_find);
@@ -1037,6 +1163,7 @@ begin
   Reg.Add('regex_findall@:$$',   @t_regex_findall);
   Reg.Add('regex_groups@:$$',    @t_regex_groups);
   Reg.Add('regex_split@:$$',     @t_regex_split);
+  Reg.Add('regex_replace$:$$$',  @t_regex_replace);
 end;
 
 end.

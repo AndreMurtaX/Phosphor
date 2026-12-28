@@ -1,6 +1,6 @@
 # regex — regular expressions over strings
 
-`engine/libs/PhosphorRegexLib.pas` · 8 functions · always available
+`engine/libs/PhosphorRegexLib.pas` · 9 functions · always available
 
 ## What it is for
 
@@ -43,6 +43,7 @@ lives at entry *n + 1*, and entry `1` is the whole match.
 | `regex_findall@(pattern$, text$) → handle` | a new string list holding **every** match in order, not just the first. No match answers an empty list, not nil. Beware a pattern that can match nothing (`[0-9]*`): it matches at every position |
 | `regex_groups@(pattern$, text$) → handle` | a new string list of the whole match followed by each group. **Entry 1 is group 0**, entry *n+1* is group *n*. A pattern with no brackets answers one entry; no match at all answers an empty list |
 | `regex_split@(pattern$, text$) → handle` | a new string list of the pieces between matches. This one never needs a match: a pattern that is not there answers a one-entry list holding the whole text, and adjacent separators keep the empty piece between them |
+| `regex_replace$(pattern$, text$, with$) → str` | `text$` with **every** match replaced by `with$`; no match answers the text as it was. In `with$`, `$0` is the whole match, `$1` to `$9` are groups, `${12}` is a longer number (and `${1}0` is group 1 followed by a zero), and `$$` is a dollar sign. Any other `$` is itself, and so is every backslash. A group that is not there, or took no part in the match, is `""` |
 
 The three `@` functions hand back a fresh list every call, read with StrList
 (`strings_count`, `strings_strings$`, …). Handles are freed when the program ends,

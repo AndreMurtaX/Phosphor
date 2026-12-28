@@ -258,7 +258,7 @@ that a person porting a program knows which two names to search for first.
 
 **The library surface is narrower in three places**, which is not a language
 decision but belongs beside these because a porter hits it the same way: regex is
-find and split only (8 of Plan9Basic's 16 names -- no `regex_replace$`,
+find, split and replace (9 of Plan9Basic's 16 names -- no
 `regex_escape$`, `regex_isvalid`, `regex_match`), HTTP speaks GET and POST, and
 Plan9Basic's AI library has no counterpart. The regex gap is why the oracle's
 `11_encoding` has no whole counterpart here.

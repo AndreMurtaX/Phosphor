@@ -369,6 +369,8 @@ Notes:
 - `repeat … until <cond>` is the post-test loop (the body always runs once). There
   is **no** `do … loop until` form.
 - `for … to … [step …] … next` — `next` is bare, with no loop variable after it.
+- `step` takes any numeric expression. It is evaluated once, before the first pass,
+  as the bound is; a negative step counts down, and a step of zero never ends.
 - Inside any loop, `break` exits and `continue` skips to the next iteration.
 
 ### SELECT CASE

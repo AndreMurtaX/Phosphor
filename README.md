@@ -34,13 +34,14 @@ compile can still answer differently: `instr` returns 0 where Plan9Basic returns
 statements are not in this language at all.
 
 The library surface is narrower in three places, and none of them was written down
-before 2026-09-18: **regex is find and split only** (8 of Plan9Basic's 16 names —
-no `regex_replace$`, `regex_escape$`, `regex_isvalid`), **HTTP speaks GET and
+before 2026-09-18: **regex is find, split and
+replace** (9 of Plan9Basic's 16 names —
+no `regex_escape$`, `regex_isvalid`), **HTTP speaks GET and
 POST**, and Plan9Basic's AI library has no counterpart here. See
 [docs/decisions.md](docs/decisions.md) for what changed on purpose.
 
-**731 built-in functions** are registered across those libraries and
-packages together -- 546 names from `engine/libs` and 181 from `host/packages` -- and
+**732 built-in functions** are registered across those libraries and
+packages together -- 547 names from `engine/libs` and 181 from `host/packages` -- and
 the `phosphor` binary registers all of them, which is why the resolution section below
 points back at this number instead of stating a second one. Every one is exercised by
 a test and listed in the reference -- both held by a gate in the acceptance suite

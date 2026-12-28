@@ -614,7 +614,7 @@ when absent. The stream pair moves a list through the same byte-buffer handle
 | `strings_savetostream(l@, bytes@ [, enc$]) → num` | write the list into a byte buffer |
 | `strings_loadfromstream(l@, bytes@ [, enc$]) → num` | replace items from a byte buffer |
 
-## Regex — regular expressions (8 names / 8 registry entries)
+## Regex — regular expressions (9 names / 9 registry entries)
 
 Thin wrappers over the RTL's `TRegExpr`. Throughout, the **pattern comes first**,
 the text second. Positions are 1-based, absence is 0; group 0 is the whole match.
@@ -634,6 +634,7 @@ groups would take ([regex.md](libraries/regex.md#patterns-that-would-end-the-pro
 | `regex_findall@(pattern$, text$) → handle` | a string list of every match |
 | `regex_groups@(pattern$, text$) → handle` | a string list of the groups (group 0 first) |
 | `regex_split@(pattern$, text$) → handle` | a string list of the pieces split on the pattern |
+| `regex_replace$(pattern$, text$, with$) → str` | `text$` with every match replaced; `$0`–`$9` and `${n}` in `with$` are groups, `$$` a dollar |
 
 ## Config — INI configuration (31 names / 31 registry entries)
 

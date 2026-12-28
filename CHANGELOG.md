@@ -8,6 +8,10 @@
   call site. Nothing a program prints changes: `tests/probe_fast.lpr` runs the
   whole suite and a grid of operands both ways. The `.pbc` format is the same. For
   hosts: `TPhosphorEngine.FastPaths` and `Registry.AddDirect`.
+- **`for ... step` takes any numeric expression**, evaluated once; it had to be a
+  literal (ledger 6).
+- **`regex_replace$(pattern$, text$, with$)`**, with `$1` groups in the replacement
+  ([docs/libraries/regex.md](docs/libraries/regex.md)).
 - **A crypto library** in the engine, always available
   ([docs/libraries/crypto.md](docs/libraries/crypto.md)): `sha256$`, `sha1$`,
   `md5$`, `hmac_sha256$`, `pbkdf2_sha256$`, and `password_hash$` /

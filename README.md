@@ -1,7 +1,7 @@
 # Phosphor BASIC
 
 An embeddable BASIC interpreter written in Free Pascal (FPC 3.2.2 / Lazarus).
-Desktop only — Windows and Linux. MIT licensed.
+Desktop only — Windows, Linux and macOS (Apple silicon). MIT licensed.
 
 The spiritual successor to Plan9Basic (Delphi/FireMonkey, now frozen). **Not a
 port:** several language decisions change on purpose — see
@@ -14,8 +14,8 @@ you did not write, are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status — the whole oracle corpus, and where this language stops
 
-Phosphor runs Plan9Basic's **test oracle**, byte-exact green on Windows *and*
-Linux: 43 of its 45 `tests/suite` files have a counterpart here — 40 under the same
+Phosphor runs Plan9Basic's **test oracle**, byte-exact green on Windows, Linux
+*and* macOS: 43 of its 45 `tests/suite` files have a counterpart here — 40 under the same
 names, three (`23_archive`, `32_http_offline`, `34_sqlite_full`) under
 `tests/packages` — alongside 27 suite files of Phosphor's own, the negative suite,
 and seven opt-in host packages (crt, base64, zip, gzip, http, sqlite, web).
@@ -73,7 +73,7 @@ host around it. Three hosts ship in this repo, plus the opt-in packages.
 
 ## Prerequisites
 
-**Lazarus, with the FPC 3.2.2 it bundles.** Not FPC alone: `phosphor` is one
+**Lazarus, with the FPC it bundles** (3.2.2 on Windows and Linux, 3.2.4 on macOS). Not FPC alone: `phosphor` is one
 binary that is both the console interpreter and the GUI host, so it **links the
 LCL** and the build needs Lazarus present even when you never open a window. This
 section says so because the README told Linux readers for months that a native
@@ -83,11 +83,12 @@ section says so because the README told Linux readers for months that a native
 | --- | --- | --- |
 | **Linux** | Lazarus 4.8 from the official `.deb` packages (`fpc-laz`, `fpc-src`, `lazarus-project`) plus `libgtk2.0-dev` — the exact files and their SHA-256 are in [docs/building.md](docs/building.md#linux-ubuntu--debian-family). The distribution's own `lazarus lcl-gtk2` packages are found too, but no build has been measured against them | `$LAZARUSDIR` first, then `/usr/share/lazarus/*`, `/usr/lib/lazarus/*`, `/opt/lazarus`, `~/lazarus` — it needs the `gtk2` units under one of them |
 | **Windows** | the Lazarus 4.8 installer, `lazarus-4.8-fpc-3.2.2-win64.exe` | `C:\lazarus`; installed elsewhere, pass `-Lazarus <dir>` to `scripts\build.ps1` |
+| **macOS** (Apple silicon) | Lazarus 4.8 for macOS aarch64 and the FPC 3.2.4 on the same page, plus Apple's command line tools (`xcode-select --install`) — see [docs/building.md](docs/building.md#macos-apple-silicon) | `$LAZARUSDIR` first, then `/Applications/Lazarus`, `/Library/Lazarus`, `~/lazarus` — it needs the `cocoa` units under one of them |
 
 Both build scripts name the missing piece if it is not there, so a wrong guess
 costs one run and not an afternoon.
 
-**A step-by-step tutorial** -- from a bare Windows or Ubuntu machine to both
+**A step-by-step tutorial** -- from a bare Windows, Ubuntu or macOS machine to both
 `phosphor` and the PhosphorIDE editor built and tested, with the exact packages
 and checksums the measured builds used -- is [docs/building.md](docs/building.md).
 
@@ -106,7 +107,7 @@ rather than discovered.
 #    and the only one that also runs the engine boundary check (no unit under
 #    engine/ may reach a host or the LCL), which no project file can express.
 powershell -NoProfile -File scripts\build.ps1     # Windows
-# bash scripts/build.sh                             # Linux
+# bash scripts/build.sh                             # Linux, macOS
 
 # Write a program:
 #   println "Hello, " + "world"
@@ -162,7 +163,7 @@ wider root. **And no output may name an input**: `--out` naming the program,
 `compile`'s `.pbc` naming the source or the `--names` file, `pack`'s executable
 naming the `.pbc` or the `phosphor` binary it copies — each is refused before
 anything is opened, by any spelling that reaches the same file (a `..` detour,
-case on Windows, a hard or symbolic link). `--out job.bas job.bas` used to
+case on Windows and macOS, a hard or symbolic link). `--out job.bas job.bas` used to
 truncate the program before reading it. The three ceilings that bound how
 **long** a script runs are the embedder's to set, and this host sets none of them:
 [docs/embedding.md](docs/embedding.md) has those, and says what all five ceilings
@@ -179,7 +180,7 @@ This works because **linking the LCL is not what connects to the display**. The 
 everyone reaches for, `Interfaces`, contains one thing: a `CreateWidgetset` call in its
 *initialization* section — and on gtk2 that call opens the X display, before `main`,
 which is why a binary that merely listed it died wherever no session existed. Name the
-widgetset unit directly (`Gtk2Int` / `Win32Int` with `InterfaceBase`) and the same code
+widgetset unit directly (`Gtk2Int` / `Win32Int` / `CocoaInt` with `InterfaceBase`) and the same code
 links while the call stays ours to make, when we have already checked. Measured both
 ways on both platforms before this was built.
 
@@ -228,6 +229,12 @@ run from a shell, they answer 0 and change nothing, because that window is the u
 Printing after releasing is safe — output that was a console goes to the null device,
 output redirected to a file or pipe keeps going there.
 
+**On macOS, name the packed application `Something.app`** and `pack` writes a real
+bundle, signed for this machine, that the Finder opens with no terminal; any other
+name gives a single executable, for the terminal. macOS refuses a plain file named
+`.app`. A program shows in the Dock only once it opens a window or a dialog.
+[docs/getting-started.md](docs/getting-started.md#on-a-mac) has the rest.
+
 `phosphor` (the console host) is the develop-compile-run tool, and a `.bas` file
 written in any editor runs as it is. **There is also a dedicated editor:**
 [PhosphorIDE](https://github.com/AndreMurtaX/PhosphorIDE) — a Lazarus application
@@ -263,9 +270,9 @@ window; to embed the engine in your own Pascal program, see
 ## Documentation for contributors
 
 - [docs/building.md](docs/building.md) — building and testing Phosphor and
-  PhosphorIDE from source, on Windows and Linux.
+  PhosphorIDE from source, on Windows and Linux, and Phosphor on macOS.
 - [docs/architecture.md](docs/architecture.md) — the library/host seam, the boundary
-  check, the UTF-8 policy, the Linux build.
+  check, the UTF-8 policy, the Linux and macOS builds.
 - [docs/decisions.md](docs/decisions.md) — the frozen language decisions (five value
   types, `@` handles, base-1 indexing, strict boolean, real vs integer division, the
   opt-in execution limits) and the on-disk-bytecode format decisions.
@@ -299,7 +306,7 @@ way. **And it did**: `check-crossrefs.py` joined on 2026-09-11 and this heading
 still said eight, which `coverage.py` refused within minutes of the wiring — the
 mechanism catching the person who had just built a mechanism for the same class one
 level over. `check-boundary.py` joined on 2026-09-15 and made it ten.
-`scripts/test-suite.sh` runs the same ten on Linux.
+`scripts/test-suite.sh` runs the same ten on Linux and macOS.
 
 | gate | what it refuses to let through |
 | ---- | ------------------------------ |
@@ -331,5 +338,11 @@ level over. `check-boundary.py` joined on 2026-09-15 and made it ten.
 | `docs/`          | the documentation above.                                         |
 
 Requirements are at the top, under [Prerequisites](#prerequisites): Lazarus with
-the FPC 3.2.2 it bundles, on both platforms, because the one binary links the LCL.
+the FPC it bundles, on every platform, because the one binary links the LCL.
 This line used to say Linux needed "a native `fpc`", which did not build.
+
+## License
+
+MIT, [LICENSE](LICENSE). The macOS binary holds an altered copy of one unit by
+somebody else, TRegExpr — Partial Copyright (c) 2004 Andrey V. Sorokin,
+<https://sorokin.engineer/>: [THIRD-PARTY.md](THIRD-PARTY.md).

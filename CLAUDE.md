@@ -2,7 +2,7 @@
 
 Phosphor BASIC is an **embeddable** BASIC interpreter in Free Pascal 3.2.2: an engine
 linked as a library, plus hosts that provide the console, the GUI and the opt-in
-packages. Windows + Linux, MIT. It is a spiritual successor to Plan9Basic, **not a
+packages. Windows + Linux + macOS (Apple silicon), MIT. It is a spiritual successor to Plan9Basic, **not a
 port** — Plan9Basic is Delphi/FMX, which has no Free Pascal peer.
 
 This file is the short form, loaded every session. The binding document is
@@ -12,7 +12,7 @@ surprising, its "why" is there. **Read the playbook before a large change.**
 
 ---
 
-## Done means proven, on both machines
+## Done means proven, on every machine
 
 Nothing is done on a claim. An increment is complete when:
 
@@ -31,6 +31,11 @@ Nothing is done on a claim. An increment is complete when:
   VirtualBox VM (`192.168.15.14`) runs on Hyper-V's emulated path ("fall back to
   NEM" in its log) and stalls for seconds: **never judge a timed test on it**
   (2026-10-09).
+- Green on **macOS** as well, since 2026-12-28: `export LAZARUSDIR=...; bash
+  scripts/build.sh`, then every `.sh` runner, on the Mac mini or in the CI's `macos`
+  job. The GUI runners open windows on that desktop. It has found what the other two
+  cannot: every rule about paths, locks, signals, alignment and FPU traps differs
+  there (docs/architecture.md, "macOS").
 - Committed **and pushed** as `--author="AndreMurtaX <andre.murta@fhinck.com>"`, docs
   and the playbook updated. A green uncommitted increment is not shipped.
 
@@ -259,6 +264,15 @@ BASE-1 indexing. Conditions need a comparison (`if x <> 0 then`, not `if x then`
   refuses an argument it does not know for exactly this reason, and says so in a comment
   that begins "it already cost a false report once"; minutes later a `grep` of mine hid
   that refusal. When a command prints nothing, look at its exit code before believing it.
+- **`fpSignal` answers nil for the old handler whenever errno was already set.** A
+  save-and-restore written with it put back "die" where "ignore" had been, on Linux,
+  one run in three (2026-12-28). `fpSigaction` answers the truth.
+- **bash 3.2 (macOS) exits 0 when `set -u` kills a script that has an EXIT trap.** A
+  runner that died at its fourth check was green. Each sets `runner_done=1` before it
+  means to exit 0, and `runner_ended` fails any other (`scripts/lib/runner.sh`).
+- **A `wsl` call that times out leaves its script RUNNING in the distro.** The next
+  package run then fought it for the fixed ports, and read as a broken HTTPS. Look
+  with `wsl ... pgrep -af "[s]cripts/test"` before believing a failure after one.
 - **Pascal is case-insensitive:** a local `b` shadows a parameter `B`, a local `d1`
   shadows a function `D1`. Rename the local.
 - **A `{` inside a `{ }` comment NESTS it** -- `Comment level 2 found`, a warning,

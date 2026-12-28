@@ -84,7 +84,7 @@ jobs:
           set -euo pipefail
           d="phosphor-${{ needs.gate.outputs.version }}-linux-x86_64"
           mkdir -p "$d/docs"
-          cp bin/phosphor LICENSE README.md CHANGELOG.md "$d/"
+          cp bin/phosphor LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
              docs/embedding.md docs/debugging.md "$d/docs/"
           cp -r docs/libraries "$d/docs/libraries"
@@ -138,7 +138,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $d = "phosphor-${{ needs.gate.outputs.version }}-windows-x86_64"
           New-Item -ItemType Directory -Force "$d\docs" | Out-Null
-          Copy-Item bin\phosphor.exe, LICENSE, README.md, CHANGELOG.md $d
+          Copy-Item bin\phosphor.exe, LICENSE, THIRD-PARTY.md, README.md, CHANGELOG.md $d
           Copy-Item (Join-Path $env:RUNNER_TEMP 'sqlite\sqlite3.dll') $d
           Copy-Item docs\getting-started.md, docs\language-reference.md, docs\function-reference.md, docs\embedding.md, docs\debugging.md "$d\docs"
           Copy-Item docs\libraries "$d\docs\libraries" -Recurse
@@ -188,7 +188,7 @@ jobs:
           set -euo pipefail
           d="phosphor-${{ needs.gate.outputs.version }}-macos-arm64"
           mkdir -p "$d/docs"
-          cp bin/phosphor LICENSE README.md CHANGELOG.md "$d/"
+          cp bin/phosphor LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
              docs/embedding.md docs/debugging.md "$d/docs/"
           cp -r docs/libraries "$d/docs/libraries"

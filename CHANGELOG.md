@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **macOS, on Apple silicon**: the console, the GUI, every package, `pack` and
+  `serve` ([docs/getting-started.md](docs/getting-started.md#on-a-mac)). A packed
+  program named `Something.app` is a real application bundle. Built and tested by
+  the CI beside Windows and Linux.
+- **Security: a chain of links could leave the sandbox.** A link inside the root
+  whose target passed through a second link was followed one step before it was
+  judged, so `--sandbox` let a program read and write where the chain really led.
+  It needed both links to exist already: BASIC makes none. All platforms with
+  symbolic links; every earlier version. Use this one if a sandbox root of yours
+  can hold links somebody else made.
+- **`sinh`, `tanh`, `asinh`, `acosh` and `atanh` are right at both ends of their
+  range.** Near zero they lost digits (`sinh(1e-10)` kept nine, `sinh(1e-300)` was 0)
+  and far from it `tanh(-745)` and `asinh(1e300)` were errors. `atan2(-1, -1e300)`
+  is -pi, not pi.
+- **A zip made on a Mac is checked for links** like one made on Linux: the
+  permissions of its entries were ignored.
+- **An http server that hangs up in the middle of a request** is a status of 0; on
+  macOS and Linux it could end the program without a word.
 - **The interpreter is 3 to 15 times faster** (`python scripts/bench.py`; the table is in
   [docs/building.md](docs/building.md)). Plain arithmetic, comparisons, variables
   and array elements are worked in place, and a call finds its function once per

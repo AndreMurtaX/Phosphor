@@ -1,7 +1,7 @@
 # Phosphor BASIC — architecture
 
 An embeddable BASIC interpreter in Free Pascal (FPC 3.2.2 / Lazarus). Desktop
-only: Windows and Linux. The spiritual successor to Plan9Basic, not a port —
+only: Windows, Linux and macOS. The spiritual successor to Plan9Basic, not a port —
 several language decisions change on purpose (see [decisions.md](decisions.md)).
 
 ## The one rule
@@ -240,6 +240,31 @@ works. That is the whole degradation.
 The engine is untouched by any of this. `engine/` still may not name an LCL unit,
 and `scripts/build.{ps1,sh}` still fails the build if one does — the widgetset,
 the GUI packages and the decision all live in `host/`.
+
+## macOS
+
+Apple silicon, FPC 3.2.4, the LCL's Cocoa widgetset (2026-12-28). `scripts/build.sh`
+is the build, as on Linux; what differs between the two is in
+`scripts/lib/platform.sh`. What the system asked of the code:
+
+- **A floating-point trap is an access violation.** ARM reports it as an illegal
+  instruction, which the RTL raises as `EAccessViolation`. `IsFpuTrap`
+  (`engine/PhosphorValue.pas`) tells it from a real one, and every arm that turns
+  an FPU exception into a BASIC error asks it.
+- **The processor wants aligned reads**, and TRegExpr reads the limits of `{n,m}`
+  at the wrong address there: `engine/libs/PhosphorRegExpr.pas`.
+- **`flock` and `fcntl` locks are one thing.** `TFileStream` takes the first even
+  to deny nothing and SQLite takes the second, so a program could not read its own
+  open database. Files are opened to be read by `engine/PhosphorFiles.pas`.
+- **A disk may ignore case.** Whether it does is asked of the disk, by the file's
+  identity, never decided by the platform.
+- **An executable is signed, and the signature ends the file.** `pack` puts the
+  program inside the image, before the signature, and signs again
+  (`host/console/PhosphorMacho.pas`); a changed file is killed by the kernel.
+- **Being an application is a decision.** The host becomes one, with a Dock icon and
+  the keyboard, when its first window or dialog shows, and wakes its event loop after
+  a handler, since a Cocoa timer runs inside the wait
+  (`host/gui/libs/PhosphorCocoa.pas`).
 
 ## Linux
 

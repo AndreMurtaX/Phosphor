@@ -17,8 +17,8 @@ time by the platform IFDEFs, and `os_platform$`/`os_architecture$` come straight
 from the FPC target macros, so a Linux build cannot report Windows however it is
 launched. The version numbers are different in kind: they come from the OS at
 startup — `Win32MajorVersion` and friends on Windows, `/proc/sys/kernel/osrelease`
-on Linux — read once, into three variables, and answered from there for the life of
-the process.
+on Linux, `SystemVersion.plist` on macOS (15, 6, 1 for macOS 15.6.1) — read once,
+into three variables, and answered from there for the life of the process.
 
 Nothing in this library fails. Not one of the seventeen sets an error, blocks on
 anything but `pause`, or refuses an argument. What that buys is that **the
@@ -52,9 +52,9 @@ on the box.
 
 | function | what it answers |
 | --- | --- |
-| `os_major() → num` | the major version, read from the OS at startup. Never below `1`: a floor is applied, so a platform the engine has no reader for (currently macOS) answers a conservative `1` rather than `0` |
+| `os_major() → num` | the major version, read from the OS at startup. Never below `1`: a floor is applied, so a platform the engine has no reader for answers a conservative `1` rather than `0` |
 | `os_minor() → num` | the minor version; `0` on a platform with no reader |
-| `os_build() → num` | the build number (the third `/proc` component on Linux); `0` on a platform with no reader |
+| `os_build() → num` | the build number (the third `/proc` component on Linux, the third number of the version on macOS); `0` on a platform with no reader |
 | `os_spmajor() → num` | always `0`. Service packs are not tracked, so this is not "no service pack" — it is "not known" |
 | `os_spminor() → num` | always `0`, for the same reason |
 | `os_check(major, minor) → num`<br>`os_check(major, minor, build) → num` | `1` if the running system is at least that version, `0` if it is below it. Compared component by component — major first, then minor, then build with `>=`. The two-argument form tests build `0`, so it is the "any build of this version" question |
@@ -145,7 +145,7 @@ Two things worth noticing:
 - **`fast path: off` on Windows 11.** That is the version shim, not a bug: the
   process is unmanifested, so Windows reports `6.2.9200`. If you need to gate a
   feature on a modern Windows, gate it on `os_platform$()` or on the feature
-  itself — `os_check` is trustworthy for "is this kernel at least X" on Linux and
+  itself — `os_check` is trustworthy for "is this kernel at least X" on Linux, for the macOS version, and
   for comparing against the number the OS actually reports, not for "is this
   Windows 10 or later".
 - **`assigned 1`, `class ''`.** The fabricated handle is assigned and its address

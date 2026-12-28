@@ -40,6 +40,10 @@ indexes** — Phosphor is base-1 everywhere a program counts things, but a canva
 counts device pixels, and the top-left pixel is `(0, 0)`. `canvas_fillrect@(bm@, 10,
 10, 60, 60)` paints columns 10 through 59.
 
+On macOS lines that slant, curves and text are **smoothed**: the pixels along their
+edge are blends of the two colours, so a test for the exact pen colour belongs in
+the middle of a shape, or on a horizontal or vertical line.
+
 ## Functions
 
 ### The surfaces

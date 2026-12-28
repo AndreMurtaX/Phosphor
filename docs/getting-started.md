@@ -13,11 +13,11 @@ to it: `LICENSE`, this documentation, and `examples/`.
 
 ### What it needs from the machine
 
-| | Windows | Linux |
-| --- | --- | --- |
-| the interpreter itself | nothing | `libgtk2.0-0` (the GUI library, linked even for console programs) |
-| the `sqlite_*` functions | `sqlite3.dll` -- **included** in the archive, beside `phosphor.exe` | `libsqlite3-0` |
-| `https` in the `http_*` functions | OpenSSL 3: `libssl-3-x64.dll` and `libcrypto-3-x64.dll` on the `PATH` or beside `phosphor.exe` (not included) | `libssl3` |
+| | Windows | Linux | macOS (Apple silicon, 11 or later) |
+| --- | --- | --- | --- |
+| the interpreter itself | nothing | `libgtk2.0-0` (the GUI library, linked even for console programs) | nothing |
+| the `sqlite_*` functions | `sqlite3.dll` -- **included** in the archive, beside `phosphor.exe` | `libsqlite3-0` | nothing: the system's own |
+| `https` in the `http_*` functions | OpenSSL 3: `libssl-3-x64.dll` and `libcrypto-3-x64.dll` on the `PATH` or beside `phosphor.exe` (not included) | `libssl3` | nothing: the system's own |
 
 A missing library never stops a program that does not use it. A program that
 does use it can ask first: `sqlite_available()` answers 0, and an https request
@@ -77,7 +77,36 @@ UTF-8 -- bytes that are not, on Linux, arrive as U+FFFD. A packed executable's
 whole command line is its program's.
 
 The REPL waits for input: start it from a terminal you type into, and leave it
-with end-of-file -- Ctrl+Z then Enter on Windows, Ctrl+D on Linux.
+with end-of-file -- Ctrl+Z then Enter on Windows, Ctrl+D on Linux and macOS.
+
+## On a Mac
+
+**The first run.** The binary is not notarised by Apple, so a copy that a browser
+downloaded is refused with a warning. If you trust where it came from, take the
+mark off it, in the folder it was unpacked to:
+
+```bash
+xattr -d com.apple.quarantine phosphor
+```
+
+**An application for the Finder.** Give `pack` a name that ends in `.app`:
+
+```bash
+phosphor compile notes.bas notes.pbc
+phosphor pack notes.pbc Notes.app
+```
+
+`Notes.app` opens by a double click, has its own Dock icon while a window is open,
+and starts in the folder `/`, so a program should build its file names from
+`homepath$()`, not from the current folder. Any other name gives one executable for the terminal.
+
+**To give it to somebody else.** `pack` signs for this machine only, and their Mac
+will warn as above. With an Apple developer certificate, sign it again and have it
+notarised; the program inside survives it:
+
+```bash
+codesign --force --options runtime --sign "Developer ID Application: ..." Notes.app
+```
 
 ## Errors are values
 

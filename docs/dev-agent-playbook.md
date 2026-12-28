@@ -1525,6 +1525,24 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-28 · macOS, Apple silicon.** What it is made of is in
+  [architecture.md](architecture.md), "macOS"; what it taught is here.
+  **A third platform is an oracle for the other two.** Six defects it showed were
+  not its own: links chained out of the sandbox, zip entries made on a Mac whose
+  permissions nobody read, SIGPIPE during an upload, `tanh(-745)`, `sinh` near
+  zero, the sign of `atan2(-1, -1e300)`. The last three came from running one
+  program of 20 000 numeric calls on both and reading the differences, with C's
+  libm to say who was right: it was the Mac every time. **Do that at each port, and
+  at each new compiler.**
+  **Do not trust a green run whose runner you have not seen die.** bash 3.2 gives a
+  script killed by `set -u` the exit code of its EXIT trap: `test.sh` stopped at its
+  fourth check and exited 0. It was noticed because the count of PASS lines was
+  printed beside the code. `runner_ended` closes it for all five.
+  **Ask for the thing, not for the platform.** The tests that said "on Linux a name in
+  another case is another file" now ask the disk; those that said "the last bytes of
+  the file" ask for the last bytes before the signature.
+  **A fix that restores must be told what was there.** The first SIGPIPE fix used
+  `fpSignal`, read no source, and broke Linux; one grep of the RTL had the answer.
 - **2026-12-28 · `include`, `phosphor profile`, `phosphor serve`.** Four things worth
   keeping. (1) **One number can carry two facts if the old fact keeps its value**: an
   instruction's line became file and line, and a program without includes compiles to

@@ -15,7 +15,8 @@ when you want to change the code, run the test suites, or build for a machine
 no release covers.
 
 Both projects are Free Pascal programs built with Lazarus, both are MIT
-licensed, and both build on **Windows and Linux** (x86-64). Everything below
+licensed, and both build on **Windows and Linux** (x86-64). Phosphor also builds
+on **macOS** (Apple silicon); PhosphorIDE has not been tried there. Everything below
 was measured on these platforms; where a step was not measured, it says so.
 
 | platform | measured with |
@@ -23,6 +24,7 @@ was measured on these platforms; where a step was not measured, it says so.
 | Windows 10 / 11, x64 | Lazarus 4.8 with FPC 3.2.2, from the official installer |
 | Ubuntu 24.04 LTS, x86-64 (also under WSL2) | the official Lazarus 4.8 / FPC 3.2.2 `.deb` packages |
 | Ubuntu 26.04 LTS, x86-64 (also under WSL2) | the same packages |
+| macOS 15 and 27, Apple silicon | the official Lazarus 4.8 for macOS aarch64, FPC 3.2.4 |
 
 The CI workflows are the authoritative recipe, because they build both projects
 on clean machines on every push: [.github/workflows/ci.yml](../.github/workflows/ci.yml)
@@ -110,6 +112,34 @@ If this page and a workflow ever disagree, the workflow is the one that ran.
    that a read-only file is left alone; root ignores the permission, so those
    checks fail under root for a reason that is not a defect.
 
+### macOS (Apple silicon)
+
+1. **Apple's command line tools**, for the linker, `codesign` and Python:
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. **Lazarus 4.8 and FPC 3.2.4**, both from
+   [SourceForge, Lazarus macOS aarch64, Lazarus 4.8](https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%204.8/):
+
+   ```bash
+   md5 fpc-3.2.4rc1a.intelarm64-macosx.dmg lazarus-darwin-aarch64-4.8.zip
+   # e960bf99cefba32ed03fbc4386909171  fpc-3.2.4rc1a.intelarm64-macosx.dmg
+   # cbae6277b656739f5846d363a9220d6b  lazarus-darwin-aarch64-4.8.zip
+   ```
+
+   Open the disk image and run its installer, then unpack the archive anywhere and
+   say where, unless it is `/Applications/Lazarus` or `~/lazarus`:
+
+   ```bash
+   export LAZARUSDIR=~/Dev/lazarus     # the directory that holds lcl/
+   fpc -iV                             # 3.2.4
+   ```
+
+Nothing else: SQLite and TLS are the system's own, and so is the `bash` the
+scripts run under (3.2). An Intel Mac has not been tried.
+
 ### Windows Subsystem for Linux
 
 WSL2 with Ubuntu 24.04 or 26.04 is a full Linux for both projects: follow the
@@ -151,7 +181,7 @@ powershell -NoProfile -File scripts\build.ps1      # Windows
 ```
 
 ```bash
-bash scripts/build.sh                              # Linux
+bash scripts/build.sh                              # Linux, macOS
 ```
 
 The script builds `bin/phosphor` (`bin\phosphor.exe` on Windows) with zero
@@ -187,7 +217,7 @@ and [embedding.md](embedding.md).
 
 ## 4. Test Phosphor
 
-Each runner exists for Windows (`.ps1`) and Linux (`.sh`) under the same name:
+Each runner exists for Windows (`.ps1`) and for Linux and macOS (`.sh`) under the same name:
 
 | runner | what it checks | needs |
 | --- | --- | --- |
@@ -195,8 +225,8 @@ Each runner exists for Windows (`.ps1`) and Linux (`.sh`) under the same name:
 | `test-classic` | classic `#` file I/O, `PRINT USING`, the REPL | Python |
 | `test-examples` | every program under `examples/` | -- |
 | `test-packages` | the opt-in packages, including SQLite and HTTP/HTTPS against local servers | Python, SQLite and OpenSSL 3 runtimes |
-| `test-gui` | the GUI libraries, headless | Linux: a display, or `xvfb` |
-| `test` | the console host end to end: flags, packing, the debug protocol | Python; Linux: `xvfb`, `x11-utils` |
+| `test-gui` | the GUI libraries, headless | Linux: a display, or `xvfb`; macOS: you, logged in at its screen |
+| `test` | the console host end to end: flags, packing, the debug protocol | Python; Linux: `xvfb`, `x11-utils`; macOS: as above |
 
 ```powershell
 powershell -NoProfile -File scripts\test-suite.ps1
@@ -235,6 +265,9 @@ first red run:
 - **One package run at a time per machine.** The HTTP test servers listen on
   fixed ports, so two `test-packages` runs at once (two checkouts, two
   terminals) fail each other.
+- **macOS has no virtual display.** The GUI tests, and the windowed programs of
+  `test` and `test-examples`, open their windows on the desktop while they run, and
+  say `SKIP` when nobody is logged in there (or somebody else is).
 - **On Linux under Docker Desktop's WSL kernel**, `vm.overcommit_memory` is set
   to 1 for every distro, which changes what a too-large allocation does. The
   suite accounts for it; a host you configure yourself may not.
@@ -305,6 +338,7 @@ or set `PHOSPHOR_HOST`.
 | --- | --- |
 | `fpc not found on PATH` (Linux) | Lazarus/FPC not installed, or installed outside the `PATH`: set `FPC=/path/to/fpc` |
 | `LCL gtk2 units not found` (Linux) | Lazarus without its LCL, or in a place the script does not search: set `LAZARUSDIR` |
+| `LCL cocoa units not found` (macOS) | the same: set `LAZARUSDIR` to the directory that holds `lcl/` |
 | `LCL win32 units not found` / `fpc.exe not found` (Windows) | Lazarus not in `C:\lazarus`: pass `-Lazarus <dir>` (and `-Fpc <path>` if needed) |
 | `lazbuild.exe not found` (PhosphorIDE) | put Lazarus's `lazbuild` on the `PATH` |
 | a Linux binary that will not start, with no message | `libgtk2.0-0` missing |

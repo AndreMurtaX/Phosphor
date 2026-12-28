@@ -51,7 +51,7 @@ if ! command -v timeout > /dev/null 2>&1; then
       alarm $limit;
       1 while waitpid($pid, 0) < 0 && $!{EINTR};
       my $s = $?;
-      exit($late ? 124 : ($s & 127) ? 128 + ($s & 127) : $s >> 8);' "$@"
+      exit($late ? 124 : ($s & 127) ? 128 + ($s & 127) : $s >> 8);' -- "$@"
   }
 fi
 

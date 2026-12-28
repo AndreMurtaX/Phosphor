@@ -180,7 +180,7 @@ var
 
   AND WHY THERE IS NOW A THIRD, WHICH DOES TOUCH THE FILESYSTEM. This comment
   used to end by saying RealPathOf "would answer no differently, because
-  FollowLinks returns a path unchanged when it is not a link". That sentence is
+  LinkTarget returns a path unchanged when it is not a link". That sentence is
   exactly right about a path that is NOT a link and exactly wrong about the only
   case that matters: `mklink /J rootlink C:\` needs no privilege, makes a
   directory that IS the drive root, and both tests above call it an ordinary
@@ -395,7 +395,7 @@ end;
 
 { THE FILTER IS FileGetAttr AND NOT DirectoryExists, and the difference is the
   whole case: DirectoryExists answers FALSE for a junction to a bare drive root
-  (measured -- see IsLinkEntry and FollowLinks), which is the one directory this
+  (measured -- see IsLinkEntry and LinkTarget), which is the one directory this
   test exists to catch. FileGetAttr describes the entry itself, so the reparse
   point still reports as a directory. -1 is "not there": a path that does not
   exist yet is not a volume root, and neither is a plain file, so an ordinary
@@ -523,74 +523,75 @@ begin
   Result := (a <> -1) and ((a and ATTR_LINK) <> 0);
 end;
 
-{ Follow a symlink chain, bounded. Answers the path unchanged when it is not a
-  link, so a failure here can only make the check STRICTER, never looser -- but
-  "unchanged" is also what it used to answer for a link it could not FOLLOW, and
-  a caller cannot tell those apart. That is the whole of the drive-root junction
-  escape, so the two are now told apart: AUnknown is set to the path of the link
-  that stopped the walk, and left alone otherwise. }
-function FollowLinks(const APath: String; var AHops: Integer;
-                     var AUnknown: String): String;
+{ Is this entry a link, and what does it name? True with ATarget as the link
+  spells it -- ONE hop; the walk puts it in front of what is left and goes on.
+  False when it is not a link, so a failure here can only make the check
+  STRICTER, never looser -- but "not a link" is also what this used to answer for
+  a link it could not FOLLOW, and a caller cannot tell those apart. That is the
+  whole of the drive-root junction escape, so the two are now told apart:
+  AUnknown is set to the path of the link that stopped the walk, and left alone
+  otherwise. }
+function LinkTarget(const APath: String; var AHops: Integer;
+                    var AUnknown: String; out ATarget: String): Boolean;
 var
   target: RawByteString;   // the signature FileGetSymLinkTarget takes by var
-  t: String;
 begin
-  Result := APath;
-  while AHops < 40 do
+  ATarget := '';
+  Result := False;
+  if not (FileExists(APath) or DirectoryExists(APath)) then
   begin
-    if not (FileExists(Result) or DirectoryExists(Result)) then
-    begin
-      { "NOTHING IS HERE" AND "A DOOR IS HERE THAT NOBODY CAN OPEN" ARRIVED AS THE
-        SAME ANSWER, and the walk carried the path on unchanged for both.
-        Measured: for `mklink /J rootlink "C:\"`, GetFileAttributesW reports $410
-        -- directory AND reparse point -- while FileExists and DirectoryExists
-        both answer False, because the RTL resolves the link and fails to stat a
-        bare drive root. FileGetAttr describes the LINK, so it can tell the two
-        apart. (The existence test is what keeps FileGetSymLinkTarget out of
-        reach here: it RAISES EDirectoryNotFoundException on a target it cannot
-        stat -- rtl/win/sysutils.pp:490, rtl/unix/sysutils.pp:649 -- which is
-        precisely this case and a dangling symlink.) }
-      if (AUnknown = '') and IsLinkEntry(Result) then AUnknown := Result;
-      Exit;
-    end;
-    target := '';
-    if (not FileGetSymLinkTarget(RawByteString(Result), target)) or (target = '') then
-    begin
-      { IT IS THERE AND FPC WILL NOT NAME A TARGET FOR IT. That reads like the
-        branch above, and it is not, which cost this guard an over-refusal:
+    { "NOTHING IS HERE" AND "A DOOR IS HERE THAT NOBODY CAN OPEN" ARRIVED AS THE
+      SAME ANSWER, and the walk carried the path on unchanged for both.
+      Measured: for `mklink /J rootlink "C:\"`, GetFileAttributesW reports $410
+      -- directory AND reparse point -- while FileExists and DirectoryExists
+      both answer False, because the RTL resolves the link and fails to stat a
+      bare drive root. FileGetAttr describes the LINK, so it can tell the two
+      apart. (The existence test is what keeps FileGetSymLinkTarget out of
+      reach here: it RAISES EDirectoryNotFoundException on a target it cannot
+      stat -- rtl/win/sysutils.pp:490, rtl/unix/sysutils.pp:649 -- which is
+      precisely this case and a dangling symlink.) }
+    if (AUnknown = '') and IsLinkEntry(APath) then AUnknown := APath;
+    Exit;
+  end;
+  target := '';
+  if (not FileGetSymLinkTarget(RawByteString(APath), target)) or (target = '') then
+  begin
+    { IT IS THERE AND FPC WILL NOT NAME A TARGET FOR IT. That reads like the
+      branch above, and it is not, which cost this guard an over-refusal:
 
-        This branch is only reached when FileExists or DirectoryExists ALREADY
-        said the entry is there, and read the RTL for what that means when a
-        reparse point is involved. FileGetSymLinkTargetInt
-        (rtl/win/sysutils.pp:468-499) decodes exactly two tags,
-        IO_REPARSE_TAG_MOUNT_POINT and IO_REPARSE_TAG_SYMLINK; for every other
-        tag it leaves TargetName empty and answers slrNoSymLink. FileOrDirExists
-        (rtl/win/sysutils.pp:558-565) turns that same slrNoSymLink into "the entry
-        exists". So the entries that arrive here carrying $400 are the tags the
-        platform resolves to THIS path and no other -- a Store app alias, a
-        WOF-compressed file, a dehydrated OneDrive placeholder, a dedup stub.
-        There is no divergence to guard against: the kernel opens exactly the path
-        the walk has already built. Calling them unknown refused reading, writing
-        and deleting perfectly ordinary files -- measured on 42 of the 62 entries
-        in %LOCALAPPDATA%\Microsoft\WindowsApps, which is every reparse point in
-        it.
+      This branch is only reached when FileExists or DirectoryExists ALREADY
+      said the entry is there, and read the RTL for what that means when a
+      reparse point is involved. FileGetSymLinkTargetInt
+      (rtl/win/sysutils.pp:468-499) decodes exactly two tags,
+      IO_REPARSE_TAG_MOUNT_POINT and IO_REPARSE_TAG_SYMLINK; for every other
+      tag it leaves TargetName empty and answers slrNoSymLink. FileOrDirExists
+      (rtl/win/sysutils.pp:558-565) turns that same slrNoSymLink into "the entry
+      exists". So the entries that arrive here carrying $400 are the tags the
+      platform resolves to THIS path and no other -- a Store app alias, a
+      WOF-compressed file, a dehydrated OneDrive placeholder, a dedup stub.
+      There is no divergence to guard against: the kernel opens exactly the path
+      the walk has already built. Calling them unknown refused reading, writing
+      and deleting perfectly ordinary files -- measured on 42 of the 62 entries
+      in %LOCALAPPDATA%\Microsoft\WindowsApps, which is every reparse point in
+      it.
 
-        The link this walk cannot follow -- a junction to a bare drive root, a
-        dangling one -- never reaches here: the RTL fails to stat its target, so
-        FileExists and DirectoryExists both answer False and the branch above
-        catches it. Unable to say is not permission; this is not a case of being
-        unable to say. }
-      Exit;
-    end;
-    Inc(AHops);
-    t := String(target);
-    if not IsRootedPath(t) then
-      t := JoinPath(ParentOf(Result), t);
-    Result := ChopTrailingSeps(ExpandFileName(t));
+      The link this walk cannot follow -- a junction to a bare drive root, a
+      dangling one -- never reaches here: the RTL fails to stat its target, so
+      FileExists and DirectoryExists both answer False and the branch above
+      catches it. Unable to say is not permission; this is not a case of being
+      unable to say. }
+    Exit;
   end;
   { Forty hops and still a link: nobody meant a chain that deep, and where it
     ends is not known. }
-  if AUnknown = '' then AUnknown := Result;
+  if AHops >= 40 then
+  begin
+    if AUnknown = '' then AUnknown := APath;
+    Exit;
+  end;
+  Inc(AHops);
+  ATarget := String(target);
+  Result := True;
 end;
 
 { ABSOLUTE, WITH EVERY '.' AND '..' STILL IN PLACE.
@@ -640,12 +641,28 @@ end;
 { ONE LEFT-TO-RIGHT WALK: for each component, follow the links in the prefix
   built so far and only then apply the component. '..' comes off the RESOLVED
   prefix, never off the textual one -- which is what the kernel does, and what
-  expanding first did not. }
+  expanding first did not.
+
+  A LINK'S TARGET IS WALKED TOO, component by component, and it was not until
+  2026-12-28. The target used to become the new prefix WHOLE: its last component
+  was asked whether it was a link, and the ones before it never were. So with
+
+      <root>/b -> /outside          <root>/a -> <root>/b/c
+
+  '<root>/a/s.txt' was judged as '<root>/b/c/s.txt' -- inside -- while the kernel
+  opened '/outside/c/s.txt'. Measured on Linux through the real host: the file was
+  read, and a new one written there. '<root>/b/c/s.txt', the same file by its
+  direct name, was refused, which is why no test had seen it. macOS showed the
+  other face of it, where /var is itself a link: a link inside a root under
+  /var/folders was refused, its target never having become /private/var.
+  The target's components now go in FRONT of the ones still to come, which is
+  what path_resolution(7) describes and what CanonicalUnix in PhosphorIoLib
+  already did. }
 function Resolve(const APath: String): TResolution;
 var
-  full, rest, base, cand, vol: String;
-  parts: array[0..255] of String;
-  count, i, hops: Integer;
+  full, rest, base, cand, vol, target: String;
+  parts, ahead: array[0..255] of String;
+  count, more, i, k, hops: Integer;
 begin
   Result.Path := '';
   Result.UnknownAt := '';
@@ -656,10 +673,13 @@ begin
   SplitComponents(rest, parts, count, Result.Truncated);
   hops := 0;
   Result.Path := base + PathDelim;
-  for i := 0 to count - 1 do
+  i := 0;
+  while i < count do
   begin
-    if parts[i] = '.' then Continue;
-    if parts[i] = '..' then
+    cand := parts[i];
+    Inc(i);
+    if cand = '.' then Continue;
+    if cand = '..' then
     begin
       { One component off the path the links have ALREADY been followed through.
         The volume is re-read from that path rather than taken from `base`,
@@ -670,11 +690,37 @@ begin
       if Length(Result.Path) <= Length(vol) then Result.Path := vol + PathDelim;
       Continue;
     end;
-    cand := JoinPath(Result.Path, parts[i]);
-    // A link is replaced by its target, which may itself be a link; the target
-    // is then the new prefix and the remaining components hang off it.
-    Result.Path := ChopTrailingSeps(FollowLinks(cand, hops, Result.UnknownAt));
-    if Result.Path = '' then Result.Path := base + PathDelim;
+    cand := JoinPath(Result.Path, cand);
+    if not LinkTarget(cand, hops, Result.UnknownAt, target) then
+    begin
+      Result.Path := cand;
+      Continue;
+    end;
+    { A relative target hangs off the directory that holds the link, which is
+      Result.Path as it stands; a rooted one starts over at its own volume, or at
+      this one when it names none. }
+    if IsRootedPath(target) then
+    begin
+      vol := ExtractFileDrive(target);
+      target := Copy(target, Length(vol) + 1, Length(target));
+      if vol = '' then vol := ExtractFileDrive(Result.Path);
+      base := vol;
+      Result.Path := vol + PathDelim;
+    end;
+    SplitComponents(target, ahead, more, Result.Truncated);
+    if Result.Truncated or (more + (count - i) > Length(parts)) then
+    begin
+      Result.Truncated := True;
+      Break;
+    end;
+    // what is left moves to sit right behind the target's components
+    if more > i then
+      for k := count - 1 downto i do parts[k + more - i] := parts[k]
+    else
+      for k := i to count - 1 do parts[k + more - i] := parts[k];
+    for k := 0 to more - 1 do parts[k] := ahead[k];
+    count := count + more - i;
+    i := 0;
   end;
   Result.Path := ChopTrailingSeps(Result.Path);
   if Result.Path = '' then Result.Path := base + PathDelim;

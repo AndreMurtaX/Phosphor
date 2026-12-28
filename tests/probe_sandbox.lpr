@@ -699,6 +699,68 @@ begin
            'and pulling that link left the tree it named alone');
   end;
 
+  { (b2) A LINK WHOSE TARGET GOES THROUGH ANOTHER LINK (2026-12-28). `via` leaves
+    the root; `chain` is spelled as a directory INSIDE it, by way of `via`. The
+    walk used to take a target whole and never look inside it, so chain/ was
+    judged inside while the kernel opened a directory outside: a read and a write
+    both went through. The mirror is the same chain with nothing leaving. }
+  ForceDirectories(OutDir + PathDelim + 'deepout');
+  WriteFile(OutDir + PathDelim + 'deepout' + PathDelim + 'hidden.txt', 'hidden');
+  if PlantLink(RootDir + PathDelim + 'via', OutDir) and
+     PlantLink(RootDir + PathDelim + 'chain',
+               RootDir + PathDelim + 'via' + PathDelim + 'deepout') then
+  begin
+    Check('a read through a link whose target passes through a link out is refused',
+          'print file_readalltext$("' + Slash(RootDir) + '/chain/hidden.txt")' + LF, '');
+    Check('and so is a write',
+          'print file_writealltext("' + Slash(RootDir) + '/chain/planted.txt", "x")' + LF, '0');
+    Report(not FileExists(OutDir + PathDelim + 'deepout' + PathDelim + 'planted.txt'),
+           'and nothing was written where the chain really leads');
+  end
+  else
+    Writeln('skip: a chain of links (this platform would not plant one)');
+  PullLink(RootDir + PathDelim + 'chain');
+  PullLink(RootDir + PathDelim + 'via');
+  DeleteFile(OutDir + PathDelim + 'deepout' + PathDelim + 'planted.txt');
+  Report(FileExists(OutDir + PathDelim + 'deepout' + PathDelim + 'hidden.txt'),
+         'and pulling the chain left the tree it named alone');
+  DeleteFile(OutDir + PathDelim + 'deepout' + PathDelim + 'hidden.txt');
+  RemoveDir(OutDir + PathDelim + 'deepout');
+
+  ForceDirectories(RootDir + PathDelim + 'inner' + PathDelim + 'leaf');
+  if PlantLink(RootDir + PathDelim + 'via', RootDir + PathDelim + 'inner') and
+     PlantLink(RootDir + PathDelim + 'chain',
+               RootDir + PathDelim + 'via' + PathDelim + 'leaf') then
+  begin
+    Check('the same chain with nothing leaving the root is still allowed',
+          'print file_writealltext("' + Slash(RootDir) + '/chain/../ok2.txt", "x")' + LF, '1');
+    // Windows takes '..' off the text before it looks at any link.
+    Report(FileExists(RootDir + PathDelim {$IFNDEF WINDOWS}+ 'inner' + PathDelim{$ENDIF} + 'ok2.txt'),
+           'and ".." after it comes off the directory this system says it does');
+    DeleteFile(RootDir + PathDelim + 'ok2.txt');
+  end;
+  PullLink(RootDir + PathDelim + 'chain');
+  PullLink(RootDir + PathDelim + 'via');
+  DeleteFile(RootDir + PathDelim + 'inner' + PathDelim + 'ok2.txt');
+  RemoveDir(RootDir + PathDelim + 'inner' + PathDelim + 'leaf');
+
+  {$IFDEF UNIX}
+  { Relative targets, which only a POSIX link can hold; and a loop, which ends in
+    a refusal and not in a hang. }
+  FpSymlink('../phosphor_probe_outside', PChar(RootDir + '/via'));
+  FpSymlink('via/.', PChar(RootDir + '/chain'));
+  Check('a chain of RELATIVE links out of the root is refused',
+        'print file_readalltext$("' + RootDir + '/chain/victim.txt")' + LF, '');
+  PullLink(RootDir + '/chain');
+  PullLink(RootDir + '/via');
+  FpSymlink('loop2/x', PChar(RootDir + '/loop1'));
+  FpSymlink('loop1/x', PChar(RootDir + '/loop2'));
+  Check('two links that lead to each other are refused',
+        'print file_writealltext("' + RootDir + '/loop1/f.txt", "x")' + LF, '0');
+  PullLink(RootDir + '/loop1');
+  PullLink(RootDir + '/loop2');
+  {$ENDIF}
+
   { (c) a link whose target the platform will not name -- here because it does
     not exist. Same branch as the drive-root junction, with nothing at stake. }
   if not PlantLink(RootDir + PathDelim + 'nowhere',

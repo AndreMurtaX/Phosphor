@@ -1525,6 +1525,20 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-28 · `include`, `phosphor profile`, `phosphor serve`.** Four things worth
+  keeping. (1) **One number can carry two facts if the old fact keeps its value**: an
+  instruction's line became file and line, and a program without includes compiles to
+  the bytes it always did, so no golden moved and old bytecode still runs. (2) **A test
+  per instruction costs 3 to 4%**, a profiler's flag included; it was folded into the
+  value stack's existing test and `scripts/bench.py` showed the cost go. Measure a
+  feature while it is OFF. (3) **A deterministic answer can still hide the truth**: the
+  profile was ordered by instruction count, and the first real program put the line
+  that took 172 of its 188 ms under "2 more lines", because a library call is one
+  instruction. Any line with a twentieth of the time is now shown. (4)
+  **`TInetServer` reads an address it cannot parse as 0.0.0.0**: a misspelt `--host`
+  would have opened a local server to the network. `ServeAddress` refuses it first.
+  Every failure of the new host tests but the profile's was the test's own mistake,
+  settled by reading the message, never by moving the expectation to the run.
 - **2026-12-28 · evolution · the in-place arms.** The VM copied 48-byte cells
   several times an instruction. The fix was a second set of arms ahead of the old
   `case`, working on the cells by address and DECLINING anything unusual, so the old

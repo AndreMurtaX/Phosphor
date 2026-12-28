@@ -5,7 +5,7 @@
 On Unix, writing to a socket whose other end is gone raises SIGPIPE, and a signal
 nobody asked about ends the process without a word: on macOS `phosphor run` died
 this way on every large http_post$ to a server that closed early (exit by signal
-13, nothing on either stream, 2026-12-28). What http_post$ promises is "" and an
+13, nothing on either stream, 2026-12-28). What http_post$ promises is "" and
 a status of 0. Asked of the real binary: the package test host ignores the
 signal for the sake of its own server, so it could never have seen this.
 """

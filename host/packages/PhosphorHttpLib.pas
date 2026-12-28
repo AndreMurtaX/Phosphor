@@ -1856,17 +1856,25 @@ end;
   it reaches neither OpenSSL's own writes nor macOS. So the signal is ignored while
   a request is out, and only then: `phosphor run x.bas | head` still ends when its
   reader does. The disposition is the process's, hence the count: the first request
-  out saves it and the last one back restores it. }
+  out saves it and the last one back restores it. By fpSigaction and not fpSignal,
+  which answers nil for the old handler whenever errno was already set. }
 var
   gPipeGuard: TRTLCriticalSection;
   gPipeUsers: Integer = 0;
-  gPipeWas: SignalHandler;
+  gPipeWas: SigactionRec;
 
 procedure IgnoreHangups;
+var
+  ignore: SigactionRec;
 begin
   EnterCriticalSection(gPipeGuard);
   Inc(gPipeUsers);
-  if gPipeUsers = 1 then gPipeWas := fpSignal(SIGPIPE, SignalHandler(SIG_IGN));
+  if gPipeUsers = 1 then
+  begin
+    ignore := Default(SigactionRec);
+    ignore.sa_handler := SigactionHandler(SIG_IGN);
+    fpSigaction(SIGPIPE, @ignore, @gPipeWas);
+  end;
   LeaveCriticalSection(gPipeGuard);
 end;
 
@@ -1874,7 +1882,7 @@ procedure MindHangups;
 begin
   EnterCriticalSection(gPipeGuard);
   Dec(gPipeUsers);
-  if gPipeUsers = 0 then fpSignal(SIGPIPE, gPipeWas);
+  if gPipeUsers = 0 then fpSigaction(SIGPIPE, @gPipeWas, nil);
   LeaveCriticalSection(gPipeGuard);
 end;
 {$ENDIF}

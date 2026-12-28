@@ -919,6 +919,9 @@ def run_unix(exe, work):
     pid, fd = pty.fork()
     if pid == 0:
         try:
+            # A shell that starts a job in the background has it ignore Ctrl+C, and
+            # what it starts inherits that. A terminal never does.
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
             os.execv(exe, [exe, bas])
         finally:
             os._exit(127)

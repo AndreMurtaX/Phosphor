@@ -338,8 +338,12 @@ done
 # probe_trig: sin and cos, bit for bit against a copy of the round-11
 # definition. The fast path (2026-10-12) claims the same bits for every Double,
 # on BOTH OSes, and rests that claim on an error bound this measures.
+#
+# probe_fast: the in-place arms of the VM (2026-12-28) answer what the ordinary
+# ones answer -- a grid of operands, generated programs, the whole suite and every
+# step budget, each run both ways. It also checks the benchmarks' answers.
 echo
-for pair in "probe_value:tests/probe_value.lpr" "probe_handles:tests/probe_handles.lpr" "probe_limits:tests/probe_limits.lpr" "probe_bytecode:tests/probe_bytecode.lpr" "probe_sandbox:tests/probe_sandbox.lpr" "probe_registry:tests/probe_registry.lpr" "probe_debug:tests/probe_debug.lpr" "probe_step:tests/probe_step.lpr" "probe_sweep:tests/probe_sweep.lpr" "probe_onerror:tests/probe_onerror.lpr" "probe_readcost:tests/probe_readcost.lpr" "probe_hostmem:tests/probe_hostmem.lpr" "probe_engfree:tests/probe_engfree.lpr" "bench_debug:tests/bench_debug.lpr" "probe_crt:tests/probe_crt.lpr" "probe_trig:tests/probe_trig.lpr" "probe_budget:scripts/probe_budget.lpr" "phosphorembed:host/embed/phosphorembed.lpr" "probe_demo:lazarus/demo/demo_smoke.lpr"; do
+for pair in "probe_value:tests/probe_value.lpr" "probe_handles:tests/probe_handles.lpr" "probe_limits:tests/probe_limits.lpr" "probe_bytecode:tests/probe_bytecode.lpr" "probe_sandbox:tests/probe_sandbox.lpr" "probe_registry:tests/probe_registry.lpr" "probe_debug:tests/probe_debug.lpr" "probe_step:tests/probe_step.lpr" "probe_sweep:tests/probe_sweep.lpr" "probe_onerror:tests/probe_onerror.lpr" "probe_readcost:tests/probe_readcost.lpr" "probe_hostmem:tests/probe_hostmem.lpr" "probe_engfree:tests/probe_engfree.lpr" "bench_debug:tests/bench_debug.lpr" "probe_crt:tests/probe_crt.lpr" "probe_trig:tests/probe_trig.lpr" "probe_fast:tests/probe_fast.lpr" "probe_budget:scripts/probe_budget.lpr" "phosphorembed:host/embed/phosphorembed.lpr" "probe_demo:lazarus/demo/demo_smoke.lpr"; do
   name="${pair%%:*}"; src="${pair#*:}"
   # A probe whose SOURCE has gone missing used to be skipped in silence, so deleting
   # tests/probe_bytecode.lpr or host/embed/phosphorembed.lpr still printed SUITE OK.

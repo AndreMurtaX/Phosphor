@@ -1525,6 +1525,16 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-28 · evolution · the in-place arms.** The VM copied 48-byte cells
+  several times an instruction. The fix was a second set of arms ahead of the old
+  `case`, working on the cells by address and DECLINING anything unusual, so the old
+  arms stay the definition and `FastPaths = False` runs them alone. Three things to
+  keep. (1) A differential probe needs planted defects as much as a golden does: of
+  18, four survived; one was a case the grid did not cross (one call site, two
+  kinds, an overload for one of them), and two were guards that could never fire and
+  were removed. (2) `Abs(x) < K` is not a range check: `Abs(Low(Int64))` is
+  negative, and `-1 * Low(Int64)` went through it. (3) Two runs in one process print
+  different handle ids, because each run starts an epoch; compare the slot.
 - **2026-10-12 · stabilization batch 1 · typed arrays and SWAP (ledger 2, 3, 13).**
   An element write now asks `StoreCheck` -- the assignment's own rule, not a
   second one -- with the array's kind mapped to a suffix type, in `t_arr_set`,

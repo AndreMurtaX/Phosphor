@@ -62,6 +62,7 @@ type
     FMaxSteps: Int64;
     FMaxMemoryBytes: Int64;
     FMaxHandles: Int64;
+    FFastPaths: Boolean;
     FMaxOutputBytes: Int64;
     FTimeoutMs: Int64;
     FContainFaults: Boolean;
@@ -259,6 +260,10 @@ type
       it. The count is the PROCESS's table (see "Handles are process-wide" in
       docs/embedding.md), which is this run's when one engine runs at a time. }
     property MaxHandles: Int64 read FMaxHandles write FMaxHandles;
+    { True by default. False runs every instruction through the ordinary arm: the
+      same answers, slower. It is what tests/probe_fast.lpr compares against, and
+      the way to ask whether a difference is an optimisation's fault. }
+    property FastPaths: Boolean read FFastPaths write FFastPaths;
     { KEEP THE HOST'S PROCESS ALIVE WHEN THE INTERPRETER TAKES A FAULT.
 
       The ceilings above bound what a script may SPEND. This bounds what a defect
@@ -405,6 +410,7 @@ begin
   FMaxSteps := 0;
   FMaxMemoryBytes := 0;
   FMaxHandles := 0;
+  FFastPaths := True;
   FMaxOutputBytes := 0;
   FTimeoutMs := 0;
   FVM := nil;
@@ -612,6 +618,7 @@ begin
   AVM.TimeoutMs := FTimeoutMs;
   AVM.MaxMemoryBytes := FMaxMemoryBytes;
   AVM.MaxHandles := FMaxHandles;
+  AVM.FastPaths := FFastPaths;
   AVM.ContainFaults := FContainFaults;
   AVM.ProgramPath := FProgramPath;
   AVM.ProgramArgs := Copy(FProgramArgs);

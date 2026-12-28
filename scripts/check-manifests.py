@@ -48,6 +48,8 @@ CORPORA = {
     # manifest line records, so a file with no line has nothing to be judged
     # against -- the runner fails it, and this names it before the runner does.
     os.path.join('tests', 'negative'): 'manifest.txt',
+    # Run by tests/probe_fast.lpr, which reads the manifest for each answer.
+    'benchmarks': 'manifest.txt',
 }
 
 # Directory-driven corpora: the runner globs them, so there is no second list to

@@ -110,6 +110,9 @@ type
   public
     function Add(const V: TValue): Integer;
     function Get(Index: Integer): TValue;
+    { The constant's own cell, to be read and never written. Unchecked, as Get
+      is, and good only until the next Add, which may move the pool. }
+    function Cell(Index: Integer): PPhosphorValue; inline;
     property Count: Integer read FCount;
   end;
 
@@ -182,7 +185,7 @@ type
     destructor Destroy; override;
     function Emit(Op: TOpcode; A, B, Line: Integer): Integer;
     procedure Patch(Index, NewA: Integer);   // set A of an already-emitted instr
-    function Instr(Index: Integer): TInstr;
+    function Instr(Index: Integer): TInstr; inline;
     { ALocalNames is REQUIRED, not defaulted. A default of [] is the unsafe value
       here -- it is what a caller who simply forgot would pass -- and a table that
       lost its names silently is the defect this whole surface exists to close.
@@ -305,6 +308,11 @@ begin
   Inc(FCount);
 end;
 
+function TConstPool.Cell(Index: Integer): PPhosphorValue; inline;
+begin
+  Result := @FItems[Index];
+end;
+
 function TConstPool.Get(Index: Integer): TValue;
 begin
   Result := FItems[Index];
@@ -342,7 +350,7 @@ begin
   FInstrs[Index].A := NewA;
 end;
 
-function TProgram.Instr(Index: Integer): TInstr;
+function TProgram.Instr(Index: Integer): TInstr; inline;
 begin
   Result := FInstrs[Index];
 end;

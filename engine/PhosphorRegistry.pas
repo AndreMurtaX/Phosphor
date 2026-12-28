@@ -42,6 +42,15 @@ type
   TPhosphorHostFunc = function(AVM: TObject; const Args: array of TValue;
                                out Err: TPhosphorError): TValue;
 
+  { AN IN-PLACE VERSION OF ONE SIGNATURE (2026-12-28). ABase points at the first of
+    ACount argument cells on the VM's stack. On success it leaves the result in
+    ABase^ and answers True. It DECLINES by answering False with every cell as it
+    found it, and the VM then makes the ordinary call -- so it reports no error,
+    allocates nothing the ceilings would want to hear about, mints no handle and
+    never re-enters the VM. It is an optimisation of the registered function,
+    which stays the definition. }
+  TPhosphorDirectFunc = function(ABase: PPhosphorValue; ACount: Integer): Boolean;
+
   { What Resolve hands back is not the registered function itself but a METHOD on
     the registry entry that holds it -- see TRegEntry. The caller writes the same
     `res.Func(args, e)` it always did; Pascal calls a method pointer with the same
@@ -60,6 +69,7 @@ type
     IsHost: Boolean;
     Func: TResolvedPlainFunc;
     HostFunc: TResolvedHostFunc;
+    Direct: TPhosphorDirectFunc;   // nil for all but a few; see AddDirect
   end;
 
   TPhosphorRegistry = class;
@@ -127,6 +137,8 @@ type
     FHostFuncs: array of TPhosphorHostFunc;
     FIsHost: array of Boolean;
     FEntries: array of TRegEntry;   // the guard standing in front of each slot
+    FDirects: array of TPhosphorDirectFunc;
+    FRevision: LongWord;
     FMaxArity: Integer;   // the widest arity anything is registered under
     FWild: array of Integer;   // indices of keys holding a '*' (see Resolve)
     FCount: Integer;
@@ -147,6 +159,12 @@ type
     procedure Add(const ASignature: String; AFunc: TPhosphorFunc);
     { Same, for a host-aware function (one that calls back into BASIC). }
     procedure AddHost(const ASignature: String; AFunc: TPhosphorHostFunc);
+    { Attach an in-place version to a signature ALREADY registered; an unknown one
+      is ignored. Add and AddHost detach it, so a host that replaces a library
+      function replaces both. }
+    procedure AddDirect(const ASignature: String; AFunc: TPhosphorDirectFunc);
+    { Moves at every registration: a resolution is good for one revision. }
+    property Revision: LongWord read FRevision;
     { Resolve by name + the actual argument kinds, widening int% -> n as needed. }
     function Resolve(const AName: String;
                      const AKinds: array of TValueKind): TResolvedFunc;
@@ -372,6 +390,7 @@ begin
     SetLength(FHostFuncs, (FCount + 1) * 2);
     SetLength(FIsHost, (FCount + 1) * 2);
     SetLength(FEntries, (FCount + 1) * 2);
+    SetLength(FDirects, (FCount + 1) * 2);
   end;
   FKeys[FCount] := AKey;
   FEntries[FCount] := TRegEntry.Create(Self, FCount);
@@ -414,6 +433,18 @@ begin
   FFuncs[idx] := AFunc;
   FHostFuncs[idx] := nil;
   FIsHost[idx] := False;
+  FDirects[idx] := nil;
+  Inc(FRevision);
+end;
+
+procedure TPhosphorRegistry.AddDirect(const ASignature: String; AFunc: TPhosphorDirectFunc);
+var
+  idx: Integer;
+begin
+  idx := IndexOfKey(LowerCase(ASignature));
+  if idx < 0 then Exit;
+  FDirects[idx] := AFunc;
+  Inc(FRevision);
 end;
 
 procedure TPhosphorRegistry.AddHost(const ASignature: String; AFunc: TPhosphorHostFunc);
@@ -424,6 +455,8 @@ begin
   FFuncs[idx] := nil;
   FHostFuncs[idx] := AFunc;
   FIsHost[idx] := True;
+  FDirects[idx] := nil;
+  Inc(FRevision);
 end;
 
 { A KIND, AND ONLY A KIND. 'n' says vkDouble; it says nothing about whether that
@@ -595,6 +628,7 @@ begin
     // The guard, never the raw function. See TRegEntry.
     Result.Func := @FEntries[bestIdx].CallPlain;
     Result.HostFunc := @FEntries[bestIdx].CallHost;
+    Result.Direct := FDirects[bestIdx];
   end;
 end;
 

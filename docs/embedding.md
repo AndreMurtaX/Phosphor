@@ -191,6 +191,21 @@ end;
 eng.Registry.AddHost('invoke:$n', @invoke);
 ```
 
+**An in-place version, for a function called in a tight loop** (2026-12-28). An
+ordinary call copies its arguments into an array and its result back out.
+`AddDirect` attaches to a signature *already registered* a second function that
+works on the argument cells where they lie: it answers `True` with the result in
+the first cell, or **declines** with `False`, every cell untouched, and the
+ordinary function is called. It may not report an error, make a handle, or call
+back into BASIC. The registered function stays the definition; `Add` over the same
+signature drops the in-place one with it. `d_arr_get` in
+`engine/libs/PhosphorArrayLib.pas` is the worked example. Few functions need one.
+
+**`FastPaths`** (a property of the engine, `True` by default) turns every in-place
+path in the interpreter off. The answers are the same and the program is several
+times slower; it exists so that `tests/probe_fast.lpr` can compare the two, and so
+that you can ask whether a difference you are chasing is an optimisation's fault.
+
 ## Exchanging values — `TValue`
 
 Values crossing the boundary are `TValue` (five kinds:

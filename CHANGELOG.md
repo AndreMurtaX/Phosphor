@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The interpreter is 3 to 15 times faster** (`python scripts/bench.py`; the table is in
+  [docs/building.md](docs/building.md)). Plain arithmetic, comparisons, variables
+  and array elements are worked in place, and a call finds its function once per
+  call site. Nothing a program prints changes: `tests/probe_fast.lpr` runs the
+  whole suite and a grid of operands both ways. The `.pbc` format is the same. For
+  hosts: `TPhosphorEngine.FastPaths` and `Registry.AddDirect`.
 - **A crypto library** in the engine, always available
   ([docs/libraries/crypto.md](docs/libraries/crypto.md)): `sha256$`, `sha1$`,
   `md5$`, `hmac_sha256$`, `pbkdf2_sha256$`, and `password_hash$` /

@@ -325,6 +325,7 @@ level over. `check-boundary.py` joined on 2026-09-15 and made it ten.
 | `host/packages/` | opt-in packages: base64, zip, gzip, http, sqlite, crt.           |
 | `tests/`         | six corpora: `suite` (the oracle), `negative`, `classic`, `packages`, `gui`, `skeleton`, plus the assert library and the Pascal probes. |
 | `examples/`      | runnable example programs — and they are RUN: `test-examples` byte-compares each to a golden (a windowed one is compiled, since the compiler needs no display). |
+| `benchmarks/`    | five small programs with known answers, timed by `scripts/bench.py`. |
 | `scripts/`       | `build`, `test`, `test-suite`, `test-classic`, `test-packages`, `test-gui`, `test-examples` (`.ps1`/`.sh`), and the ten source gates described above.|
 | `docs/`          | the documentation above.                                         |
 

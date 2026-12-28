@@ -335,6 +335,9 @@ ALLOWED = {
         'copies one column value, whose length sqlite reports',
     'PhosphorDateTimeLib.pas:t_dayoftheyear':
         'adds up the months before this one: at most eleven iterations',
+    'PhosphorArrayLib.pas:PlainCell':
+        'one pass per index of a bracket access, and the direct functions that call '
+        'it are registered for one to three indices',
     'PhosphorArrayLib.pas:TPhosphorArray.Create':
         'the constructor; DoDim asks the budget for exactly this element count '
         'before calling it',

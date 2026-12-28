@@ -1,0 +1,13 @@
+# name|the line it must print. Every answer is known without running Phosphor:
+#   loop     sum of i mod 7 for 1..3000000: 428571 whole cycles of 21, then
+#            2999998..3000000 leave 1+2+3 -- 428571 * 21 + 6
+#   calls    fib(28)
+#   floats   the same double arithmetic in Python (scripts/bench.py --python)
+#   arrays   pi(1000000)
+#   strings  four letters o in the pangram, 4000 times
+# tests/probe_fast.lpr runs each and checks the answer; scripts/bench.py times them.
+loop|8999997
+calls|317811
+floats|988985
+arrays|78498
+strings|16000

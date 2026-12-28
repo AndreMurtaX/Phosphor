@@ -458,6 +458,10 @@ else {
         # rests that claim on an error bound this measures. `--full` sweeps 16
         # million arguments; `--bench` prints the timings.
         @{ name='probe_trig';     src='tests\probe_trig.lpr' },
+        # The in-place arms of the VM (2026-12-28) answer what the ordinary ones
+        # answer: a grid of operands, generated programs, the whole suite and
+        # every step budget, each run both ways. Checks the benchmarks' answers.
+        @{ name='probe_fast';     src='tests\probe_fast.lpr' },
         @{ name='phosphorembed';  src='host\embed\phosphorembed.lpr' },
         # The Lazarus demo's scripting, which has no LCL in it precisely so that
         # something other than a person can run it. See lazarus/demo/demo_smoke.lpr.

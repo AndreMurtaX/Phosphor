@@ -145,6 +145,15 @@ type
     Windows on a 64-bit Windows build, and the engine is dependency-free. }
   TPhosphorLines = array of Integer;
   TPhosphorFiles = array of String;
+  { What one source line cost in a profiled run. Line as an instruction carries it:
+    see FileOfLine. }
+  TProfileLine = record
+    Line: Integer;
+    Runs: Int64;       // times the line was started
+    Steps: Int64;      // instructions it ran; those of a function it calls are that function's
+    Ms: Int64;         // approximate
+  end;
+  TProfileLines = array of TProfileLine;
 
   TProgram = class
   private

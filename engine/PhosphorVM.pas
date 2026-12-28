@@ -17,7 +17,7 @@ interface
 
 uses
   SysUtils, Classes, Math, PhosphorValue, PhosphorErrors, PhosphorOpcodes, PhosphorRegistry,
-  PhosphorFast,
+  PhosphorFast, PhosphorNameIndex,
   { FOR ONE CALL, AND IT IS THE SECOND WALL CLOCK. The VM does not ask the budget
     for anything -- RULE 1 is asked at the library seam, two units away, which is
     why this unit is not otherwise here. What it does need is BudgetParked: the
@@ -243,6 +243,10 @@ type
     // the value, and raises the flag; the dispatch loop turns it into a fatal
     // peLimit at the very next instruction boundary, before anything else runs.
     FStackLimit: Boolean;
+    { THE ONE TEST AN INSTRUCTION PAYS for the stack ceiling and the profiler both:
+      set while either has something to do. A test of its own for the profiler made
+      every ordinary run 4% slower (2026-12-28). }
+    FEveryStep: Boolean;
     FSites: array of TCallSite;
     FSiteStamp: LongWord;
     FSiteRegRev: LongWord;
@@ -372,6 +376,11 @@ type
     // are reset per Run. A limit is FATAL -- it aborts with peLimit and cannot be
     // caught by ON ERROR, so a script cannot escape its own ceiling.
     FSteps: Int64;
+    { Profiling, by instruction; empty unless Profiling was set for this run. }
+    FProfSteps: array of Int64;
+    FProfTicks: array of Int64;
+    FProfPC, FProfLine: Integer;     // where the clock was last read
+    FProfTick: QWord;
     FOutputBytes: Int64;
     FHeapBase: PtrUInt;     // heap in use when this run began; see MaxMemoryBytes
     FUncharged: Int64;      // bytes added since the heap was last consulted
@@ -482,6 +491,7 @@ type
     FInPos: Integer;        // console INPUT: 1-based cursor into FInBuf
     FCharBuf: String;       // console INPUT$: buffered characters not yet consumed
     FCharPos: Integer;      // console INPUT$: 1-based cursor into FCharBuf
+    procedure ProfileStep(APC, ALine: Integer);
     procedure Push(const V: TValue);
     function Pop: TValue;
     { POINT THE VM AT A PROGRAM. The only place FProg is assigned, so that
@@ -612,6 +622,8 @@ type
     { Use the in-place arms. See TPhosphorEngine.FastPaths; a VM built by hand
       starts with it False, which is only slower. }
     FastPaths: Boolean;
+    { Count the instructions each line runs. See ProfileLines. }
+    Profiling: Boolean;
     LastError: TPhosphorError;
     ErrorLine: Integer;
     // Host-set execution ceilings; 0 = unlimited (the default, zero cost).
@@ -713,6 +725,9 @@ type
     property ErrCode: Integer read FErrCode;
     property ErrMessage: String read FErrMsg;
     property ErrLine: Integer read FErrLine;   // see FileOfLine
+    { What each line cost, most instructions first. Only while the program is
+      alive, so inside the engine's own run; a host reads TPhosphorEngine.Profile. }
+    function ProfileLines: TProfileLines;
     { The program this VM is running, or ran last; nil before the first. }
     property Prog: TProgram read FProg;
     procedure ClearError;   // reset err()/errmsg$()/erl() to "no error"
@@ -937,6 +952,7 @@ begin
       // At the ceiling. Nothing is allocated and nothing is written: the value is
       // dropped and the dispatch loop stops the program at the next instruction.
       FStackLimit := True;
+      FEveryStep := True;
       Exit;
     end;
     moved := V;                             // out of the block that is about to go
@@ -2400,6 +2416,100 @@ begin
     Result := Result + TPhosphorRegistry.CodeOf(AArgs[i].Kind);
 end;
 
+{ The clock is read when the line changes. It ticks every 1 to 16 ms, so one line's
+  time is not exact; but a tick lands on a line as often as the program is there, and
+  that is what adds up. The counts are exact. }
+procedure TPhosphorVM.ProfileStep(APC, ALine: Integer);
+var
+  now: QWord;
+begin
+  if APC >= Length(FProfSteps) then Exit;
+  Inc(FProfSteps[APC]);
+  if ALine = FProfLine then Exit;
+  now := GetTickCount64;
+  Inc(FProfTicks[FProfPC], Int64(now - FProfTick));
+  FProfTick := now;
+  FProfPC := APC;
+  FProfLine := ALine;
+end;
+
+function ByCost(const A, B: TProfileLine): Boolean;
+begin
+  if A.Steps <> B.Steps then Result := A.Steps > B.Steps
+  else Result := A.Line < B.Line;
+end;
+
+procedure SortByCost(var A: TProfileLines; ALo, AHi: Integer);
+var
+  i, j: Integer;
+  mid, swap: TProfileLine;
+begin
+  while ALo < AHi do
+  begin
+    i := ALo; j := AHi;
+    mid := A[(ALo + AHi) div 2];
+    repeat
+      while ByCost(A[i], mid) do Inc(i);
+      while ByCost(mid, A[j]) do Dec(j);
+      if i <= j then
+      begin
+        swap := A[i]; A[i] := A[j]; A[j] := swap;
+        Inc(i); Dec(j);
+      end;
+    until i > j;
+    { The smaller half by recursion, so the depth is log2 of the line count. }
+    if j - ALo < AHi - i then
+    begin
+      SortByCost(A, ALo, j);
+      ALo := i;
+    end
+    else
+    begin
+      SortByCost(A, i, AHi);
+      AHi := j;
+    end;
+  end;
+end;
+
+function TPhosphorVM.ProfileLines: TProfileLines;
+var
+  pc, n, k: Integer;
+  ins: TInstr;
+  slots: TNameIndex;
+begin
+  Result := nil;
+  if Length(FProfSteps) = 0 then Exit;
+  Inc(FProfTicks[FProfPC], Int64(GetTickCount64 - FProfTick));
+  FProfTick := GetTickCount64;
+  slots := TNameIndex.Create();
+  try
+    n := 0;
+    for pc := 0 to High(FProfSteps) do
+    begin
+      if FProfSteps[pc] = 0 then Continue;
+      ins := FProg.Instr(pc);
+      k := slots.Find(IntToStr(ins.Line));
+      if k < 0 then
+      begin
+        if n = Length(Result) then SetLength(Result, n * 2 + 64);
+        k := n;
+        slots.Put(IntToStr(ins.Line), k);
+        Result[k].Line := ins.Line;
+        Inc(n);
+      end;
+      Inc(Result[k].Steps, FProfSteps[pc]);
+      Inc(Result[k].Ms, FProfTicks[pc]);
+      { A line is passed as often as its busiest statement is started. }
+      if (ins.Op = opStmt) and (FProfSteps[pc] > Result[k].Runs) then
+        Result[k].Runs := FProfSteps[pc];
+    end;
+    SetLength(Result, n);
+  finally
+    slots.Free;
+  end;
+  SortByCost(Result, 0, High(Result));
+end;
+
 { Arithmetic must not be able to kill the interpreter.
 
   FPC leaves the IEEE overflow trap UNMASKED, so an ordinary `x = x * 1.5` in a
@@ -2450,8 +2560,17 @@ begin
   FFaultSeq := 0;                 // 0 is "no fault yet": the counter is bumped BEFORE use
   FErrStmtPC := 0; FErrStmtSP := 0; FErrStmtFrameSP := 0;
   FSteps := 0;
+  FProfSteps := nil; FProfTicks := nil;
+  if Profiling then
+  begin
+    SetLength(FProfSteps, AProg.Count);
+    SetLength(FProfTicks, AProg.Count);
+    FProfPC := 0; FProfLine := 0;
+    FProfTick := GetTickCount64;
+  end;
   FOutputBytes := 0;
   FStackLimit := False;
+  FEveryStep := Length(FProfSteps) > 0;
   FStartTick := GetTickCount64;
   FHeapBase := GetFPCHeapStatus().CurrHeapUsed;
   FHeapBased := True;
@@ -2528,6 +2647,7 @@ begin
   FSteps := 0;
   FOutputBytes := 0;
   FStackLimit := False;
+  FEveryStep := Length(FProfSteps) > 0;
   FStartTick := GetTickCount64;
   DebugBeginRun();               // see Run: the arming survives, the step does not
   { STEPS AND TIME DO NOT SURVIVE A LINE; MEMORY DOES. Each REPL line is its own
@@ -3338,12 +3458,16 @@ begin
       Push cannot report (see FStackLimit); it dropped the value rather than
       allocate, so the stack is short of what the program believes and nothing
       further may run. }
-    if FStackLimit then
+    if FEveryStep then
     begin
-      LastError := MakeError(peLimit, 'value stack limit exceeded (' +
-                             IntToStr(MaxStackDepth) + ' values)');
-      ErrorLine := ins.Line;
-      Exit(False);
+      if FStackLimit then
+      begin
+        LastError := MakeError(peLimit, 'value stack limit exceeded (' +
+                               IntToStr(MaxStackDepth) + ' values)');
+        ErrorLine := ins.Line;
+        Exit(False);
+      end;
+      ProfileStep(pc, ins.Line);
     end;
     Inc(FSteps);
     if (MaxSteps > 0) and (FSteps > MaxSteps) then

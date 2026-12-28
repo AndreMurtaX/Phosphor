@@ -2260,7 +2260,17 @@ else {
     (Read-Text $ajOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
 }
 
+# --- AK: phosphor profile -------------------------------------------------------
+$akOut = Join-Path $tmp 'ak.out'
+cmd /c "python `"$root\tests\profile_test.py`" `"$exe`" > `"$akOut`" 2>&1"
+$okAK = ($LASTEXITCODE -eq 0)
+if ($okAK) { Write-Host 'PASS  AK:phosphor profile counts what each line ran, and leaves the output alone' -ForegroundColor Green }
+else {
+    Write-Host 'FAIL  AK:phosphor profile' -ForegroundColor Red
+    (Read-Text $akOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
+}
+
 if ($okA -and $okB -and $okC -and $okD -and $okE -and $okF -and $okG -and $okR1a -and $okR1b -and
     $okH -and $okI -and $okJ -and $okK -and $okL -and $okM -and $okN -and $okO -and
     $okP -and $okQ -and $okR -and $okS -and $okT -and $okU -and $okV -and $okW -and
-    $okX -and $okY -and $okZ -and $okAA -and $okAB -and $okAC -and $okAD -and $okAE -and $okAF -and $okAG -and $okAH -and $okAI -and $okAJ) { exit 0 } else { exit 1 }
+    $okX -and $okY -and $okZ -and $okAA -and $okAB -and $okAC -and $okAD -and $okAE -and $okAF -and $okAG -and $okAH -and $okAI -and $okAJ -and $okAK) { exit 0 } else { exit 1 }

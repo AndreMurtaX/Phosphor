@@ -2330,4 +2330,11 @@ else
   echo 'FAIL  AJ:include through the host'; sed 's/^/        /' "$tmpdir/aj.out"; fail=1
 fi
 
+# --- AK: phosphor profile ------------------------------------------------------
+if python3 "$root/tests/profile_test.py" "$exe" > "$tmpdir/ak.out" 2>&1; then
+  echo 'PASS  AK:phosphor profile counts what each line ran, and leaves the output alone'
+else
+  echo 'FAIL  AK:phosphor profile'; sed 's/^/        /' "$tmpdir/ak.out"; fail=1
+fi
+
 exit "$fail"

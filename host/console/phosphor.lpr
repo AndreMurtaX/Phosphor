@@ -14,6 +14,7 @@
     phosphor run <file> [--out F]    same, explicit verb; --out writes bytes to F
     phosphor --sandbox <dir> <file>  confine every path the script names to <dir>
     phosphor debug [--stop-at-entry] [--break N,N] <file.bas>   step through it
+    phosphor profile [--top N] <file>   run it, then list its dearest lines on stderr
     phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>   compile to portable bytecode
     phosphor pack <in.pbc> <out>     make a standalone executable (stub + payload).
                                      Takes COMPILED bytecode, not source: compile
@@ -107,6 +108,10 @@ var
     did. Set once from the command line and applied to every engine the run
     creates, so `run`, the REPL and an embedded payload are bounded alike. }
   GSandboxDir: String = '';
+
+  { `phosphor profile [--top N]`. }
+  GProfile: Boolean = False;
+  GProfileTop: Integer = 20;
 
   { WHETHER --sandbox WAS GIVEN, which is not the same fact as what it said.
 
@@ -1566,6 +1571,72 @@ begin
   end;
 end;
 
+{ `phosphor profile`: where the program spent its instructions, on stderr, after its
+  own output. }
+procedure PrintProfile(AEng: TPhosphorEngine; const APath: String);
+const
+  MaxText = 60;
+var
+  lines: TProfileLines;
+  source: TStringList;
+  loaded, path, text: String;
+  i, k, ln, hidden: Integer;
+  steps, ms: Int64;
+  fs: TFormatSettings;
+begin
+  fs := DefaultFormatSettings;
+  fs.DecimalSeparator := '.';
+  lines := AEng.Profile;
+  if Length(lines) = 0 then Exit;           // it did not compile
+  steps := 0; ms := 0;
+  for i := 0 to High(lines) do
+  begin
+    Inc(steps, lines[i].Steps);
+    Inc(ms, lines[i].Ms);
+  end;
+  Writeln(StdErr, Format('phosphor: profile: %d instructions on %d lines, %d ms',
+                         [steps, Length(lines), ms]));
+  Writeln(StdErr, '      %   instructions         runs       ms  line');
+  source := TStringList.Create();
+  try
+    loaded := '';
+    hidden := 0;
+    for i := 0 to High(lines) do
+    begin
+      { One instruction can be a library call that takes a second, so a line with a
+        twentieth of the time is shown wherever its count puts it. }
+      if (i >= GProfileTop) and (lines[i].Ms * 20 < ms + 1) then
+      begin
+        Inc(hidden);
+        Continue;
+      end;
+      AEng.SplitLine(lines[i].Line, APath, path, ln);
+      if path <> loaded then
+      begin
+        source.Clear();
+        loaded := path;
+        try
+          if not IsBytecode(path) then source.Text := ReadSource(path);
+        except
+          on E: Exception do ;              // the numbers stand without the text
+        end;
+      end;
+      text := '';
+      if (ln >= 1) and (ln <= source.Count) then
+        text := '  ' + CapUtf8Bytes(Trim(source[ln - 1]), MaxText);
+      for k := 1 to Length(text) do
+        if (text[k] < ' ') or (text[k] = #127) then text[k] := ' ';
+      Writeln(StdErr, Format('  %5.1f %14d %12d %8d  %s:%d%s',
+        [100.0 * lines[i].Steps / steps, lines[i].Steps, lines[i].Runs, lines[i].Ms,
+         ExtractFileName(path), ln, text], fs));
+    end;
+    if hidden > 0 then
+      Writeln(StdErr, Format('  ... and %d cheaper lines (--top N shows N)', [hidden]));
+  finally
+    source.Free;
+  end;
+end;
+
 function RunFile(const APath, AOutPath: String): Integer;
 var
   host: TConsoleHost;
@@ -1636,10 +1707,12 @@ begin
     BindSandbox(eng);   // '' = unbounded; a root that will not bind is fatal
     BindHostSeams(eng, host, APath);   // a file run has a path; a breakpoint names it
     RegisterAllPackages(eng);
+    eng.Profiling := GProfile;
     if isPbc then
       line := eng.RunBytecode(pbc)
     else
       line := eng.Run(source);
+    if GProfile then PrintProfile(eng, APath);
     if line <> 0 then
     begin
       Writeln(StdErr, Format('phosphor: %s: %s', [eng.ErrorPlace(APath), eng.ErrorMessage]));
@@ -6044,6 +6117,8 @@ begin
       Writeln('              per line, and the program keeps its own stdin, stdout');
       Writeln('              and stderr. docs/debugging.md and PhosphorIDE''s');
       Writeln('              docs/debug-protocol.md are the contract');
+      Writeln('       phosphor profile [--top N] <file.bas|file.pbc> [args...]');
+      Writeln('              run it, then list on stderr the lines that cost the most');
       Writeln('       phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>');
       Writeln('              --check warns about function names this host does not');
       Writeln('              have, and about one of no arguments written without');
@@ -6086,6 +6161,17 @@ begin
       GuiFlagNotice()
     else if arg = 'run' then
       { optional verb; ignore }
+    else if arg = 'profile' then
+      GProfile := True
+    else if (arg = '--top') and GProfile then
+    begin
+      Inc(i);
+      if (i > ArgCount()) or not TryStrToInt(ArgStr(i), GProfileTop) or (GProfileTop < 1) then
+      begin
+        Writeln(StdErr, 'phosphor profile: --top needs how many lines to show');
+        Halt(2);
+      end;
+    end
     else if arg = '--no-console' then
       // Hidden at STARTUP, before a line of the program runs, so a GUI program
       // launched from Explorer never flashes a console. It is a flag rather than
@@ -6191,6 +6277,12 @@ begin
   // program that wants to know.
   if GHideConsole then CrtHideOwnConsole();
 
+  if GProfile and (filePath = '') then
+  begin
+    Writeln(StdErr, 'phosphor profile: which file?');
+    Writeln(StdErr, '  phosphor profile [--top N] <file.bas|file.pbc> [args...]');
+    Halt(2);
+  end;
   if filePath <> '' then
     Halt(RunFile(filePath, outPath))
   else

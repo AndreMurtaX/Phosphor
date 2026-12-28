@@ -475,6 +475,34 @@ invisible from here: the assertions in this file all had a comment on line 1.
 
 ---
 
+## Where the time goes: `phosphor profile`
+
+```text
+phosphor profile [--top N] <file.bas|file.pbc> [args...]
+```
+
+Runs the program as usual and then lists on stderr the lines that cost the most:
+
+```text
+phosphor: profile: 1802826 instructions on 8 lines, 188 ms
+      %   instructions         runs       ms  line
+   61.1        1101000       100100       16  app.bas:2  for i = 1 to n
+   38.8         700000       100000        0  app.bas:3  s = s + i * 2
+    0.0              7            1      172  app.bas:11  h$ = pbkdf2_sha256$(p$, salt$, 300000, 32)
+```
+
+- **instructions** are those of the bytecode, counted exactly: the same program with
+  the same input gives the same numbers on any machine. The list is in this order. What
+  a function runs is counted on the function's own lines.
+- **runs** is how many times the line was started; for a loop, once per pass.
+- **ms** is approximate — the clock it reads ticks every few milliseconds — and is
+  there for the third line above: a library call is one instruction however long it
+  takes. A line with 5% of the time is shown even when `--top` (20 by default) would
+  leave it out.
+
+A program that fails is profiled up to the failure. A host has the same numbers in
+`eng.Profile` after a run with `eng.Profiling := True`.
+
 ## What a host can do without either of these
 
 The seam is public, so an embedder can drive it from Pascal directly —

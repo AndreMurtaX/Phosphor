@@ -18,6 +18,9 @@
   the new `errfile$()`, breakpoints and both debuggers name the file and its own line.
   A `.pbc` of such a program is format 2; every other stays format 1, and both are
   read. For hosts: `OnInclude`, `ErrorFile`, `ErrorPlace` and `LinePlace`.
+- **`phosphor profile <file>`** lists the lines a program spends its instructions and
+  its time on ([docs/debugging.md](docs/debugging.md#where-the-time-goes-phosphor-profile)).
+  For hosts: `Profiling` and `Profile`.
 - **A crypto library** in the engine, always available
   ([docs/libraries/crypto.md](docs/libraries/crypto.md)): `sha256$`, `sha1$`,
   `md5$`, `hmac_sha256$`, `pbkdf2_sha256$`, and `password_hash$` /

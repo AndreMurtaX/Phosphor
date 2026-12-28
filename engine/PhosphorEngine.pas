@@ -58,6 +58,8 @@ type
     FErrorFile: String;
     FErrorMessage: String;
     FOnInclude: TPhosphorIncludeFunc;
+    FProfiling: Boolean;
+    FProfile: TProfileLines;
     FFiles: TPhosphorFiles;    // what the last compiled or loaded program included
     FErrorAtEof: Boolean;
     FErrorUnterminated: Boolean;
@@ -209,6 +211,11 @@ type
     function LinePlace(ALine: Integer; const AMain: String): String;
     procedure SplitLine(ALine: Integer; const AMain: String;
                         out APath: String; out ALocal: Integer);
+    { Set before Run or RunBytecode to learn what each line of the program cost;
+      Profile then has it, dearest line first, also when the run failed. LinePlace
+      names a line. A profiled run is slower. }
+    property Profiling: Boolean read FProfiling write FProfiling;
+    property Profile: TProfileLines read FProfile;
     { Install to support `include`. host/console/PhosphorFileInclude.pas is the one
       the console hosts use. }
     property OnInclude: TPhosphorIncludeFunc read FOnInclude write FOnInclude;
@@ -695,6 +702,7 @@ begin
   AVM.MaxSteps := FMaxSteps;
   AVM.MaxOutputBytes := FMaxOutputBytes;
   AVM.TimeoutMs := FTimeoutMs;
+  AVM.Profiling := FProfiling;
   AVM.MaxMemoryBytes := FMaxMemoryBytes;
   AVM.MaxHandles := FMaxHandles;
   AVM.FastPaths := FFastPaths;
@@ -744,6 +752,7 @@ begin
       BudgetEnd();
       FLiveVM := savedLive;               // never outlives the VM it points at
       AdoptHandles();   // what it made is this engine's, if nobody claimed since
+      FProfile := vm.ProfileLines();
     end;
   finally
     vm.Free;
@@ -791,6 +800,7 @@ begin
       BudgetEnd();
       FLiveVM := savedLive;               // never outlives the VM it points at
       AdoptHandles();   // what it made is this engine's, if nobody claimed since
+      FProfile := vm.ProfileLines();
     end;
   finally
     vm.Free;

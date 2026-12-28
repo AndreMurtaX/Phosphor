@@ -1,5 +1,5 @@
 # THE RELEASE (2026-10-10, 0.1.0). Pushing a tag vX.Y.Z builds the phosphor
-# binary on Linux and Windows with the same toolchain the ci workflow uses,
+# binary on Linux, Windows and macOS with the same toolchain the ci workflow uses,
 # packages each with the user documentation and the examples, and publishes a
 # GitHub pre-release with the archives and their SHA-256.
 #
@@ -151,8 +151,57 @@ jobs:
           name: windows-release
           path: phosphor-*-windows-x86_64.zip*
 
+  macos:
+    needs: gate
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain -- Lazarus 4.8 for macOS and its FPC 3.2.4 (as in ci.yml)
+        run: |
+          set -euo pipefail
+          base='https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%204.8'
+          cd "$RUNNER_TEMP"
+          for f in fpc-3.2.4rc1a.intelarm64-macosx.dmg lazarus-darwin-aarch64-4.8.zip; do
+            curl -fsSL --retry 5 --retry-delay 10 -o "$f" "$base/$f/download"
+          done
+          [ "$(md5 -q fpc-3.2.4rc1a.intelarm64-macosx.dmg)" = e960bf99cefba32ed03fbc4386909171 ]
+          [ "$(md5 -q lazarus-darwin-aarch64-4.8.zip)" = cbae6277b656739f5846d363a9220d6b ]
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/fpc" fpc-3.2.4rc1a.intelarm64-macosx.dmg
+          sudo installer -pkg "$(ls -d "$RUNNER_TEMP"/fpc/*.*pkg | head -1)" -target /
+          mkdir lazarus-zip && unzip -q lazarus-darwin-aarch64-4.8.zip -d lazarus-zip
+          units="$(find "$RUNNER_TEMP/lazarus-zip" -type d -path '*lcl/units/aarch64-darwin' | head -1)"
+          [ -n "$units" ] || { echo "FAIL  no LCL units for aarch64-darwin in the archive"; find lazarus-zip -maxdepth 3; exit 1; }
+          echo "LAZARUSDIR=${units%/lcl/units/aarch64-darwin}" | tee -a "$GITHUB_ENV"
+          fpc -iV
+      - name: build, and run a program with it
+        run: |
+          set -euo pipefail
+          bash scripts/build.sh
+          v="$(bin/phosphor --version < /dev/null)"
+          echo "$v"
+          [[ "$v" == *"${{ needs.gate.outputs.version }}"* ]] || { echo "FAIL  binary says: $v"; exit 1; }
+          printf 'println "ok " + str$(1 + 1)\n' > "$RUNNER_TEMP/smoke.bas"
+          out="$(bin/phosphor "$RUNNER_TEMP/smoke.bas" < /dev/null)"
+          [ "$out" = "ok 2" ] || { echo "FAIL  smoke said: $out"; exit 1; }
+      - name: package
+        run: |
+          set -euo pipefail
+          d="phosphor-${{ needs.gate.outputs.version }}-macos-arm64"
+          mkdir -p "$d/docs"
+          cp bin/phosphor LICENSE README.md CHANGELOG.md "$d/"
+          cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
+             docs/embedding.md docs/debugging.md "$d/docs/"
+          cp -r docs/libraries "$d/docs/libraries"
+          cp -r examples "$d/examples"
+          tar -czf "$d.tar.gz" "$d"
+          shasum -a 256 "$d.tar.gz" > "$d.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          path: phosphor-*-macos-arm64.tar.gz*
+
   publish:
-    needs: [gate, linux, windows]
+    needs: [gate, linux, windows, macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

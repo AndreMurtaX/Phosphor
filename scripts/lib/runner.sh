@@ -37,6 +37,24 @@
 
 runner_prove=0
 
+# `timeout` is coreutils', and a Mac has it only from the newest macOS on. The
+# same bargain where it is missing: TERM at the limit, KILL after -k, 124.
+if ! command -v timeout > /dev/null 2>&1; then
+  timeout() {
+    perl -e '
+      use POSIX ":sys_wait_h";
+      my $kill = 0; if ($ARGV[0] eq "-k") { shift; $kill = shift; }
+      my $limit = shift; my $pid = fork();
+      if ($pid == 0) { exec @ARGV; exit 127; }
+      my $late = 0;
+      $SIG{ALRM} = sub { if ($late) { kill "KILL", $pid; } else { $late = 1; kill "TERM", $pid; alarm $kill if $kill; } };
+      alarm $limit;
+      1 while waitpid($pid, 0) < 0 && $!{EINTR};
+      my $s = $?;
+      exit($late ? 124 : ($s & 127) ? 128 + ($s & 127) : $s >> 8);' "$@"
+  }
+fi
+
 # THE END OF A RUN HAS TO BE REACHED. bash 3.2 -- the one macOS ships -- gives a
 # script that dies of an unset variable under `set -u` the exit code of its EXIT
 # trap, so a cleanup that worked made a run that stopped at its fourth check exit

@@ -33,6 +33,7 @@ Phosphor/
   engine/                 the library core. Host-agnostic, GUI-free, no I/O of its own.
     PhosphorEngine.pas      public facade (TPhosphorEngine, OnOutput callback).
     PhosphorValue/Errors/Opcodes/Lexer/Compiler/VM/Registry/Handles.pas  the core.
+    PhosphorRecords.pas     what TYPE declares and what its constructor makes
     PhosphorFast.pas        arithmetic on two stack cells in place, for the VM's fast
                           arms. PhosphorValue is the definition; this one
                           declines whatever it is not sure of.

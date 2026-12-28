@@ -58,8 +58,8 @@ headings came to match neither. Every heading now gives **both**, in this order:
   holds: `mid$` occupies two of them, one per arity, and `dict_set@` four, one per
   value kind it stores.
 
-Across the nineteen engine libraries and the seven packages that is **756 names**. `scripts/coverage.py` prints the names column per library
-from the same source, and it gates the 756 where README states it. The entries
+Across the nineteen engine libraries and the seven packages that is **757 names**. `scripts/coverage.py` prints the names column per library
+from the same source, and it gates the 757 where README states it. The entries
 in the headings have no gate, so this page gives no total of them: they are counted off the `Reg.Add`/`Reg.AddHost` lines, which is how
 four of the headings below were found to be wrong under *either* reading.
 
@@ -237,7 +237,7 @@ Thin wrappers over FPC's `Math`. Every argument is the numeric family; `sqr` is
 | `isnan(n) → num` | 1 if `n` is NaN |
 | `isinfinite(n) → num` | 1 if `n` is infinite |
 
-## Array — N-dimensional arrays (27 names / 52 registry entries)
+## Array — N-dimensional arrays (28 names / 53 registry entries)
 
 Arrays are handle objects, 1-based, up to 3 dimensions in the bracket sugar today.
 Three element kinds: numeric (`dim@`), string (`sdim@`), handle/pointer (`pdim@`).
@@ -291,17 +291,19 @@ numeric/string/handle value). Both read the array's own kind.
 | --- | --- |
 | `arr_get(a@, i..) → value` | element read for `a@[i, ...]` (1–3 indices) |
 | `arr_set@(a@, i.., value) → handle` | element write for `a@[i, ...] = value`; answers the array |
+| `ishandle?(h@) → bool` | the handle names something still there: false for the handle 0 and for one freed |
 | `pointer@(n) → handle` | fabricate a raw handle from an integer (for negative/validation tests) |
 
-## Each — what `for each` walks (3 names / 6 registry entries)
+## Record — whole records (3 names / 3 registry entries)
 
-The compiler writes these calls for `for each x in c@`; a program has no need to.
+`type NAME` declares a record, `NAME@(…)` makes one and `e@.field` reaches into it: see the
+[language reference](language-reference.md#records-type).
 
 | function | description |
 | --- | --- |
-| `each_items$(c@) → str` | the items of an array, a string list or a dictionary (its keys), copied |
-| `each_count(items$) → num` | how many there are |
-| `each_item(items$, i) → value` | item `i`, in its own kind |
+| `record_copy@(e@) → handle` | another record with the same fields; a handle in one still names the same thing |
+| `record_free(e@) → num` | give the record back; what its fields name stays |
+| `record_type$(e@) → str` | the name of its type, as `type` spells it |
 
 ## Dict — string-keyed maps (29 names / 32 registry entries)
 

@@ -1,0 +1,25 @@
+rem An open ( or [ waits for the next line, as a block does, and so do SUB and
+rem TYPE. A wrong token on a line in between is reported as itself: the bracket
+rem is only not closed YET. One the input runs into is named where it opened.
+println (1 +
+2)
+a@ = dim@(2)
+a@[
+1] = 4
+sub s()
+println a@[1]
+endsub
+s()
+type p
+x, y = 3
+endtype
+q@ = p@(5)
+println q@.x * q@.y
+j@ = [
+{"n": 1},
+{5: 2},
+x = max(1,
+* 2,
+println max(1, 2
+println 5
+println q@.x

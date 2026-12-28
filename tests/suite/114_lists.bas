@@ -192,6 +192,25 @@ assert_eq(total, 1000, "even as the loop's own variable")
 
 rem ---- what is refused, and the array is then as it was ----
 bad = 0
+rem ---- a program's own functions are its own ----
+rem These were the names FOR EACH called, and a program's function is found first.
+function each_count(t$)
+  return 1
+endfunction
+function each_item(a@, i)
+  return 42
+endfunction
+function each_items$(a@)
+  return "mine"
+endfunction
+u@ = dim@()
+arr_push@(arr_push@(u@, 7), 8)
+walked$ = ""
+for each v in u@
+  walked$ += str$(v)
+next
+assert_eq(walked$, "78", "for each walks the array whatever the program defines")
+
 a@ = dim@()
 g@ = dim@(2, 2)
 on error goto caught
@@ -202,9 +221,6 @@ arr_insert@(a@, 2, 1)
 n = arr_pop(a@)
 t$ = arr_pop$(a@)
 arr_removeitem@(a@, "text")
-x = each_count("not a list of items")
-x = each_item("", 1)
-x = each_item(each_items$(a@), 1)
 for each n in 5
   bad = 1000
 next
@@ -212,7 +228,7 @@ for each n in s@
   bad = 2000
 next
 on error goto 0
-assert_eq(bad, 12, "twelve refusals")
+assert_eq(bad, 9, "nine refusals")
 assert_int(ubound(a@, 1), 0, "nothing was added")
 assert_int(arraysize(g@), 4, "nor to the other")
 end

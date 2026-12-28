@@ -25,7 +25,7 @@ unit PhosphorOpcodes;
 interface
 
 uses
-  SysUtils, PhosphorValue, PhosphorNameIndex;
+  SysUtils, PhosphorValue, PhosphorNameIndex, PhosphorRecords;
 
 type
   { Append only. The literal after each name IS the on-disk opcode number. }
@@ -91,7 +91,11 @@ type
     opLocFile    = 54, // pop channel#: push the 1-based read/write cursor (int)
     // --- formatted output ----------------------------------------------------
     opPrintUsing = 55, // A = value count; pop A values + the format$: emit formatted
-    opSeekFile   = 56  // pop position (1-based), pop channel#: move the file cursor
+    opSeekFile   = 56, // pop position (1-based), pop channel#: move the file cursor
+    // --- records (TYPE) ------------------------------------------------------
+    opNewRecord  = 57, // A = record type; pop one value per field, in order: push the handle
+    opLoadField  = 58, // A = field number (TProgram.FieldNames); pop a handle -> push the field
+    opStoreField = 59  // A = field number; pop the value, pop the handle: store it
   );
 
   { STORED: Op, A, B, Line. DERIVED: none yet (the call target is resolved
@@ -173,6 +177,7 @@ type
       and once per call site when a .pbc is validated, and it was a scan over
       every function. Kept by AddUserFunc, the only writer of a Name. }
     FFuncIdx: TNameIndex;
+    FFieldIdx: TNameIndex;
     FHasNames: Boolean;
     FInstrs: array of TInstr;
     FCount: Integer;
@@ -193,6 +198,16 @@ type
     DataCount: Integer;
     { The files the program included, as error messages show them. See FileOfLine. }
     IncludeFiles: TPhosphorFiles;
+    { What TYPE declared, and every field name the program declares or uses, by the
+      number opLoadField and opStoreField carry. SealRecords ties the two together
+      once both are complete. Serial tells this program from any other of the process. }
+    Records: array of TRecordDef;
+    FieldNames: array of String;
+    Serial: Int64;
+    function AddRecord(const AName: String; const AFields: array of String;
+                       const ATypes: array of TVarType): Integer;
+    function FieldId(const AName: String): Integer;    // added when it is new
+    procedure SealRecords;
     constructor Create;
     destructor Destroy; override;
     function Emit(Op: TOpcode; A, B, Line: Integer): Integer;
@@ -318,6 +333,7 @@ function VerifyOpcodeNumbering: Boolean;
   long it is. }
 const
   LinesPerFile = 1000000;
+  MaxRecordFields = 200;   // in one TYPE
   MaxIncludes = 2000;      // N * LinesPerFile has to fit an Integer
 
 { '' for the program itself. }
@@ -326,6 +342,9 @@ function FileOfLine(const AFiles: TPhosphorFiles; ALine: Integer): String;
 function LineInFile(const AFiles: TPhosphorFiles; ALine: Integer): Integer;
 
 implementation
+
+var
+  GSerial: LongInt = 0;
 
 function TConstPool.Add(const V: TValue): Integer;
 begin
@@ -374,11 +393,17 @@ begin
   inherited Create();
   Consts := TConstPool.Create();
   FFuncIdx := TNameIndex.Create();
+  FFieldIdx := TNameIndex.Create();
+  Serial := InterlockedIncrement(GSerial);
   FCount := 0;
 end;
 
 destructor TProgram.Destroy;
+var
+  i: Integer;
 begin
+  for i := 0 to High(Records) do Records[i].Release();
+  FFieldIdx.Free;
   Consts.Free;
   FFuncIdx.Free;
   inherited Destroy();
@@ -394,6 +419,52 @@ begin
   FInstrs[FCount].Line := Line;
   Result := FCount;
   Inc(FCount);
+end;
+
+function TProgram.AddRecord(const AName: String; const AFields: array of String;
+                            const ATypes: array of TVarType): Integer;
+begin
+  Result := Length(Records);
+  SetLength(Records, Result + 1);
+  Records[Result] := TRecordDef.Create(AName, AFields, ATypes);
+end;
+
+function TProgram.FieldId(const AName: String): Integer;
+begin
+  Result := FFieldIdx.Find(AName);
+  if Result >= 0 then Exit;
+  Result := Length(FieldNames);
+  SetLength(FieldNames, Result + 1);
+  FieldNames[Result] := AName;
+  FFieldIdx.Put(AName, Result);
+end;
+
+procedure TProgram.SealRecords;
+const
+  WidestTable = 1024;    // types times names would grow without a bound
+var
+  r, f, last: Integer;
+  id: array of Integer;
+begin
+  id := nil;
+  for r := 0 to High(Records) do
+    with Records[r] do
+    begin
+      Owner := Serial;
+      SetLength(id, Length(Fields));
+      FirstField := MaxInt;
+      last := -1;
+      for f := 0 to High(Fields) do
+      begin
+        id[f] := FieldId(Fields[f]);
+        if id[f] < FirstField then FirstField := id[f];
+        if id[f] > last then last := id[f];
+      end;
+      if last - FirstField >= WidestTable then Continue;
+      SetLength(SlotOf, last - FirstField + 1);
+      for f := 0 to High(SlotOf) do SlotOf[f] := -1;
+      for f := 0 to High(Fields) do SlotOf[id[f] - FirstField] := f;
+    end;
 end;
 
 procedure TProgram.Patch(Index, NewA: Integer);
@@ -723,7 +794,8 @@ begin
     (Ord(opInputChars) = 45) and (Ord(opOpenFile) = 46) and (Ord(opCloseFile) = 47) and
     (Ord(opPrintFile) = 48) and (Ord(opFileField) = 49) and (Ord(opFileLine) = 50) and
     (Ord(opFileChars) = 51) and (Ord(opEofFile) = 52) and (Ord(opLofFile) = 53) and
-    (Ord(opLocFile) = 54) and (Ord(opPrintUsing) = 55) and (Ord(opSeekFile) = 56);
+    (Ord(opLocFile) = 54) and (Ord(opPrintUsing) = 55) and (Ord(opSeekFile) = 56) and
+    (Ord(opNewRecord) = 57) and (Ord(opLoadField) = 58) and (Ord(opStoreField) = 59);
 end;
 
 end.

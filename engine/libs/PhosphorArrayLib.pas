@@ -610,6 +610,14 @@ end;
 // Fabricates a raw handle value from an integer id. Used to test that libraries
 // validate handles: such a handle is not in the registry, so any array/dict/etc.
 // function rejects it (IsHandle is false) instead of dereferencing it.
+{ Whether a handle names something that is still there: false for 0, which is what a
+  record's `@` field starts with, and for what was freed. }
+function t_ishandle(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin
+  Err := NoError();
+  Result := ValBool((Args[0].Kind = vkHandle) and IsHandle(Args[0].Hnd));
+end;
+
 function t_pointer(const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin
   Err := NoError();
@@ -695,6 +703,7 @@ begin
   Reg.Add('arr_set@:@nnn$',@t_arr_set);   // 3 indices, string value
   Reg.Add('arr_set@:@nnn@',@t_arr_set);   // 3 indices, handle value
 
+  Reg.Add('ishandle?:@', @t_ishandle);
   Reg.Add('pointer@:n', @t_pointer);   // fabricate a handle (for negative tests)
   Reg.Add('arr_free:@', @t_arr_free);
 

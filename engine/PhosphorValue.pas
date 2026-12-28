@@ -2267,6 +2267,13 @@ begin
       Exit(MakeError(peTypeMismatch, 'booleans compare only with = or <>'));
     c := Ord(A.Bl) - Ord(B.Bl);
   end
+  else if (A.Kind = vkHandle) and (B.Kind = vkHandle) then
+  begin
+    // The same thing or not; an id is never issued twice, and has no order.
+    if (Op <> coEQ) and (Op <> coNE) then
+      Exit(MakeError(peTypeMismatch, 'handles compare only with = or <>'));
+    c := Ord(A.Hnd <> B.Hnd);
+  end
   else
     Exit(MakeError(peTypeMismatch,
       'cannot compare ' + KindName(A.Kind) + ' with ' + KindName(B.Kind)));

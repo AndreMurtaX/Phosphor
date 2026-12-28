@@ -1,10 +1,15 @@
 {******************************************************************************
-  Phosphor BASIC -- what FOR EACH walks (a function package under engine/libs)
+  Phosphor BASIC -- what FOR EACH walks
 
   MIT License. Copyright (c) 2026 Andre Murta.
 
-  `for each x in c@` walks the items there were when it began. The compiler asks
-  each_items$ for them once, then each_count and each_item.
+  `for each x in c@` walks the items there were when it began. The compiler calls
+  ForEachItems once, then ForEachCount and ForEachItem.
+
+  THREE FUNCTIONS OF THE REGISTRY WHOSE NAMES NO PROGRAM CAN WRITE. They were
+  each_items$, each_count and each_item for a day, and a program with an each_count
+  of its own got a loop that made one pass, or none, and said nothing: a program's
+  function is found before the library's.
 
   THE ITEMS ARE COPIED INTO A STRING, not into an array with a handle. A handle
   lives until something frees it, and a loop is left in ways no code after it sees:
@@ -12,10 +17,10 @@
   copy goes when the variable that holds it does, whichever way the loop ended.
 
   The string: a count, then one 16-byte entry per item, then the text of the items
-  that are strings. A program can hand each_item any string at all, so every number
+  that are strings. A .pbc can hand ForEachItem any string at all, so every number
   read out of one is checked against its length.
 ******************************************************************************}
-unit PhosphorEachLib;
+unit PhosphorForEach;
 
 {$mode objfpc}{$H+}{$J-}
 {$codepage UTF8}
@@ -26,7 +31,12 @@ uses
   SysUtils, PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles,
   PhosphorBudget, PhosphorArrayLib, PhosphorDictLib, PhosphorStrListLib;
 
-procedure RegisterEachFuncs(Reg: TPhosphorRegistry);
+const
+  ForEachItems = '#each_items$';
+  ForEachCount = '#each_count';
+  ForEachItem  = '#each_item';
+
+procedure RegisterForEach(Reg: TPhosphorRegistry);
 
 implementation
 
@@ -78,7 +88,10 @@ begin
   else if o is TPhosphorStringList then n := TPhosphorStringList(o).Count
   else
   begin
-    Err := MakeError(peRuntime, '''for each'' walks an array, a string list or a dictionary');
+    if (Args[0].Kind = vkHandle) and (o = nil) then
+      Err := MakeError(peRuntime, '''for each'' has nothing to walk: this handle was freed, or never set')
+    else
+      Err := MakeError(peRuntime, '''for each'' walks an array, a string list or a dictionary');
     Exit;
   end;
   Err := NoError();
@@ -110,7 +123,7 @@ begin
   Result := ValStr(s);
 end;
 
-// How many items S holds; -1 when it is not something each_items$ made.
+// How many items S holds; -1 when it is not something ForEachItems made.
 function CountIn(const S: String): Int64;
 begin
   Result := -1;
@@ -119,9 +132,9 @@ begin
   if (Result < 0) or (Result > (Length(S) - HeadSize) div EntrySize) then Result := -1;
 end;
 
-function NotItems(const AName: String): TPhosphorError;
+function NotItems: TPhosphorError;
 begin
-  Result := MakeError(peRuntime, AName + ' reads only what each_items$ answers');
+  Result := MakeError(peRuntime, 'corrupt bytecode: ''for each'' was given something else to walk');
 end;
 
 function t_each_count(const Args: array of TValue; out Err: TPhosphorError): TValue;
@@ -132,7 +145,7 @@ begin
   n := CountIn(Args[0].Str);
   if n < 0 then
   begin
-    Err := NotItems('each_count');
+    Err := NotItems();
     n := 0;
   end;
   Result := ValInt(n);
@@ -148,28 +161,23 @@ begin
   Err := NoError();
   n := CountIn(Args[0].Str);
   i := ArgI64(Args[1]);
-  if n < 0 then begin Err := NotItems('each_item'); Exit; end;
-  if (i < 1) or (i > n) then
-  begin
-    Err := MakeError(peRuntime, Format('each_item: %d is not in 1..%d', [i, n]));
-    Exit;
-  end;
+  if (i < 1) or (i > n) then begin Err := NotItems(); Exit; end;
   Move(Args[0].Str[HeadSize + (i - 1) * EntrySize + 1], e, EntrySize);
   case e.What of
     0:
     begin
       Move(e.Bits, d, SizeOf(d));
-      if IsFiniteD(d) then Result := ValDouble(d) else Err := NotItems('each_item');
+      if IsFiniteD(d) then Result := ValDouble(d) else Err := NotItems();
     end;
     1: Result := ValInt(e.Bits);
     2: Result := ValHandle(e.Bits);
   else
     // Compared by subtraction: a forged length near the end of the range cannot wrap.
-    if e.What > 2 then begin Err := NotItems('each_item'); Exit; end;
+    if e.What > 2 then begin Err := NotItems(); Exit; end;
     len := -1 - e.What;
     if (e.Bits < 0) or (e.Bits > Length(Args[0].Str)) or (len > Length(Args[0].Str) - e.Bits) then
     begin
-      Err := NotItems('each_item');
+      Err := NotItems();
       Exit;
     end;
     if BudgetLinearOk('for each', len, BudgetMilliBlock, Err) then
@@ -207,16 +215,16 @@ begin
   Result := True;
 end;
 
-procedure RegisterEachFuncs(Reg: TPhosphorRegistry);
+procedure RegisterForEach(Reg: TPhosphorRegistry);
 begin
-  Reg.Add('each_items$:@', @t_each_items);
+  Reg.Add(ForEachItems + ':@', @t_each_items);
   // What is not a handle gets the sentence that says what FOR EACH walks.
-  Reg.Add('each_items$:n', @t_each_items);
-  Reg.Add('each_items$:$', @t_each_items);
-  Reg.Add('each_items$:?', @t_each_items);
-  Reg.Add('each_count:$', @t_each_count);
-  Reg.Add('each_item:$n', @t_each_item);
-  Reg.AddDirect('each_item:$n', @d_each_item);
+  Reg.Add(ForEachItems + ':n', @t_each_items);
+  Reg.Add(ForEachItems + ':$', @t_each_items);
+  Reg.Add(ForEachItems + ':?', @t_each_items);
+  Reg.Add(ForEachCount + ':$', @t_each_count);
+  Reg.Add(ForEachItem + ':$n', @t_each_item);
+  Reg.AddDirect(ForEachItem + ':$n', @d_each_item);
 end;
 
 end.

@@ -73,3 +73,23 @@
 57_number_from_a_call_as_condition|is not a condition
 58_for_each_without_in|expected 'in' after 'for each x'
 59_for_each_never_closed|'for' on line 3 without a matching 'next'
+60_type_in_a_block|a type is declared at the top level
+61_type_never_closed|'type' on line 2 without a matching 'endtype'
+62_field_twice|field 'x' is already in this type
+63_type_twice|type 'p' is already declared on line 2
+64_field_no_type_has|no type declares a field 'speeed'
+65_type_hides_a_library_name|would hide 'dict@'
+66_type_and_function_share_a_name|the program has a function of that name
+67_type_makes_itself_forever|would make another, without end
+68_too_many_values|takes at most 2 values, one for each field, and gets 3
+69_field_of_a_number|only a record has fields
+70_type_with_no_fields|a type needs at least one field
+71_type_with_a_suffix|a type's name takes no suffix
+72_dot_after_a_number_name|unexpected character
+73_unclosed_inside_a_literal|'(' on line 3 without a matching ')'
+74_wrong_closer_in_a_literal|:6: expected '}'
+75_wrong_token_in_an_open_bracket|a JSON object key must be a string
+76_innermost_bracket_open|'[' on line 4 without a matching ']'
+77_dot_before_a_digit|unexpected character '.'
+78_name_after_a_number|unexpected character '.'
+79_for_each_without_a_variable|expected a loop variable after 'for each'

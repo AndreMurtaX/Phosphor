@@ -40,8 +40,8 @@ no `regex_escape$`, `regex_isvalid`), **HTTP speaks GET and
 POST**, and Plan9Basic's AI library has no counterpart here. See
 [docs/decisions.md](docs/decisions.md) for what changed on purpose.
 
-**756 built-in functions** are registered across those libraries and
-packages together -- 547 names from `engine/libs` and 181 from `host/packages` -- and
+**757 built-in functions** are registered across those libraries and
+packages together -- 563 names from `engine/libs` and 194 from `host/packages` -- and
 the `phosphor` binary registers all of them, which is why the resolution section below
 points back at this number instead of stating a second one. Every one is exercised by
 a test and listed in the reference -- both held by a gate in the acceptance suite

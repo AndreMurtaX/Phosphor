@@ -34,8 +34,8 @@ Hello, Phosphor!
 
 `phosphor.exe <file.bas>` runs a program; `phosphor.exe` alone opens an interactive
 REPL where variables and functions persist from line to line, and a multi-line
-block (an `if`, a loop, a `function`) waits for its terminator before running —
-as does a **multi-line JSON literal**, since 2026-09-11. The prompt changes to
+block (an `if`, a loop, a `function`, a `sub`, a `type`) waits for its terminator
+before running — as does an open `(` or `[`, and a **multi-line JSON literal**. The prompt changes to
 `     ...>` while something is open, and two shapes of that are worth knowing:
 
 - A newline is allowed wherever the literal allows one — before a key, before a
@@ -45,7 +45,8 @@ as does a **multi-line JSON literal**, since 2026-09-11. The prompt changes to
   the line break arrives before it.
 - **An open literal absorbs the line that finally breaks it.** Almost any token
   can start an element, so the prompt keeps waiting until something can only be
-  wrong: `a@ = [` then `next` then `println "hi"` reports *expected ']'* and the
+  wrong: `a@ = [` then `next` then `println "hi"` reports *'[' on line 1 without a
+  matching ']'* and the
   `println` is part of the rejected literal rather than a statement of its own.
   An open block loses less — its terminator keyword is a much narrower target.
   Either way the prompt recovers on the very next line.
@@ -86,7 +87,8 @@ again: : println "after a label"
 
 **A line break inside `( )` or `[ ]` is a space**, so a long call can take several
 lines, comments included. A bracket nobody closes is reported on the line that opened
-it. Anywhere else a statement ends with its line. *(Since 2026-12-28.)*
+it. Anywhere else, but in a `{ }` JSON literal, a statement ends with its line.
+*(Since 2026-12-28.)*
 
 ```basic
 function area(w, h)
@@ -348,7 +350,8 @@ second pass
 
 ### Loops
 
-Phosphor has a pre-test loop, a post-test loop, and a counted loop. `while` ends
+Phosphor has a pre-test loop, a post-test loop, a counted loop, and one over the items
+of a container. `while` ends
 with `endwhile` or `wend`, and the two-word `end while` is accepted too. `for`
 ends with `next`, `do while` with `loop`, and `repeat` with `until` — those three
 have no two-word form, because their terminator is not the word `end`.
@@ -399,7 +402,9 @@ Notes:
 - `for … to … [step …] … next` — `next` is bare, with no loop variable after it.
 - `for each x in c@ … next` walks an array (its elements), a string list (its lines) or
   a dictionary (its keys, so the variable is a `$` one). It walks the items there were
-  when it began: the body can add to `c@` or remove from it. *(Since 2026-12-28.)*
+  when it began: the body can add to `c@` or remove from it. The items are copied for
+  that, at 16 bytes each plus the text of strings, and the copy goes when the loop does,
+  however it is left. *(Since 2026-12-28.)*
 - `step` takes any numeric expression. It is evaluated once, before the first pass,
   as the bound is; a negative step counts down, and a step of zero never ends.
 - Inside any loop, `break` exits and `continue` skips to the next iteration.
@@ -569,7 +574,8 @@ greet("")
 hello world
 ```
 
-`sub` and `endsub` are words only there: a variable or a label may have those names.
+`sub` and `endsub` are words only there: a variable or a label may have those names,
+except that inside a `sub` the word `endsub` always ends it.
 
 ---
 
@@ -628,6 +634,77 @@ println "waiting: "; ubound(queue@, 1); ", first: "; queue@[1]
 ```
 waiting: 2, first: 20
 ```
+
+---
+
+## Records: TYPE
+
+A `type NAME` names the fields of a thing, and `NAME@()` makes one. *(Since 2026-12-28.)*
+
+```basic
+type point
+  x, y
+endtype
+
+type enemy
+  x, y
+  speed = 2
+  name$ = "bat"
+  alive? = true
+  pos@ = point@()
+  shots@ = pdim@()
+endtype
+
+e@ = enemy@()
+b@ = enemy@(100, 50)
+e@.x += e@.speed
+e@.pos@.y = 7
+arr_push@(e@.shots@, point@(3, 4))
+e@.shots@[1].x *= 10
+if e@.alive? then println e@.name$; " "; e@.x; " "; e@.pos@.y; " "; e@.shots@[1].x
+println b@.x; " "; b@.speed
+
+all@ = pdim@()
+arr_push@(arr_push@(all@, e@), b@)
+for each o@ in all@
+  o@.x -= 1
+next
+println e@.x; " "; b@.x
+```
+
+```
+bat 2 7 30
+100 2
+1 99
+```
+
+- **A field's suffix is its kind**, as a variable's is, and it takes what a variable of
+  that name would take. Fields are separated by commas or lines.
+- **The constructor** `enemy@(…)` gives its values to the first fields, in order; the
+  rest get their defaults. It is an ordinary function: `callfunc@("enemy@")` calls it.
+- **A default** is an expression, worked out for each record made, in the program and not
+  in the record: `x` in it is the variable `x`, not the field. With no default, a field
+  starts at 0, `""`, `false` or the handle 0.
+- **A record is a handle**, as an array is: `b@ = e@` names the same record, and a function
+  given one can change it. `record_copy@(e@)` makes another, `record_free(e@)` gives it
+  back, and `record_type$(e@)` answers `enemy`. Nothing frees a record by itself.
+- **An empty `@` field** is the handle 0: `if ishandle?(e@.target@) then` asks whether
+  anything is there, and `a@ = b@` between two handles whether they are the same one. So a
+  list is `while ishandle?(n@)` … `n@ = n@.next@` … `wend`.
+- **Fields go to any depth: a field ending in `@` holds a record, an array or any other
+  handle, so `e@.target@.pos@.x` and `e@.shots@[1].x` read and assign. `=`, `+=`, `-=`,
+  `*=`, `/=` and `swap` take a field; `read`, `input` and a `for` counter do not.
+- **A type can be declared after it is used**, at the top level of the program only.
+  `type` is still a name where no name follows it.
+- **Mistakes found before the program runs**: a field no type declares, a field twice, more
+  values than fields, a type whose name would hide a function (`type dict`), and a type
+  whose defaults would make another of itself without end. Found while it runs, and
+  catchable: a field this record does not have, and a handle that is not a record.
+- **The dot belongs to what ends in `@`, `]` or `)`**, with no space around it. A number's
+  dot stands between digits, so `e@.x + 10.2` cannot be misread.
+
+A record or JSON? A record's fields are fixed, checked and quick; JSON is for data whose
+shape comes from outside.
 
 ---
 
@@ -1304,7 +1381,8 @@ the full catalog of every function is in
 |------|--------------|-------------|
 | Strings | case, slicing, search, replace, radix, words | `ucase$` `mid$` `instr` `replacestr$` `hex$` |
 | Numbers | rounding, roots, logs, trig, random | `abs` `sqr` `round` `sin` `rnd` |
-| Arrays | create, index, bounds, multi-dim | `dim@` `sdim@` `ubound` `narr_get` |
+| Arrays | create, index, grow, bounds, multi-dim | `dim@` `sdim@` `arr_push@` `ubound` `narr_get` |
+| Records | copy, free, name of the type | `record_copy@` `record_free` `record_type$` |
 | Dictionaries | string-keyed maps of any kind | `dict@` `dict_set@` `dict_typeof` |
 | String lists | growable text lists | `strings@` `strings_add` `strings_text$` |
 | JSON | parse / build / query | `json_parse@` `json_object@` `json_get@` |
@@ -1344,12 +1422,16 @@ if c then …                              ' one line
 if c then … elseif c then … else … endif
 while c … endwhile        do while c … loop        repeat … until c
 for i = a to b [step k] … next     ' break / continue inside
+for each x in c@ … next            ' an array, a string list, a dictionary's keys
 select case v … case x … case else … endselect
 gosub label … return      goto label      on k goto/gosub l1, l2, …
 
 ' --- functions ---------------------------------------------------------
 function f(a, b) local t … return v … endfunction
 sub s(a, b) local t … return … endsub    ' answers nothing
+
+' --- records -----------------------------------------------------------
+type point : x, y = 1 : endtype      p@ = point@(5)      p@.x += 1
 '   names not in `local` are GLOBALS; suffix on the name = return type
 
 ' --- strings (1-based) -------------------------------------------------
@@ -1392,7 +1474,7 @@ include "lib.bas"      ' top level; relative to this file; once per file
   the word to delete. *(Since 2026-09-11.)*
 - **A block terminator on its own, with nothing open, is an error.** A stray
   `next`, `endif`, `wend`, `loop`, `until`, `case`, `endselect`,
-  `endfunction` or `endsub`
+  `endfunction`, `endsub` or `endtype`
   used to be accepted and do nothing, so deleting a `for` line by accident left a
   program that still ran with the loop gone. The same goes for `then`, `to`,
   `step` and `local`, which belong in the middle of a line rather than at the
@@ -1408,7 +1490,8 @@ include "lib.bas"      ' top level; relative to this file; once per file
   is reported on its own line, because the `select` above it is fine.
   The same is true of a **multi-line JSON literal**: one left open says *"'{' on
   line 12 without a matching '}'"*, naming the innermost container still open —
-  the one you have to close first. A key that is not a string, or a bracket that
+  the one you have to close first. A `(` or a `[` is reported the same way when the
+  line that should close it is not there. A key that is not a string, or a bracket that
   does not match, is still reported on its own line, because the literal above it
   is fine.
 - **But those words are still ordinary names.** They are decided by the parser

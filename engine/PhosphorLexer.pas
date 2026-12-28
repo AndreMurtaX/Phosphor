@@ -36,6 +36,7 @@ type
     tkPlus, tkMinus, tkStar, tkSlash, tkBackslash, tkCaret, tkMod,
     tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq,
     tkEQ, tkNE, tkLT, tkLE, tkGT, tkGE,
+    tkDot,    // '.' -- a record's field, e@.x; a number's dot is part of the number
     tkHash    // '#' -- a file number in classic I/O (PRINT #1, INPUT #1, CLOSE #1)
   );
 
@@ -53,7 +54,7 @@ type
     { The line its LOGICAL line begins on: a line break inside ( ) or [ ] is a
       space, so what follows it belongs to the line the bracket opened on. }
     Row: Integer;
-    Unclosed: Boolean;   // a '(' or '[' that nothing closes
+    Unclosed: Boolean;   // an opening bracket whose own closer never comes
   end;
 
   TLexer = class
@@ -90,6 +91,7 @@ type
     function LastLine: Integer;
     { The '(' or '[' at or behind the cursor, in this file, that nothing closes.
       False when there is none. }
+    { The innermost bracket open at the cursor, when its own closer never comes. }
     function UnclosedBehind(out AOpener: TToken): Boolean;
     { The as-written spelling of identifier AName (already folded): the nearest
       token at or BEHIND the cursor that carries it, '' when none does.
@@ -240,6 +242,7 @@ begin
           'select':   merged := 'endselect';
           'function': merged := 'endfunction';
           'sub':      merged := 'endsub';
+          'type':     merged := 'endtype';
         end
       else if (FTokens[i].StrVal = 'else') and (FTokens[i + 1].StrVal = 'if') then
         merged := 'elseif';   // `else if` is the same chain as `elseif`
@@ -263,13 +266,13 @@ end;
 { A LINE BREAK INSIDE ( ) OR [ ] IS A SPACE, so its token is dropped. Inside a
   brace it stays: the parser skips those itself, and knows what it is skipping.
 
-  A bracket nothing closes takes the rest of the file with it, and is marked. The
-  parser then stops at some innocent token further down; Fail reads the mark and
-  names the bracket instead. That is also how the prompt knows to read another
-  line: the bracket is open and the input has ended.
+  A bracket nothing closes takes the rest of the file with it, and is marked. When
+  the parser then wants its closer and finds some innocent token further down, it
+  reads the mark and names the bracket instead (TPhosphorCompiler.CloserMissing).
 
-  A closer of the wrong kind closes what is open all the same. It is an error the
-  parser reports at that very token, and matching on past it would only spread it. }
+  A closer of the wrong kind closes what is open all the same: matching on past it
+  would only spread the mistake. What it closed is marked too, for it is that one,
+  and not the bracket around it, whose closer is missing. }
 procedure TLexer.JoinBracketedLines;
 var
   open: array of Integer;   // indices, after compaction, of what is open
@@ -300,29 +303,40 @@ begin
           Inc(depth);
         end;
       tkRParen, tkRBracket, tkRBrace:
-        if depth > 0 then Dec(depth);
+        if depth > 0 then
+        begin
+          Dec(depth);
+          case FTokens[open[depth]].Kind of
+            tkLParen:   FTokens[open[depth]].Unclosed := FTokens[j].Kind <> tkRParen;
+            tkLBracket: FTokens[open[depth]].Unclosed := FTokens[j].Kind <> tkRBracket;
+            tkLBrace:   FTokens[open[depth]].Unclosed := FTokens[j].Kind <> tkRBrace;
+          end;
+        end;
     end;
     Inc(j);
   end;
   FCount := j;
   for i := 0 to depth - 1 do
-    if FTokens[open[i]].Kind <> tkLBrace then FTokens[open[i]].Unclosed := True;
+    FTokens[open[i]].Unclosed := True;
 end;
 
 function TLexer.UnclosedBehind(out AOpener: TToken): Boolean;
-var i: Integer;
+var i, depth: Integer;
 begin
   AOpener := Default(TToken);
-  Result := False;
+  depth := 0;
   i := FIndex;
-  if i > FCount - 1 then i := FCount - 1;
-  if (i >= 0) and (FTokens[i].Kind = tkEOF) then Dec(i);
-  while (i >= 0) and (FTokens[i].Kind <> tkEOF) do
-  begin
-    // the outermost: the one the rest of the file fell into
-    if FTokens[i].Unclosed then begin AOpener := FTokens[i]; Result := True; end;
+  if i > FCount then i := FCount;
+  repeat
     Dec(i);
-  end;
+    if (i < 0) or (FTokens[i].Kind = tkEOF) then Exit(False);   // the start of its file
+    case FTokens[i].Kind of
+      tkRParen, tkRBracket, tkRBrace: Inc(depth);
+      tkLParen, tkLBracket, tkLBrace: Dec(depth);
+    end;
+  until depth < 0;
+  AOpener := FTokens[i];
+  Result := AOpener.Unclosed;
 end;
 
 function TLexer.Tokenize: Boolean;
@@ -573,6 +587,17 @@ begin
         T.Line := startLine;
         Push(T);
       end;
+      Continue;
+    end;
+
+    { A FIELD'S DOT: right after what can name a record -- `@`, `]`, `)` -- and right
+      before a name. A number's dot stands between two digits and was taken above, so
+      the two never meet, and any other dot is the unexpected character it was. }
+    if (c = '.') and (FPos > 1) and (FSrc[FPos - 1] in ['@', ']', ')']) and
+       (FPos < len) and IsIdentStart(FSrc[FPos + 1]) then
+    begin
+      PushSimple(tkDot, startLine);
+      Inc(FPos);
       Continue;
     end;
 

@@ -105,6 +105,76 @@ begin
   end;
 end;
 
+{ RECORDS ARE FORMAT VERSION 3, AND EVERY OTHER PROGRAM IS WHAT IT WAS. The opcode
+  set grew by three, and a program without a TYPE still says 56 (opSeekFile), so an
+  older build reads it. Each instruction that names a type or a field is then pointed
+  past the end of its table: a refusal at the load, never an index while running. }
+procedure CheckRecordFormat;
+const
+  Src = 'type p' + #10 + '  x, name$ = "n"' + #10 + 'endtype' + #10 +
+        'a@ = p@(1)' + #10 + 'a@.x += 2' + #10 + 'println a@.x; a@.name$' + #10;
+var
+  bytes: TBytesStream;
+  buf: TBytes;
+  first, n, k, o, op: Integer;
+  found: Boolean;
+
+  procedure Load(const AWant, AName: String);
+  var
+    st: TBytesStream;
+    msg, dummy: String;
+    rc: Integer;
+  begin
+    st := TBytesStream.Create(Copy(buf, 0, Length(buf)));
+    try
+      dummy := RunBytes(st, rc, msg);
+      Report((rc <> 0) and (dummy = '') and (Pos(AWant, msg) > 0), AName + ': ' + msg);
+    finally
+      st.Free;
+    end;
+  end;
+
+  procedure Take(const ASource: String);
+  begin
+    bytes := CompileToBytes(ASource);
+    try
+      SetLength(buf, bytes.Size);
+      bytes.Position := 0;
+      bytes.ReadBuffer(buf[0], bytes.Size);
+    finally
+      bytes.Free;
+    end;
+    k := PLongInt(@buf[5])^;
+    n := PLongInt(@buf[5 + 4 + k])^;
+    first := 5 + 4 + k + 4;
+  end;
+
+begin
+  CheckRoundTrip('round-trip: records', Src);
+  Take('println 1' + #10);
+  Report((buf[3] = 1) and (buf[4] = 56), 'a program with no TYPE is still version 1, opcodes to 56');
+  buf[first] := Ord(opNewRecord);
+  Load('knows 0..56', 'refuse: a record opcode in a version 1 file');
+  Take(Src);
+  Report((buf[3] = 3) and (buf[4] = 59), 'a program with a TYPE is version 3, opcodes to 59');
+  for op := Ord(opNewRecord) to Ord(opStoreField) do
+  begin
+    Take(Src);
+    found := False;
+    for k := 0 to n - 1 do
+    begin
+      o := first + k * 13;
+      if buf[o] <> op then Continue;
+      PLongInt(@buf[o + 1])^ := 2;       // one type and two fields: 2 is past both
+      found := True;
+      Break;
+    end;
+    Report(found, 'the program has opcode ' + IntToStr(op));
+    if op = Ord(opNewRecord) then Load('record type', 'refuse: a record type past the table')
+    else Load('field number', 'refuse: a field past the table');
+  end;
+end;
+
 procedure CheckRefusal(const AName, ASource: String; ACorruptAt: Integer; ANewByte: Byte);
 var bytes: TBytesStream; msg, dummy: String; rc: Integer;
 begin
@@ -1373,6 +1443,7 @@ begin
 
   CheckRoundTrip('round-trip: a rich program (data/read/func/for/strings)', Rich);
   CheckRoundTrip('round-trip: a simple program', Simple);
+  CheckRecordFormat();
 
   // The header is 3 magic bytes, then version (index 3), then the opcode-set byte.
   CheckRefusal('refuse: a wrong version byte',  Simple, 3, 99);

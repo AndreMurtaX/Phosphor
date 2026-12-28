@@ -603,6 +603,10 @@ version 2; without them an error in packed code would name a line of nothing. Ev
 other program is written as version 1, byte for byte as before, so nothing already
 compiled is refused.
 
+**And a program that declares a `type` is a third** (2026-12-28): its types and field
+names follow the files, and only version 3 may hold the three opcodes records added. The
+opcode-set byte of versions 1 and 2 stays 56, so an older build still reads them.
+
 **A compiler temporary is now named with a prefix no script can write.** The old
 names were `__h<n>`, and `PhosphorLexer.IsIdentStart` accepts '_' -- so a program
 whose first line was `__h0 = 42` and which then used `SELECT` at the top level had

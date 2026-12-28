@@ -38,6 +38,12 @@ const
     only for a program that has some, so every other .pbc is byte for byte what it
     was, and an older build that meets one refuses it by number. }
   PBC_VERSION_FILES = 2;
+  { A program that declares a TYPE: the files, which may be none, then the types and
+    the field names. The only version that may hold the opcodes after opSeekFile, so
+    the other two say what they always said about the opcode set, byte for byte, and
+    an older build reads them. }
+  PBC_VERSION_RECORDS = 3;
+  PBC_OPCODES_BEFORE_RECORDS = Ord(opSeekFile);
 
 { Write AProg to AStream in the .pbc format. }
 { Every library function this program calls that AReg cannot provide, as a report
@@ -356,13 +362,17 @@ end;
 
 procedure WriteProgram(AStream: TStream; AProg: TProgram);
 var
-  i, j: Integer;
+  i, j, ver: Integer;
   ins: TInstr;
 begin
   AStream.WriteBuffer(PBC_MAGIC[1], 3);
-  if Length(AProg.IncludeFiles) = 0 then WU8(AStream, PBC_VERSION)
-  else WU8(AStream, PBC_VERSION_FILES);
-  WU8(AStream, Ord(High(TOpcode)));   // opcode-set guard
+  if Length(AProg.Records) > 0 then ver := PBC_VERSION_RECORDS
+  else if Length(AProg.IncludeFiles) > 0 then ver := PBC_VERSION_FILES
+  else ver := PBC_VERSION;
+  WU8(AStream, ver);
+  // opcode-set guard
+  if ver = PBC_VERSION_RECORDS then WU8(AStream, Ord(High(TOpcode)))
+  else WU8(AStream, PBC_OPCODES_BEFORE_RECORDS);
 
   WI32(AStream, AProg.VarCount);
   for i := 0 to AProg.VarCount - 1 do WU8(AStream, Ord(AProg.VarTypes[i]));
@@ -391,10 +401,26 @@ begin
   WI32(AStream, AProg.DataCount);
   for i := 0 to AProg.DataCount - 1 do WVal(AStream, AProg.DataPool[i]);
 
-  if Length(AProg.IncludeFiles) > 0 then
+  if ver <> PBC_VERSION then
   begin
     WI32(AStream, Length(AProg.IncludeFiles));
     for i := 0 to High(AProg.IncludeFiles) do WStr(AStream, AProg.IncludeFiles[i]);
+  end;
+  if ver = PBC_VERSION_RECORDS then
+  begin
+    WI32(AStream, Length(AProg.Records));
+    for i := 0 to High(AProg.Records) do
+    begin
+      WStr(AStream, AProg.Records[i].Name);
+      WI32(AStream, Length(AProg.Records[i].Fields));
+      for j := 0 to High(AProg.Records[i].Fields) do
+      begin
+        WStr(AStream, AProg.Records[i].Fields[j]);
+        WU8(AStream, Ord(AProg.Records[i].Types[j]));
+      end;
+    end;
+    WI32(AStream, Length(AProg.FieldNames));
+    for i := 0 to High(AProg.FieldNames) do WStr(AStream, AProg.FieldNames[i]);
   end;
 end;
 
@@ -536,6 +562,12 @@ begin
       opLoadVar, opStoreVar:
         if (ins.A < 0) or (ins.A >= AProg.VarCount) then
           Exit(Bad('variable index', ins.A, AProg.VarCount));
+      opNewRecord:
+        if (ins.A < 0) or (ins.A >= Length(AProg.Records)) then
+          Exit(Bad('record type', ins.A, Length(AProg.Records)));
+      opLoadField, opStoreField:
+        if (ins.A < 0) or (ins.A >= Length(AProg.FieldNames)) then
+          Exit(Bad('field number', ins.A, Length(AProg.FieldNames)));
       opJump, opJumpIfFalse, opGosub:
         if (ins.A < 0) or (ins.A > AProg.Count) then
           Exit(Bad('jump target', ins.A, AProg.Count + 1));
@@ -637,7 +669,9 @@ end;
 function ReadProgram(AStream: TStream; out AProg: TProgram; out AErr: String): Boolean;
 var
   magic: array[0..2] of Char;
-  ver, maxop: Byte;
+  ver, maxop, lastOp: Byte;
+  fnames: array of String;
+  ftypes: array of TVarType;
   i, j, n, vc, ltc: Integer;
   op: TOpcode;
   a, b, ln: LongInt;
@@ -656,11 +690,13 @@ begin
     if (magic[0] <> 'P') or (magic[1] <> 'B') or (magic[2] <> 'C') then
     begin AErr := 'not a Phosphor bytecode file (bad magic)'; Exit; end;
     ver := RU8(AStream);
-    if (ver <> PBC_VERSION) and (ver <> PBC_VERSION_FILES) then
-    begin AErr := Format('unsupported .pbc format version %d (this build reads versions %d and %d)', [ver, PBC_VERSION, PBC_VERSION_FILES]); Exit; end;
+    if (ver < PBC_VERSION) or (ver > PBC_VERSION_RECORDS) then
+    begin AErr := Format('unsupported .pbc format version %d (this build reads versions %d to %d)', [ver, PBC_VERSION, PBC_VERSION_RECORDS]); Exit; end;
+    lastOp := PBC_OPCODES_BEFORE_RECORDS;
+    if ver = PBC_VERSION_RECORDS then lastOp := Ord(High(TOpcode));
     maxop := RU8(AStream);
-    if maxop <> Ord(High(TOpcode)) then
-    begin AErr := Format('this .pbc was built for a different opcode set (%d vs %d) -- recompile it', [maxop, Ord(High(TOpcode))]); Exit; end;
+    if maxop <> lastOp then
+    begin AErr := Format('this .pbc was built for a different opcode set (%d vs %d) -- recompile it', [maxop, lastOp]); Exit; end;
 
     AProg := TProgram.Create();
 
@@ -703,10 +739,10 @@ begin
     for i := 0 to n - 1 do
     begin
       raw := RU8(AStream);
-      if raw > Ord(High(TOpcode)) then
+      if raw > lastOp then
       begin
         AErr := Format('corrupt .pbc: instruction %d has opcode %d, and this build ' +
-                       'knows 0..%d', [i, raw, Ord(High(TOpcode))]);
+                       'knows 0..%d', [i, raw, lastOp]);
         AProg.Free; AProg := nil; Exit(False);
       end;
       op := TOpcode(raw); a := RI32(AStream); b := RI32(AStream); ln := RI32(AStream);
@@ -800,16 +836,64 @@ begin
     end;
     for i := 0 to n - 1 do AProg.AddData(RVal(AStream));
 
-    if ver = PBC_VERSION_FILES then
+    if ver <> PBC_VERSION then
     begin
       n := RI32(AStream);
-      if (n < 1) or (n > MaxIncludes) then
+      if (n < 0) or (n > MaxIncludes) or ((n = 0) and (ver = PBC_VERSION_FILES)) then
       begin
         AErr := Format('corrupt .pbc: %d included files', [n]);
         AProg.Free; AProg := nil; Exit(False);
       end;
       SetLength(AProg.IncludeFiles, n);
       for i := 0 to n - 1 do AProg.IncludeFiles[i] := RStr(AStream);
+    end;
+
+    if ver = PBC_VERSION_RECORDS then
+    begin
+      vc := RI32(AStream);
+      if (vc < 1) or (vc > MaxSaneCount) then
+      begin
+        AErr := Format('corrupt .pbc: %d record types', [vc]);
+        AProg.Free; AProg := nil; Exit(False);
+      end;
+      for i := 0 to vc - 1 do
+      begin
+        fname := RStr(AStream);
+        n := RI32(AStream);
+        if (n < 1) or (n > MaxRecordFields) then
+        begin
+          AErr := Format('corrupt .pbc: record type %d has %d fields', [i, n]);
+          AProg.Free; AProg := nil; Exit(False);
+        end;
+        SetLength(fnames, n);
+        SetLength(ftypes, n);
+        for j := 0 to n - 1 do
+        begin
+          fnames[j] := RStr(AStream);
+          raw := RU8(AStream);
+          if raw > Ord(High(TVarType)) then
+          begin
+            AErr := Format('corrupt .pbc: record type %d, field %d has type %d, and this ' +
+                           'build knows 0..%d', [i, j, raw, Ord(High(TVarType))]);
+            AProg.Free; AProg := nil; Exit(False);
+          end;
+          ftypes[j] := TVarType(raw);
+        end;
+        AProg.AddRecord(fname, fnames, ftypes);
+      end;
+      n := RI32(AStream);
+      if (n < 0) or (n > MaxSaneCount) then
+      begin
+        AErr := Format('corrupt .pbc: a section claims %d entries', [n]);
+        AProg.Free; AProg := nil; Exit(False);
+      end;
+      for i := 0 to n - 1 do
+        if AProg.FieldId(RStr(AStream)) <> i then
+        begin
+          AErr := Format('corrupt .pbc: field name %d is there twice', [i]);
+          AProg.Free; AProg := nil; Exit(False);
+        end;
+      AProg.SealRecords();
     end;
 
     // Everything the VM will index, checked once, before it runs.

@@ -2322,4 +2322,12 @@ else
   echo 'SKIP  AI:the contact manager through real links (no xvfb-run on this machine)'
 fi
 
+# --- AJ: include, THROUGH THE HOST ---------------------------------------------
+# See the twin in test.ps1.
+if python3 "$root/tests/include_host_test.py" "$exe" > "$tmpdir/aj.out" 2>&1; then
+  echo 'PASS  AJ:a program of several files runs, compiles, packs and debugs, each line named by its own file'
+else
+  echo 'FAIL  AJ:include through the host'; sed 's/^/        /' "$tmpdir/aj.out"; fail=1
+fi
+
 exit "$fail"

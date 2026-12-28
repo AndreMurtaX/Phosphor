@@ -140,6 +140,9 @@ type
       because the fact was thrown away at the site that had it. }
     FGotoLine: array of Integer;
     FGotoCount: Integer;
+    FOnInclude: TPhosphorIncludeFunc;
+    FFiles: TPhosphorFiles;        // as shown in messages
+    FFileKeys: array of String;    // parallel: which file it really is
     procedure Fail(const AMsg: String; ALine: Integer);
     procedure FailUnterminated(const AOpener: String;
       const ATerminators: array of String; AOpenLine: Integer);
@@ -211,13 +214,19 @@ type
     function  NeedsSwapCheck(const ATo, AFrom: TSwapTarget): Boolean;  // SWAP: can ATo's store fail?
     function  SwapCheckSlot(const ATo: TSwapTarget): THiddenSlot;     // SWAP: the check temporary
     function  InputTypeCode(const AName: String): Integer;
+    procedure ParseInclude;        // include "file", at the top level of a program
     procedure ParseStatement;      // the depth-guarded door; calls the body below
     procedure ParseStatementBody;
   public
     destructor Destroy; override;
     function Compile(const ASource: String; out AProg: TProgram): Boolean;
     property ErrorMessage: String read FErr;
+    { See FileOfLine for a line in an included file. }
     property ErrorLine: Integer read FErrLine;
+    { nil refuses every `include`. See TPhosphorIncludeFunc. }
+    property OnInclude: TPhosphorIncludeFunc read FOnInclude write FOnInclude;
+    { The files included so far, on a failed compile too. }
+    property IncludeFiles: TPhosphorFiles read FFiles;
     { True when the PARSER ran out of input -- it asked for the next token and the
       file had ended -- rather than failing on a token it could read. Only then can
       reading another line help. A check that runs after the parse answers False
@@ -334,7 +343,8 @@ begin
   FFailed := True;
   FErr := AMsg;
   FErrLine := ALine;
-  FErrAtEof := (not FParseDone) and (FLex <> nil) and (FLex.Cur().Kind = tkEOF);
+  FErrAtEof := (not FParseDone) and (FLex <> nil) and (FLex.Cur().Kind = tkEOF) and
+    FLex.AtEnd();        // an included file that ended early is not mended by another line
   FErrUnterminated := False;
 end;
 
@@ -410,7 +420,7 @@ begin
     if i > Low(ATerminators) then wanted := wanted + ' or ';
     wanted := wanted + '''' + ATerminators[i] + '''';
   end;
-  Fail('''' + AOpener + ''' on line ' + IntToStr(AOpenLine) +
+  Fail('''' + AOpener + ''' on line ' + FProg.LineText(AOpenLine) +
        ' without a matching ' + wanted, AOpenLine);
   FErrUnterminated := True;
 end;
@@ -1926,7 +1936,7 @@ begin
   if FLex.Cur().Kind = tkIdent then
   begin
     Fail('''next'' takes no variable -- remove the ''' + FLex.Cur().StrVal +
-         '''; the ''for'' on line ' + IntToStr(ln) + ' already names it',
+         '''; the ''for'' on line ' + FProg.LineText(ln) + ' already names it',
          FLex.Cur().Line);
     Exit;
   end;
@@ -2572,6 +2582,68 @@ end;
 
   A stays 0 for a statement whose parse failed, and for any .pbc written before
   this; the VM keeps the old scan for exactly that case and says so. }
+{ `include "file.bas"`: the file's statements, here.
+
+  Only the main loop of Compile calls this, so an include is at the top level by
+  construction: a file is text the program is made of, not something an IF chooses.
+  A file already included is skipped, which is also what ends a cycle. }
+procedure TPhosphorCompiler.ParseInclude;
+var
+  ln, i: Integer;
+  name, key, shown, text, why: String;
+  sub: TLexer;
+begin
+  ln := FLex.Cur().Line;
+  FLex.Advance();                      // include
+  name := FLex.Cur().StrVal;
+  FLex.Advance();
+  if not (FLex.Cur().Kind in [tkEOL, tkEOF, tkColon]) then
+  begin
+    Fail('expected end of line', FLex.Cur().Line);
+    Exit;
+  end;
+  if not Assigned(FOnInclude) then
+  begin
+    Fail('this host does not support include', ln);
+    Exit;
+  end;
+  key := ''; shown := ''; text := ''; why := '';
+  if not FOnInclude(FileOfLine(FFiles, ln), name, key, shown, text, why) then
+  begin
+    Fail('cannot include "' + name + '": ' + why, ln);
+    Exit;
+  end;
+  for i := 0 to High(FFileKeys) do
+    if FFileKeys[i] = key then Exit;
+  if Length(FFiles) = MaxIncludes then
+  begin
+    Fail('a program may include ' + IntToStr(MaxIncludes) + ' files', ln);
+    Exit;
+  end;
+  sub := TLexer.Create(text);
+  try
+    { The first include is what makes a line past LinesPerFile mean another file. }
+    if (sub.LastLine() >= LinesPerFile) or
+       ((Length(FFiles) = 0) and (FLex.LastLine() >= LinesPerFile)) then
+    begin
+      Fail('a file in a program that uses include may have ' +
+           IntToStr(LinesPerFile - 1) + ' lines', ln);
+      Exit;
+    end;
+    SetLength(FFiles, Length(FFiles) + 1);
+    FFiles[High(FFiles)] := shown;
+    SetLength(FFileKeys, Length(FFiles));
+    FFileKeys[High(FFileKeys)] := key;
+    FProg.IncludeFiles := Copy(FFiles);
+    if not sub.Ok() then
+      Fail(sub.ErrorMessage, Length(FFiles) * LinesPerFile + sub.ErrorLine)
+    else
+      FLex.Insert(sub, Length(FFiles) * LinesPerFile);
+  finally
+    sub.Free;
+  end;
+end;
+
 procedure TPhosphorCompiler.ParseStatement;
 var
   stmtIdx: Integer;
@@ -2657,6 +2729,12 @@ begin
       Exit;
     end;
     if t.StrVal = 'function' then begin ParseFunction(); Exit; end;
+    // Compile takes the ones at the top level; what arrives here is inside a block.
+    if (t.StrVal = 'include') and (FLex.Peek().Kind = tkString) then
+    begin
+      Fail('include belongs at the top level, outside any block or function', t.Line);
+      Exit;
+    end;
     if t.StrVal = 'if' then begin ParseIf(); Exit; end;
     if t.StrVal = 'while' then begin ParseWhile(); Exit; end;
     if t.StrVal = 'do' then begin ParseDo(); Exit; end;
@@ -3299,6 +3377,7 @@ begin
   FLabelCount := 0; FGotoCount := 0; FBool := False;
   FInFunction := False; FLocalCount := 0; FRetType := vtNumber;
   FConstCount := 0;
+  FFiles := nil; FFileKeys := nil;
   // Created on the first Compile and cleared on every one: a reused compiler
   // must not find the last program's names, which the counts above reset.
   if FVarIdx = nil then FVarIdx := TNameIndex.Create();
@@ -3323,8 +3402,14 @@ begin
         so this only settles the case it could not see. }
       FErrAtEof := False;
     end;
-    while (not FFailed) and (FLex.Cur().Kind <> tkEOF) do
+    while not FFailed do
     begin
+      if FLex.Cur().Kind = tkEOF then
+      begin
+        if FLex.AtEnd() then Break;
+        FLex.Advance();                // the end of an included file
+        Continue;
+      end;
       // a line break, or an EMPTY statement -- a ':' where a statement may
       // begin, as in `x = 1 : : y = 2` or a line that opens with ':' (n14)
       if FLex.Cur().Kind in [tkEOL, tkColon] then begin FLex.Advance(); Continue; end;
@@ -3393,6 +3478,12 @@ begin
         RecordLabel(FLex.Cur().StrVal, FProg.Count, FLex.Cur().Line);
         FLex.Advance();   // name
         FLex.Advance();   // ':'
+        Continue;
+      end;
+      if (FLex.Cur().Kind = tkIdent) and (FLex.Cur().StrVal = 'include') and
+         (FLex.Peek().Kind = tkString) then
+      begin
+        ParseInclude();
         Continue;
       end;
       ParseStatement();

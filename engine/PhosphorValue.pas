@@ -141,6 +141,16 @@ type
   TPhosphorDebugProc = function(AReason: TPhosphorStopReason; ALine: Integer;
                                 AFrameDepth: Integer): TPhosphorDebugAction of object;
 
+  { THE INCLUDE SEAM (2026-12-28). The compiler met `include "AName"` in the file
+    shown as AFrom ('' is the program itself) and asks the host for the text; the
+    engine opens no file of its own. True fills three things: AKey, the same string
+    for the same file however it was spelled, because a file is included once;
+    AShown, the name error messages use; and AText. False puts the reason in
+    AError. A REPL compiles its session again at every line, so the answer for one
+    file must not change while a session is open. }
+  TPhosphorIncludeFunc = function(const AFrom, AName: String;
+    out AKey, AShown, AText, AError: String): Boolean of object;
+
   { The host-services seam: platform facilities the ENGINE asks the HOST for,
     instead of reaching into a windowing framework for them. Declared here (beside
     OnOutput/OnBreakpoint) so the VM and the engine facade share it without a

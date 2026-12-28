@@ -1,6 +1,6 @@
 # err — reading and raising a caught error
 
-`engine/libs/PhosphorErrLib.pas` · 5 functions · always available
+`engine/libs/PhosphorErrLib.pas` · 6 functions · always available
 
 ## What it is for
 
@@ -14,7 +14,7 @@ is a value a program can read, not an event that ends it**. Nothing here throws,
 nothing here blocks, and every function answers something usable when there is no
 error to describe — `err()` answers `0`, `errmsg$()` answers `""`.
 
-Four of the five are *host-aware*: they read the caught-error state of the VM that
+Five of the six are *host-aware*: they read the caught-error state of the VM that
 is executing, through the same seam `callfunc` uses. That is an implementation
 detail with one visible consequence — they are meaningful **only while a program is
 running**, which is the only time they can be called anyway.
@@ -26,6 +26,7 @@ running**, which is the only time they can be called anyway.
 | `err() → num` | the code of the last caught error, `0` when none. `1` integer overflow, `2` division by zero, `3` type mismatch, `4` unknown function, `5` syntax, `6` a runtime error (including one raised by `error`) |
 | `errmsg$() → str` | its message, exactly as the engine would have printed it; `""` when there is no error |
 | `erl() → num` | the 1-based source line the error happened on, `0` when there is none. `erl` is *where*, `err` is *what* |
+| `errfile$() → str` | the [included](../language-reference.md#several-files-include) file that line is in, as `include` named it; `""` when the line is in the program itself |
 | `err_clear() → num` | forget the caught error: `err()` returns to `0`, `errmsg$()` to `""`, `erl()` to `0`. Use it after a handler has dealt with something, so a later `err()` describes a later problem and not this one |
 | `error(msg$) → num` | fail the current statement with a runtime error carrying `msg$`. Caught by an active handler exactly like a division by zero; with no handler it ends the program with that message. Code `6` |
 
@@ -150,5 +151,5 @@ Six things worth noticing:
 
 `on error goto`, `on error call`, `resume`, `resume next` and `on error goto 0`
 are **language**, not library — the compiler emits them, so they are described in
-[language-reference.md](../language-reference.md). This page covers only the five
+[language-reference.md](../language-reference.md). This page covers only the six
 functions a handler calls once it has been reached.

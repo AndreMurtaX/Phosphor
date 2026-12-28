@@ -10,6 +10,7 @@
                  3 type-mismatch, 4 unknown-function, 5 syntax, 6 runtime)
     errmsg$()    the error message
     erl()        the source line where it occurred
+    errfile$()   the included file that line is in; "" for the program itself
     err_clear()  reset err()/errmsg$()/erl() to "no error"
 
   And a program can raise its own catchable error:
@@ -30,7 +31,7 @@ unit PhosphorErrLib;
 interface
 
 uses
-  SysUtils, PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorVM;
+  SysUtils, PhosphorValue, PhosphorErrors, PhosphorOpcodes, PhosphorRegistry, PhosphorVM;
 
 procedure RegisterErrFuncs(Reg: TPhosphorRegistry);
 
@@ -43,7 +44,20 @@ function f_errmsg(AVM: TObject; const Args: array of TValue; out Err: TPhosphorE
 begin Err := NoError(); Result := ValStr(TPhosphorVM(AVM).ErrMessage); end;
 
 function f_erl(AVM: TObject; const Args: array of TValue; out Err: TPhosphorError): TValue;
-begin Err := NoError(); Result := ValInt(TPhosphorVM(AVM).ErrLine); end;
+var vm: TPhosphorVM;
+begin
+  Err := NoError();
+  vm := TPhosphorVM(AVM);
+  Result := ValInt(LineInFile(vm.Prog.IncludeFiles, vm.ErrLine));
+end;
+
+function f_errfile(AVM: TObject; const Args: array of TValue; out Err: TPhosphorError): TValue;
+var vm: TPhosphorVM;
+begin
+  Err := NoError();
+  vm := TPhosphorVM(AVM);
+  Result := ValStr(FileOfLine(vm.Prog.IncludeFiles, vm.ErrLine));
+end;
 
 function f_err_clear(AVM: TObject; const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin Err := NoError(); TPhosphorVM(AVM).ClearError(); Result := ValInt(0); end;
@@ -61,6 +75,7 @@ begin
   Reg.AddHost('err:',       @f_err);
   Reg.AddHost('errmsg$:',   @f_errmsg);
   Reg.AddHost('erl:',       @f_erl);
+  Reg.AddHost('errfile$:',  @f_errfile);
   Reg.AddHost('err_clear:', @f_err_clear);
   Reg.Add('error:$', @f_error);
 end;

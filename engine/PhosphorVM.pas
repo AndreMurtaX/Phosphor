@@ -712,7 +712,9 @@ type
     procedure EndOfTopLevel;
     property ErrCode: Integer read FErrCode;
     property ErrMessage: String read FErrMsg;
-    property ErrLine: Integer read FErrLine;
+    property ErrLine: Integer read FErrLine;   // see FileOfLine
+    { The program this VM is running, or ran last; nil before the first. }
+    property Prog: TProgram read FProg;
     procedure ClearError;   // reset err()/errmsg$()/erl() to "no error"
     { WOULD A FAULT RAISED NOW BE CAUGHT? True while an ON ERROR handler is
       installed and not already running -- the two fields Fault reads before it
@@ -3087,7 +3089,7 @@ var
             is refused at its msg parameter (2026-10-11), and the program
             stopped naming only that. Both are named. }
           LastError := MakeError(callErr.Code, callErr.Message +
-            ' -- while handling: ' + FErrMsg + ' (line ' + IntToStr(FErrLine) + ')');
+            ' -- while handling: ' + FErrMsg + ' (line ' + FProg.LineText(FErrLine) + ')');
           ErrorLine := FErrLine; Exit(False);
         end;
         if FHalted then Exit(True);          // the handler said END: end the program
@@ -4632,13 +4634,13 @@ begin
         names whatever faulted last, which may be an inner fault that was
         handled correctly. }
       if abandonedLine > 0 then
-        hLine := 'at line ' + IntToStr(abandonedLine)
+        hLine := 'at line ' + FProg.LineText(abandonedLine)
       else if abandonedInst > 0 then
         // The label is the last thing in the file, so the handler has no body and
         // no line of its own. Name where it was PUT there instead: saying "at the
         // end of the program ... and ran to the end of the program" said the same
         // clause twice and gave the reader nothing to go and look at.
-        hLine := 'installed at line ' + IntToStr(abandonedInst)
+        hLine := 'installed at line ' + FProg.LineText(abandonedInst)
       else
         hLine := 'at the end of the program';
       LastError := MakeError(peRuntime,

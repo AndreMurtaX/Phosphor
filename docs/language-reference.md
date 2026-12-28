@@ -944,11 +944,39 @@ that does the same record both ways.
 
 ---
 
+## Several files: INCLUDE
+
+```basic notation
+include "lib/shapes.bas"      ' its functions can be called from here on
+```
+
+`include "file"` puts the statements of another file here. The name is a string
+literal, **relative to the file it is written in** — not to the current directory —
+so a library can include its own parts wherever the program is started from.
+
+- **A file is included once.** A second `include` of it, under any spelling, adds
+  nothing; so two libraries may include the same third one, and a cycle ends.
+- **Top level only**: inside a block or a function it is refused. The file is part of
+  the program's text, not something an `if` chooses. A block opened in an included
+  file must be closed in that file.
+- The file shares the program's variables, functions, labels, constants and `DATA`.
+- An error names the file and the line in it: `phosphor: app/lib/shapes.bas:7: …`. In
+  a handler, `errfile$()` is the file and `erl()` its line; `errfile$()` is `""` for
+  the program itself.
+- Compiled bytecode and packed programs carry the included statements: the files are
+  not needed to run them.
+- Under `--sandbox`, only files inside the root can be included.
+
+`include` is not a reserved word: a variable may still be called that.
+
+---
+
 ## Error handling (errors are values)
 
 A runtime error jumps to an installed handler instead of aborting. `on error goto
 <label>` installs one; inside it, `err()` is the error code, `errmsg$()` the
-message, and `erl()` the failing line. `resume next` continues past the failing
+message, and `erl()` the failing line (of the file `errfile$()` names, when the
+program [includes](#several-files-include) others). `resume next` continues past the failing
 statement, `resume` retries it, and `on error goto 0` turns handling off.
 
 "Past the failing statement" means where execution would have gone had it
@@ -1261,6 +1289,9 @@ print "no newline"     println "with newline"     println a; " "; b
 ' --- data / errors -----------------------------------------------------
 data 1, 2, 3   read x   restore
 on error goto h … h:  err()  errmsg$()  erl()  resume | resume next
+
+' --- several files -----------------------------------------------------
+include "lib.bas"      ' top level; relative to this file; once per file
 ```
 
 ---

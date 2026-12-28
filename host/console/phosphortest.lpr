@@ -20,26 +20,7 @@ program phosphortest;
 
 uses
   SysUtils, Classes,
-  PhosphorEngine, PhosphorTestLib;
-
-function ReadSource(const APath: String): String;
-var
-  fs: TFileStream;
-  len: Int64;
-begin
-  Result := '';
-  fs := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
-  try
-    len := fs.Size;
-    SetLength(Result, len);
-    if len > 0 then fs.ReadBuffer(Result[1], len);
-  finally
-    fs.Free;
-  end;
-  if (Length(Result) >= 3) and (Result[1] = #$EF) and
-     (Result[2] = #$BB) and (Result[3] = #$BF) then
-    Delete(Result, 1, 3);
-end;
+  PhosphorEngine, PhosphorTestLib, PhosphorFileInclude;
 
 { THE TRAP THIS CLOSES, which is the most expensive one in the project.
 
@@ -133,6 +114,7 @@ end;
 
 var
   eng: TPhosphorEngine;
+  includes: TFileIncludes;
   path: String;
   rc, i: Integer;
 begin
@@ -160,14 +142,16 @@ begin
   { The program's own path, as `phosphor` hands it over: paramstr$(0) is the
     file under test, and it is given no arguments. }
   eng.ProgramPath := path;
+  includes := TFileIncludes.Create(path);
+  eng.OnInclude := @includes.Load;
 
   try
     RegisterTestFuncs(eng.Registry);
     ResetTestState();
-    rc := eng.Run(ReadSource(path));
+    rc := eng.Run(ReadSourceFile(path));
     if rc <> 0 then
     begin
-      Writeln(StdErr, Format('phosphortest: %s:%d: %s', [path, eng.ErrorLine, eng.ErrorMessage]));
+      Writeln(StdErr, Format('phosphortest: %s: %s', [eng.ErrorPlace(path), eng.ErrorMessage]));
       WriteSummary();
       Halt(2);
     end;
@@ -177,5 +161,6 @@ begin
     if AssertsFailed = 0 then Halt(0) else Halt(1);
   finally
     eng.Free;
+    includes.Free;
   end;
 end.

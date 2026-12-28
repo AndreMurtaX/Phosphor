@@ -980,6 +980,29 @@ repeats whatever order the boundaries arrive in — a `.pbc` carries each
 instruction's line straight from the file, and the loader bounds indices, not line
 numbers or their order.
 
+### `include`: where the text comes from
+
+The engine opens no file. When the compiler meets `include "name"` it asks
+`eng.OnInclude`, a `TPhosphorIncludeFunc`; with none installed the statement is a
+compile error.
+
+```pascal
+includes := TFileIncludes.Create('main.bas');   // host/console/PhosphorFileInclude.pas
+eng.OnInclude := @includes.Load;
+...
+if eng.Run(source) <> 0 then
+  Writeln(eng.ErrorPlace('main.bas'), ': ', eng.ErrorMessage);
+```
+
+`TFileIncludes` reads files, relative to the program's path, and only those the
+sandbox allows; copy it, or answer from a database or a resource. `AKey` must be the
+same for the same file, because a file is included once.
+
+`eng.ErrorLine` is the line in its own file and `eng.ErrorFile` that file (`''` for the
+program). **The line a seam receives** — `OnBreakpoint`, `OnDebug`, a GUI handler
+fault — carries the file inside the number: give it to `eng.LinePlace` or
+`eng.SplitLine`. In a program that includes nothing it is the plain line.
+
 ## Stopping a running program
 
 `eng.OnDebug` is the one seam in this engine that **may block**. Everything else —

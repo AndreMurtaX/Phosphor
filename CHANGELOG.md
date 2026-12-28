@@ -12,6 +12,12 @@
   literal (ledger 6).
 - **`regex_replace$(pattern$, text$, with$)`**, with `$1` groups in the replacement
   ([docs/libraries/regex.md](docs/libraries/regex.md)).
+- **`include "file.bas"`**: a program made of several files
+  ([docs/language-reference.md](docs/language-reference.md#several-files-include)).
+  Relative to the including file, once per file, inside the sandbox. Errors, `erl()`,
+  the new `errfile$()`, breakpoints and both debuggers name the file and its own line.
+  A `.pbc` of such a program is format 2; every other stays format 1, and both are
+  read. For hosts: `OnInclude`, `ErrorFile`, `ErrorPlace` and `LinePlace`.
 - **A crypto library** in the engine, always available
   ([docs/libraries/crypto.md](docs/libraries/crypto.md)): `sha256$`, `sha1$`,
   `md5$`, `hmac_sha256$`, `pbkdf2_sha256$`, and `password_hash$` /

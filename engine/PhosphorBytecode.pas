@@ -34,6 +34,10 @@ uses
 const
   PBC_MAGIC   = 'PBC';   // 3 bytes at the start of every .pbc stream
   PBC_VERSION = 1;       // bump whenever the format or opcode meaning changes
+  { Version 1 with the names of the included files after the DATA section. Written
+    only for a program that has some, so every other .pbc is byte for byte what it
+    was, and an older build that meets one refuses it by number. }
+  PBC_VERSION_FILES = 2;
 
 { Write AProg to AStream in the .pbc format. }
 { Every library function this program calls that AReg cannot provide, as a report
@@ -277,7 +281,7 @@ begin
           seen[High(seen)] := lit;
           Inc(Result);
           AReport := AReport + '    ' + lit + '   (named at line ' +
-                     IntToStr(ins.Line) + ', called indirectly)' + LineEnding;
+                     AProg.LineText(ins.Line) + ', called indirectly)' + LineEnding;
         end;
       end;
       Continue;   // the callfunc name itself is real; the callee has been judged
@@ -295,7 +299,7 @@ begin
     seen[High(seen)] := name;
     Inc(Result);
     AReport := AReport + '    ' + name + '   (first called at line ' +
-               IntToStr(ins.Line) + ')' + LineEnding;
+               AProg.LineText(ins.Line) + ')' + LineEnding;
   end;
 end;
 
@@ -346,7 +350,7 @@ begin
       Continue;
     Inc(Result);
     AReport := AReport + '    ' + name + '   (first read at line ' +
-               IntToStr(firstLine[i]) + ') -- did you mean ' + name + '()?' + LineEnding;
+               AProg.LineText(firstLine[i]) + ') -- did you mean ' + name + '()?' + LineEnding;
   end;
 end;
 
@@ -356,7 +360,8 @@ var
   ins: TInstr;
 begin
   AStream.WriteBuffer(PBC_MAGIC[1], 3);
-  WU8(AStream, PBC_VERSION);
+  if Length(AProg.IncludeFiles) = 0 then WU8(AStream, PBC_VERSION)
+  else WU8(AStream, PBC_VERSION_FILES);
   WU8(AStream, Ord(High(TOpcode)));   // opcode-set guard
 
   WI32(AStream, AProg.VarCount);
@@ -385,6 +390,12 @@ begin
 
   WI32(AStream, AProg.DataCount);
   for i := 0 to AProg.DataCount - 1 do WVal(AStream, AProg.DataPool[i]);
+
+  if Length(AProg.IncludeFiles) > 0 then
+  begin
+    WI32(AStream, Length(AProg.IncludeFiles));
+    for i := 0 to High(AProg.IncludeFiles) do WStr(AStream, AProg.IncludeFiles[i]);
+  end;
 end;
 
 
@@ -645,8 +656,8 @@ begin
     if (magic[0] <> 'P') or (magic[1] <> 'B') or (magic[2] <> 'C') then
     begin AErr := 'not a Phosphor bytecode file (bad magic)'; Exit; end;
     ver := RU8(AStream);
-    if ver <> PBC_VERSION then
-    begin AErr := Format('unsupported .pbc format version %d (this build reads version %d)', [ver, PBC_VERSION]); Exit; end;
+    if (ver <> PBC_VERSION) and (ver <> PBC_VERSION_FILES) then
+    begin AErr := Format('unsupported .pbc format version %d (this build reads versions %d and %d)', [ver, PBC_VERSION, PBC_VERSION_FILES]); Exit; end;
     maxop := RU8(AStream);
     if maxop <> Ord(High(TOpcode)) then
     begin AErr := Format('this .pbc was built for a different opcode set (%d vs %d) -- recompile it', [maxop, Ord(High(TOpcode))]); Exit; end;
@@ -788,6 +799,18 @@ begin
       AProg.Free; AProg := nil; Exit(False);
     end;
     for i := 0 to n - 1 do AProg.AddData(RVal(AStream));
+
+    if ver = PBC_VERSION_FILES then
+    begin
+      n := RI32(AStream);
+      if (n < 1) or (n > MaxIncludes) then
+      begin
+        AErr := Format('corrupt .pbc: %d included files', [n]);
+        AProg.Free; AProg := nil; Exit(False);
+      end;
+      SetLength(AProg.IncludeFiles, n);
+      for i := 0 to n - 1 do AProg.IncludeFiles[i] := RStr(AStream);
+    end;
 
     // Everything the VM will index, checked once, before it runs.
     if not ValidateProgram(AProg, AErr) then

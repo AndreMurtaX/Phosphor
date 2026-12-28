@@ -61,3 +61,8 @@
 45_gosub_abandons_after_a_stale_deep_fault|control reached the end of the program inside risky
 46_gosub_abandons_after_a_stale_deep_fault_resumed|control reached the end of the program inside risky
 47_onerror_call_handler_msg_without_suffix|while handling: division by zero (line 13)
+48_include_missing_file|cannot include "include/no_such_file.inc": file not found
+49_include_inside_a_block|include belongs at the top level
+50_include_unclosed_block|'if' on line 3 of ../suite/include/unclosed.inc without a matching 'endif'
+51_include_lexical_error|suite/include/lexical.inc:2:
+52_include_outside_the_sandbox|cannot include "../../../outside.inc": outside the sandbox

@@ -156,6 +156,14 @@ EXEMPT = {
     'phosphordemorunner.pas:OnDebug': 'the demo does not debug; tests/probe_step.lpr is the worked example of a host that does',
     'phosphordemorunner.pas:HostServices': 'the runner holds no LCL by design (its header says why), so it has no event pump or clipboard to offer; processmessages() and the clipboard answer their documented absent values',
 
+    # INCLUDE (2026-12-28). A nil OnInclude is not silent: the compiler refuses the
+    # statement by name, "this host does not support include".
+    'phosphorguitest.lpr:OnInclude': 'the GUI corpus is single files; include is pinned by phosphortest and tests/include_host_test.py',
+    'phosphorpkgtest.lpr:OnInclude': 'same as phosphorguitest',
+    'phosphorhttptest.lpr:OnInclude': 'same as phosphorguitest',
+    'phosphordemorunner.pas:OnInclude': 'the demo scripts are single files held in memory; an application that wants include installs TFileIncludes or its own (docs/embedding.md)',
+    'phosphorembed.lpr:OnInclude': 'same as phosphordemorunner',
+
     # The embedding demonstration shows the API, not a terminal.
     'phosphorembed.lpr:OnInput': 'the embedding demo drives the engine from Pascal; nothing asks for a line',
     'phosphorembed.lpr:OnBreakpoint': 'an embedder that wants a pause installs one; the demo shows the seam exists',

@@ -78,7 +78,7 @@ uses
     the two ends cannot disagree about escaping. ssockets is likewise already
     here, through host/packages/PhosphorHttpLib. }
   fpjson, jsonparser, jsonscanner, ssockets, sockets, syncobjs,
-  PhosphorBytecode, PhosphorRegistry,
+  PhosphorBytecode, PhosphorRegistry, PhosphorFileInclude,
   // the GUI function packages -- registered only when a widgetset is up
   PhosphorGuiCore, PhosphorControlLib, PhosphorFormLib, PhosphorButtonLib,
   PhosphorLabelLib, PhosphorEditLib, PhosphorChoiceLib,
@@ -160,6 +160,9 @@ type
       and every engine-building door goes through BindHostSeams, so there is no
       path that reports a frame without having said what it belongs to. }
     property SourceName: String read FSourceName write FSourceName;
+  public
+    { What this host reports for; a line it is handed may be in an included file. }
+    Engine: TPhosphorEngine;
   end;
 
 { THREE NAMED CEILINGS, BECAUSE THE SCRIPT DECIDES HOW MUCH WORK THIS LINE IS.
@@ -822,10 +825,7 @@ procedure TConsoleHost.Breakpoint(const AMessage: String; ALine: Integer;
 var
   pre: String;
 begin
-  if FSourceName <> '' then
-    pre := Format('phosphor: %s:%d: breakpoint: ', [FSourceName, ALine])
-  else
-    pre := Format('phosphor: %d: breakpoint: ', [ALine]);
+  pre := Format('phosphor: %s: breakpoint: ', [Engine.LinePlace(ALine, FSourceName)]);
   WriteStdErr(BreakpointReport(pre, AMessage, AOperands) + #10);
 end;
 
@@ -882,10 +882,7 @@ begin
     msg := EscapeForDiag(msg) + Format('...(%d bytes)', [Length(AMessage)])
   else
     msg := EscapeForDiag(msg);
-  if FSourceName <> '' then
-    s := Format('phosphor: %s:%d: %s', [FSourceName, ALine, msg])
-  else
-    s := Format('phosphor: %d: %s', [ALine, msg]);
+  s := Format('phosphor: %s: %s', [Engine.LinePlace(ALine, FSourceName), msg]);
   WriteStdErr(s + ' -- in the event handler ' + AHandler + '; the program carries on'#10);
 end;
 
@@ -1064,10 +1061,23 @@ begin
   Halt(2);
 end;
 
+var
+  { What `include` reads. One per process: this binary runs one program. }
+  GIncludes: TFileIncludes = nil;
+
+procedure ServeIncludesOf(const AMain: String);
+begin
+  FreeAndNil(GIncludes);
+  GIncludes := TFileIncludes.Create(AMain);
+end;
+
 procedure BindHostSeams(AEng: TPhosphorEngine; AHost: TConsoleHost;
                         const ASourceName: String);
 begin
   AHost.SourceName := ASourceName;
+  AHost.Engine := AEng;
+  ServeIncludesOf(ASourceName);
+  AEng.OnInclude := @GIncludes.Load;
   AEng.ProgramPath := GProgramPath;
   AEng.ProgramArgs := GProgramArgs;
   AEng.OnOutput := @AHost.Output;
@@ -1375,23 +1385,15 @@ end;
 { Reads a whole file as raw bytes and strips a leading UTF-8 BOM if present, so
   a BOM-saved source never trips the first keyword. }
 function ReadSource(const APath: String): String;
-var
-  fs: TFileStream;
-  len: Int64;
 begin
-  Result := '';
-  fs := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
-  try
-    len := fs.Size;
-    SetLength(Result, len);
-    if len > 0 then
-      fs.ReadBuffer(Result[1], len);
-  finally
-    fs.Free;
-  end;
-  if (Length(Result) >= 3) and (Result[1] = #$EF) and
-     (Result[2] = #$BB) and (Result[3] = #$BF) then
-    Delete(Result, 1, 3);
+  Result := ReadSourceFile(APath);
+end;
+
+{ A compiler that knows `include`: every one this host makes goes through here. }
+function NewCompiler: TPhosphorCompiler;
+begin
+  Result := TPhosphorCompiler.Create();
+  if GIncludes <> nil then Result.OnInclude := @GIncludes.Load;
 end;
 
 { Compile a .bas source to a .pbc bytecode file.
@@ -1430,11 +1432,13 @@ begin
       Exit(2);
     end;
   end;
-  comp := TPhosphorCompiler.Create();
+  ServeIncludesOf(AInPath);
+  comp := NewCompiler();
   try
     if not comp.Compile(source, prog) then
     begin
-      Writeln(StdErr, Format('phosphor: %s:%d: %s', [AInPath, comp.ErrorLine, comp.ErrorMessage]));
+      Writeln(StdErr, Format('phosphor: %s: %s',
+        [LinePlace(comp.IncludeFiles, comp.ErrorLine, AInPath), comp.ErrorMessage]));
       Exit(1);
     end;
   finally
@@ -1638,7 +1642,7 @@ begin
       line := eng.Run(source);
     if line <> 0 then
     begin
-      Writeln(StdErr, Format('phosphor: %s:%d: %s', [APath, line, eng.ErrorMessage]));
+      Writeln(StdErr, Format('phosphor: %s: %s', [eng.ErrorPlace(APath), eng.ErrorMessage]));
       Exit(1);
     end;
     Result := 0;
@@ -1766,6 +1770,7 @@ type
       bind to describes the program that is going to RUN. }
     FSource: String;
     FStoppable: TPhosphorLines;   // lines a breakpoint can actually bind to
+    FFiles: TPhosphorFiles;       // what the program includes; known with FStoppable
     FStoppableKnown: Boolean;     // the source has been compiled once to find out
     { THE RUNNING VM, taken at the first stop and owned by the socket thread.
       PhosphorEngine.pas:171-180 says why it may not simply read DebugVM: that
@@ -1795,7 +1800,9 @@ type
     FVMParked: Boolean;
     FEditorEntry: Boolean;  // the editor asked to stop at entry (it usually does not)
     procedure EnsureStoppable;
-    function InstalledLines: TJSONArray;
+    function LineBaseOf(const APath: String): Integer;
+    function SameFileLine(ALine, ABase: Integer): Boolean;
+    function InstalledLines(ABase: Integer): TJSONArray;
     procedure CloseTransport;
     procedure EndSession;
     procedure SendJSON(AObj: TJSONObject);
@@ -2442,6 +2449,8 @@ procedure TDebugProto.Trace(const AMessage: String; ALine: Integer;
   const AOperands: array of TValue);
 var
   ev: TJSONObject;
+  path: String;
+  ln: Integer;
 begin
   if FClosed then
   begin
@@ -2450,8 +2459,9 @@ begin
   end;
   ev := TJSONObject.Create();
   ev.Add('text', BreakpointReport('', AMessage, AOperands));
-  ev.Add('line', ALine);
-  ev.Add('path', FPath);
+  FEng.SplitLine(ALine, FPath, path, ln);
+  ev.Add('line', ln);
+  ev.Add('path', path);
   SendEvent('trace', ev);
 end;
 
@@ -2536,14 +2546,38 @@ begin
   FStoppableKnown := True;
   SetLength(FStoppable, 0);
   prog := nil;
-  comp := TPhosphorCompiler.Create();
+  comp := NewCompiler();
   try
     if comp.Compile(FSource, prog) then
       FStoppable := prog.StoppableLines;
+    FFiles := comp.IncludeFiles;
   finally
     comp.Free;
     prog.Free;
   end;
+end;
+
+{ Where the lines of the included file APath begin (FileOfLine), or -1 when the
+  program includes no such file. }
+function TDebugProto.LineBaseOf(const APath: String): Integer;
+var
+  i, ln: Integer;
+  known: String;
+begin
+  EnsureStoppable();
+  for i := 0 to High(FFiles) do
+  begin
+    SplitPlace(FFiles, (i + 1) * LinesPerFile, FPath, known, ln);
+    if SameSourceFile(APath, known) then Exit((i + 1) * LinesPerFile);
+  end;
+  Result := -1;
+end;
+
+{ Is ALine in the file whose lines begin at ABase? }
+function TDebugProto.SameFileLine(ALine, ABase: Integer): Boolean;
+begin
+  if Length(FFiles) = 0 then Exit(ABase = 0);
+  Result := ALine div LinesPerFile = ABase div LinesPerFile;
 end;
 
 { The reply's `lines`: what was asked for, keeping only what can bind, in the
@@ -2554,7 +2588,7 @@ end;
   frame carried no `lines` key at all -- TJSONData.Clone is `virtual; abstract`, so
   that was a virtual call through nil, and the exception escaped into the VM thread.
   A conformant frame with one optional key left out KILLED THE DEBUGGEE. }
-function TDebugProto.InstalledLines: TJSONArray;
+function TDebugProto.InstalledLines(ABase: Integer): TJSONArray;
 var
   i, j: Integer;
   keep, seen: Boolean;
@@ -2563,6 +2597,7 @@ begin
   Result := TJSONArray.Create();
   for i := 0 to High(FBreaks) do
   begin
+    if not SameFileLine(FBreaks[i], ABase) then Continue;
     keep := False;
     for j := 0 to High(FStoppable) do
       if FStoppable[j] = FBreaks[i] then begin keep := True; Break; end;
@@ -2573,7 +2608,7 @@ begin
     seen := False;
     for j := 0 to i - 1 do
       if FBreaks[j] = FBreaks[i] then begin seen := True; Break; end;
-    if not seen then Result.Add(FBreaks[i]);
+    if not seen then Result.Add(FBreaks[i] - ABase);
   end;
 end;
 
@@ -2703,6 +2738,7 @@ var
   vm: TPhosphorVM;
   prog: TProgram;
   i, ix, ln: Integer;
+  path: String;
 begin
   vm := FEng.DebugVM;
   prog := nil;
@@ -2720,7 +2756,6 @@ begin
     f := TJSONObject.Create();
     f.Add('index', ix);
     f.Add('name', DbgFrameName(prog, vm, i));
-    f.Add('path', FPath);
     { THE LINE EACH FRAME IS STANDING ON, and it is off by one from where it
       looks. The innermost activation's line is the boundary the VM stopped at,
       which the seam handed us as ALine. Every other activation is parked in the
@@ -2736,15 +2771,13 @@ begin
       A frame whose line still cannot be named reports 0, which the editor reads
       as "no line" and draws as an empty cell. It must never come to mean line
       zero. }
-    if ix = 0 then
-      f.Add('line', ALine)
-    else if vm <> nil then
-    begin
-      ln := vm.DbgFrameCallerLine(i + 1);
-      if ln > 0 then f.Add('line', ln) else f.Add('line', 0);
-    end
-    else
-      f.Add('line', 0);
+    if ix = 0 then ln := ALine
+    else if vm <> nil then ln := vm.DbgFrameCallerLine(i + 1)
+    else ln := 0;
+    if ln < 0 then ln := 0;
+    FEng.SplitLine(ln, FPath, path, ln);
+    f.Add('path', path);
+    f.Add('line', ln);
     arr.Add(f);
     Inc(ix);
   end;
@@ -3121,7 +3154,7 @@ begin
   if not FBaseKnown then
   begin
     prog := nil;
-    comp := TPhosphorCompiler.Create();
+    comp := NewCompiler();
     try
       if not comp.Compile(FSource, prog) then
       begin
@@ -3142,7 +3175,7 @@ begin
   hidden := FBaseHidden;
 
   prog := nil;
-  comp := TPhosphorCompiler.Create();
+  comp := NewCompiler();
   try
     if not comp.Compile(FSource + hidden + ' = (' + expr + ')'#10, prog) then
     begin
@@ -3400,6 +3433,7 @@ var
   rej: TJSONObject;
   cmd, cond, evVal, evKind, evErr: String;
   seq, i, n, k, fr: Integer;
+  fileBase: Integer;       // where the lines of the frame's file begin
   v: Int64;
   stopped, keepLine, tooDeep: Boolean;
 begin
@@ -3629,8 +3663,11 @@ begin
         file. It can mean nothing else -- this host runs exactly one -- and
         refusing it would break a client for a key that carries no information. }
       el := o.Find('path');
+      fileBase := 0;
       if (el <> nil) and (el.JSONType = jtString) and (el.AsString <> '')
          and not SameSourceFile(el.AsString, FPath) then
+        fileBase := LineBaseOf(el.AsString);      // an included file, or -1
+      if fileBase < 0 then
       begin
         res := TJSONObject.Create();
         res.Add('seq', seq);
@@ -3669,17 +3706,27 @@ begin
         hardening that drops a non-integer instead is one commit old, and an
         editor cannot know which host it is talking to. A key an unaware host
         never looks for cannot hurt it. }
-      SetLength(FBreaks, 0);
-      SetLength(FBreakConds, 0);
+      { The other files' marks stay: the set is per file. }
+      n := 0;
+      for i := 0 to High(FBreaks) do
+        if not SameFileLine(FBreaks[i], fileBase) then
+        begin
+          FBreaks[n] := FBreaks[i];
+          if i <= High(FBreakConds) then cond := FBreakConds[i] else cond := '';
+          if n > High(FBreakConds) then SetLength(FBreakConds, n + 1);
+          FBreakConds[n] := cond;
+          Inc(n);
+        end;
+      SetLength(FBreaks, n);
+      SetLength(FBreakConds, n);
       rejected := TJSONArray.Create();
       arr := o.Find('lines');
       conds := o.Find('conditions');
       if not ((conds <> nil) and (conds is TJSONArray)) then conds := nil;
       if (arr <> nil) and (arr is TJSONArray) then
       begin
-        n := 0;
-        SetLength(FBreaks, TJSONArray(arr).Count);
-        SetLength(FBreakConds, TJSONArray(arr).Count);
+        SetLength(FBreaks, n + TJSONArray(arr).Count);
+        SetLength(FBreakConds, n + TJSONArray(arr).Count);
         for i := 0 to TJSONArray(arr).Count - 1 do
         begin
           el := TJSONArray(arr).Items[i];
@@ -3691,6 +3738,9 @@ begin
           if TJSONNumber(el).NumberType = ntFloat then Continue;
           v := el.AsInt64;
           if (v < 1) or (v > High(Integer)) then Continue;   // a line number, not an index
+          EnsureStoppable();
+          if (Length(FFiles) > 0) and (v >= LinesPerFile) then Continue;
+          v := v + fileBase;
           { WHAT IS ARMED IS WHAT THE REPLY SAYS WAS INSTALLED. The reply is
             filtered by StoppableLines and this set used not to be, so a
             breakpoint on a `function` header line was answered as not installed
@@ -3720,7 +3770,7 @@ begin
             if not EvaluateExpr(0, 0, cond, True, evVal, evKind, evErr) then
             begin
               rej := TJSONObject.Create();
-              rej.Add('line', Integer(v));
+              rej.Add('line', Integer(v) - fileBase);
               rej.Add('condition', cond);
               rej.Add('error', evErr);
               rejected.Add(rej);
@@ -3746,7 +3796,7 @@ begin
       res := TJSONObject.Create();
       res.Add('seq', seq);
       res.Add('ok', True);
-      res.Add('lines', InstalledLines());
+      res.Add('lines', InstalledLines(fileBase));
       { `rejected` IS OMITTED WHEN IT IS EMPTY, which is the ordinary case. An
         editor that has never heard of it sees the reply it always saw; one that
         has, sees nothing to draw unless there is something to draw. }
@@ -3864,7 +3914,8 @@ end;
 function TDebugProto.OnStop(AReason: TPhosphorStopReason; ALine: Integer;
                             ADepth: Integer): TPhosphorDebugAction;
 var
-  raw, why, condWhy: String;
+  raw, why, condWhy, stopPath: String;
+  stopLine: Integer;
   sig: TDbgSignal;
   ev: TJSONObject;
   pending: Boolean;
@@ -4049,8 +4100,9 @@ begin
   else why := 'pause';
   ev := TJSONObject.Create();
   ev.Add('reason', why);
-  ev.Add('path', FPath);
-  ev.Add('line', ALine);
+  FEng.SplitLine(ALine, FPath, stopPath, stopLine);
+  ev.Add('path', stopPath);
+  ev.Add('line', stopLine);
   { A STOP THAT HAPPENED IN SPITE OF ITS CONDITION SAYS SO. `text` is the key an
     exception stop already uses for the same job -- here is why this one is in
     front of you -- and an editor that ignores it sees the stop it would have
@@ -4189,11 +4241,11 @@ begin
         and the `exited` below follows once this end has cleaned up. }
       ev := TJSONObject.Create();
       ev.Add('reason', 'exception');
-      ev.Add('path', APath);
-      ev.Add('line', line);
+      ev.Add('path', eng.ErrorPath(APath));
+      ev.Add('line', eng.ErrorLine);
       ev.Add('text', eng.ErrorMessage);
       proto.SendStopped(ev);
-      Writeln(StdErr, Format('phosphor: %s:%d: %s', [APath, line, eng.ErrorMessage]));
+      Writeln(StdErr, Format('phosphor: %s: %s', [eng.ErrorPlace(APath), eng.ErrorMessage]));
       Result := 1;
     end
     else
@@ -4228,10 +4280,12 @@ type
   private
     FEng: TPhosphorEngine;
     FPath: String;
-    FSrc: TStringList;
+    FSrc: TStringList;       // the text of the file FShown names
+    FShown: String;
     FSilent: Boolean;        // stdin gave EOF: answer daRun and stop asking
     FLastCmd: String;        // bare Enter repeats the last command, as gdb does
     procedure Banner(AReason: TPhosphorStopReason; ALine, ADepth: Integer);
+    procedure ShowFileOf(ALine: Integer; out AName: String; out ALocal: Integer);
     procedure ShowList(ALine: Integer);
     procedure ShowStack(AVM: TPhosphorVM; ALine, ADepth: Integer);
     procedure ShowVars(AVM: TPhosphorVM; ADepth: Integer);
@@ -4252,6 +4306,7 @@ begin
   FPath := APath;
   FSrc := TStringList.Create();
   FSrc.Text := ASource;
+  FShown := APath;
   FSilent := False;
   FLastCmd := '';
 end;
@@ -4262,19 +4317,36 @@ begin
   inherited Destroy();
 end;
 
+{ Put the source ALine is in where the display routines read it, and split ALine. }
+procedure TDebugSession.ShowFileOf(ALine: Integer; out AName: String; out ALocal: Integer);
+var
+  path: String;
+begin
+  FEng.SplitLine(ALine, FPath, path, ALocal);
+  AName := ExtractFileName(path);
+  if path = FShown then Exit;
+  try
+    FSrc.Text := ReadSource(path);
+  except
+    FSrc.Clear();          // gone since it was compiled: the place without its text
+  end;
+  FShown := path;
+end;
+
 procedure TDebugSession.Banner(AReason: TPhosphorStopReason; ALine, ADepth: Integer);
 var
-  why: String;
+  why, shownAs: String;
+  ln: Integer;
 begin
   if AReason = srEntry then why := 'entry'
   else if AReason = srBreakpoint then why := 'breakpoint'
   else if AReason = srStep then why := 'step'
   else why := 'pause';
   Writeln(StdErr, '');
-  Writeln(StdErr, Format('-- %s at %s:%d  (depth %d)',
-                         [why, ExtractFileName(FPath), ALine, ADepth]));
-  if (ALine >= 1) and (ALine <= FSrc.Count) then
-    Writeln(StdErr, Format('%5d | %s', [ALine, FSrc[ALine - 1]]));
+  ShowFileOf(ALine, shownAs, ln);
+  Writeln(StdErr, Format('-- %s at %s:%d  (depth %d)', [why, shownAs, ln, ADepth]));
+  if (ln >= 1) and (ln <= FSrc.Count) then
+    Writeln(StdErr, Format('%5d | %s', [ln, FSrc[ln - 1]]));
 end;
 
 procedure TDebugSession.ShowList(ALine: Integer);
@@ -4282,6 +4354,7 @@ var
   i, lo, hi: Integer;
   mark: String;
 begin
+  ShowFileOf(ALine, mark, ALine);
   lo := ALine - 4; if lo < 1 then lo := 1;
   hi := ALine + 4; if hi > FSrc.Count then hi := FSrc.Count;
   for i := lo to hi do
@@ -4322,8 +4395,8 @@ begin
   { FRAME 0 IS WHERE EXECUTION IS, and its name comes from the innermost frame --
     DbgFrameFunc(ADepth - 1) -- not from a separate accessor. At depth 0 there is
     no frame and the answer is the top level, which is a place and not a gap. }
-  Writeln(StdErr, Format('#0  %s   line %d',
-                         [FrameLabel(prog, AVM, ADepth - 1), ALine]));
+  Writeln(StdErr, Format('#0  %s   line %s',
+                         [FrameLabel(prog, AVM, ADepth - 1), prog.LineText(ALine)]));
 
   { Outward, one line per live frame. Flat on purpose -- no recursion over a depth
     the SCRIPT chooses -- and CAPPED for the same reason: the frame ceiling is
@@ -4346,8 +4419,8 @@ begin
       cannot be named keeps the bare form rather than printing `line 0`. }
     ln := AVM.DbgFrameCallerLine(i + 1);
     if ln > 0 then
-      Writeln(StdErr, Format('#%d  %s   line %d',
-                             [ADepth - 1 - i, FrameLabel(prog, AVM, i), ln]))
+      Writeln(StdErr, Format('#%d  %s   line %s',
+                             [ADepth - 1 - i, FrameLabel(prog, AVM, i), prog.LineText(ln)]))
     else
       Writeln(StdErr, Format('#%d  %s', [ADepth - 1 - i, FrameLabel(prog, AVM, i)]));
     Inc(shown);
@@ -4610,7 +4683,7 @@ begin
     line := eng.Run(source);
     if line <> 0 then
     begin
-      Writeln(StdErr, Format('phosphor: %s:%d: %s', [APath, line, eng.ErrorMessage]));
+      Writeln(StdErr, Format('phosphor: %s: %s', [eng.ErrorPlace(APath), eng.ErrorMessage]));
       Exit(1);
     end;
     Result := 0;

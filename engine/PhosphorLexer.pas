@@ -75,6 +75,13 @@ type
     function Mark: Integer;             // current token position, for re-parsing
     procedure Reset(APos: Integer);     // rewind to a position from Mark
     function Ok: Boolean;
+    { Put ASource's tokens in front of the current one, their lines moved up by
+      ALineBase. ITS tkEOF COMES WITH THEM, on purpose: a block opened in an
+      included file and not closed there is unterminated, as it would be at the end
+      of any file. AtEnd tells that tkEOF from the last one. }
+    procedure Insert(ASource: TLexer; ALineBase: Integer);
+    function AtEnd: Boolean;
+    function LastLine: Integer;
     { The as-written spelling of identifier AName (already folded): the nearest
       token at or BEHIND the cursor that carries it, '' when none does.
 
@@ -630,6 +637,34 @@ begin
   for i := hi downto 0 do
     if (FTokens[i].Kind = tkIdent) and (FTokens[i].StrVal = AName) then
       Exit(FTokens[i].Raw);
+end;
+
+procedure TLexer.Insert(ASource: TLexer; ALineBase: Integer);
+var
+  joined: array of TToken;
+  i, n: Integer;
+begin
+  n := ASource.FCount;
+  SetLength(joined, FCount + n);
+  for i := 0 to FIndex - 1 do joined[i] := FTokens[i];
+  for i := 0 to n - 1 do
+  begin
+    joined[FIndex + i] := ASource.FTokens[i];
+    Inc(joined[FIndex + i].Line, ALineBase);
+  end;
+  for i := FIndex to FCount - 1 do joined[i + n] := FTokens[i];
+  FTokens := joined;
+  Inc(FCount, n);
+end;
+
+function TLexer.AtEnd: Boolean;
+begin
+  Result := FIndex >= FCount - 1;
+end;
+
+function TLexer.LastLine: Integer;
+begin
+  if FCount = 0 then Result := FLine else Result := FTokens[FCount - 1].Line;
 end;
 
 function TLexer.Ok: Boolean;

@@ -51,6 +51,11 @@ replace the first list in silence). `--port` is single-valued, and a second one
 is refused (exit 2) rather than taking over. docs/decisions.md has every flag's
 rule and why.
 
+`--break` counts the lines of the program itself. Stepping goes into an
+[included](language-reference.md#several-files-include) file, whose name and text
+are then shown; over a socket, `setBreakpoints` takes that file's `path` and its own
+lines, and each file's set is replaced separately.
+
 A file whose name starts with `-` is named after `--`:
 `phosphor debug -- -report.bas`. That `--` names the file and ends nothing
 else -- debug's own options are still read after it -- so the program's

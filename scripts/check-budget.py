@@ -325,6 +325,9 @@ ALLOWED = {
     # per byte of a string already in memory, trimmed to the count found.
     'PhosphorBase64Lib.pas:f_hex_decode':
         'exactly half the input length, trimmed to the pairs actually decoded',
+    'PhosphorFileInclude.pas:TFileIncludes.Load':
+        'runs in the compiler, before a budget exists, once per include statement; '
+        'the scan is of the file name written in the source',
     'PhosphorHttpLib.pas:DoUrlDecode':
         'a decode is never longer than what it decodes',
     'PhosphorHttpLib.pas:THostCheckedHandler.Connect':

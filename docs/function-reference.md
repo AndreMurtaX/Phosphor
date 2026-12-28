@@ -922,7 +922,7 @@ leaves empty — so **an absent service returns the empty answer, never faults**
 
 ## Err — error handling (5 names / 5 registry entries)
 
-The BASIC-visible face of the `ON ERROR` handler. `err`/`errmsg$`/`erl`/`err_clear`
+The BASIC-visible face of the `ON ERROR` handler. `err`/`errmsg$`/`erl`/`errfile$`/`err_clear`
 read the executing VM's caught-error state; `error` lets a program raise its own
 catchable runtime error.
 
@@ -930,7 +930,8 @@ catchable runtime error.
 | --- | --- |
 | `err() → num` | error code (0 none, 1 int-overflow, 2 div-by-zero, 3 type-mismatch, 4 unknown-function, 5 syntax, 6 runtime) |
 | `errmsg$() → str` | the error message |
-| `erl() → num` | the source line where the error occurred |
+| `erl() → num` | the source line where the error occurred, as its own file counts it |
+| `errfile$() → str` | the included file that line is in; `""` for the program itself |
 | `err_clear() → num` | reset the caught-error state |
 | `error(msg$) → num` | fail the current statement with a catchable runtime error carrying `msg$` |
 

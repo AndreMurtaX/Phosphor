@@ -120,12 +120,16 @@ If this page and a workflow ever disagree, the workflow is the one that ran.
    xcode-select --install
    ```
 
-2. **Lazarus 4.8 and FPC 3.2.4**, both from
-   [SourceForge, Lazarus macOS aarch64, Lazarus 4.8](https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%204.8/):
+2. **FPC 3.2.4** from
+   [SourceForge, Free Pascal, Mac OS X, 3.2.4](https://sourceforge.net/projects/freepascal/files/Mac%20OS%20X/3.2.4/)
+   and **Lazarus 4.8** from
+   [Lazarus macOS aarch64, Lazarus 4.8](https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%204.8/).
+   That second page offers a 3.2.4rc1 compiler as well: do not use it, the linker
+   stops on what it writes ("Malformed method list").
 
    ```bash
-   md5 fpc-3.2.4rc1a.intelarm64-macosx.dmg lazarus-darwin-aarch64-4.8.zip
-   # e960bf99cefba32ed03fbc4386909171  fpc-3.2.4rc1a.intelarm64-macosx.dmg
+   md5 fpc-3.2.4.intelarm64-macosx.dmg lazarus-darwin-aarch64-4.8.zip
+   # 8d4e9902df583a1da153726447c6eac2  fpc-3.2.4.intelarm64-macosx.dmg
    # cbae6277b656739f5846d363a9220d6b  lazarus-darwin-aarch64-4.8.zip
    ```
 

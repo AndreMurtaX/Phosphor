@@ -264,8 +264,10 @@ jobs:
           name: windows-logs
           path: ci-*.log
 
-  # THE MAC (2026-12-28), Apple silicon: Lazarus 4.8 for Cocoa and the FPC 3.2.4
-  # its own page ships beside it, checked against the MD5 SourceForge publishes.
+  # THE MAC (2026-12-28), Apple silicon: Lazarus 4.8 for Cocoa and the released
+  # FPC 3.2.4, checked against the MD5 SourceForge publishes. NOT the 3.2.4rc1 on
+  # Lazarus's own page: Apple's linker stops on what it writes for this program
+  # ("Malformed method list", the first run of this job).
   # SQLite is the system's. `bash` here is the 3.2 macOS ships, as on anybody's Mac.
   macos:
     runs-on: macos-15
@@ -278,12 +280,12 @@ jobs:
           set -euo pipefail
           base='https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%204.8'
           cd "$RUNNER_TEMP"
-          for f in fpc-3.2.4rc1a.intelarm64-macosx.dmg lazarus-darwin-aarch64-4.8.zip; do
-            curl -fsSL --retry 5 --retry-delay 10 -o "$f" "$base/$f/download"
-          done
-          [ "$(md5 -q fpc-3.2.4rc1a.intelarm64-macosx.dmg)" = e960bf99cefba32ed03fbc4386909171 ]
+          fpc='https://sourceforge.net/projects/freepascal/files/Mac%20OS%20X/3.2.4'
+          curl -fsSL --retry 5 --retry-delay 10 -o fpc-3.2.4.intelarm64-macosx.dmg "$fpc/fpc-3.2.4.intelarm64-macosx.dmg/download"
+          curl -fsSL --retry 5 --retry-delay 10 -o lazarus-darwin-aarch64-4.8.zip "$base/lazarus-darwin-aarch64-4.8.zip/download"
+          [ "$(md5 -q fpc-3.2.4.intelarm64-macosx.dmg)" = 8d4e9902df583a1da153726447c6eac2 ]
           [ "$(md5 -q lazarus-darwin-aarch64-4.8.zip)" = cbae6277b656739f5846d363a9220d6b ]
-          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/fpc" fpc-3.2.4rc1a.intelarm64-macosx.dmg
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/fpc" fpc-3.2.4.intelarm64-macosx.dmg
           sudo installer -pkg "$(ls -d "$RUNNER_TEMP"/fpc/*.*pkg | head -1)" -target /
           mkdir lazarus-zip && unzip -q lazarus-darwin-aarch64-4.8.zip -d lazarus-zip
           units="$(find "$RUNNER_TEMP/lazarus-zip" -type d -path '*lcl/units/aarch64-darwin' | head -1)"

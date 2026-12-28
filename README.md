@@ -83,7 +83,7 @@ section says so because the README told Linux readers for months that a native
 | --- | --- | --- |
 | **Linux** | Lazarus 4.8 from the official `.deb` packages (`fpc-laz`, `fpc-src`, `lazarus-project`) plus `libgtk2.0-dev` — the exact files and their SHA-256 are in [docs/building.md](docs/building.md#linux-ubuntu--debian-family). The distribution's own `lazarus lcl-gtk2` packages are found too, but no build has been measured against them | `$LAZARUSDIR` first, then `/usr/share/lazarus/*`, `/usr/lib/lazarus/*`, `/opt/lazarus`, `~/lazarus` — it needs the `gtk2` units under one of them |
 | **Windows** | the Lazarus 4.8 installer, `lazarus-4.8-fpc-3.2.2-win64.exe` | `C:\lazarus`; installed elsewhere, pass `-Lazarus <dir>` to `scripts\build.ps1` |
-| **macOS** (Apple silicon) | Lazarus 4.8 for macOS aarch64 and the FPC 3.2.4 on the same page, plus Apple's command line tools (`xcode-select --install`) — see [docs/building.md](docs/building.md#macos-apple-silicon) | `$LAZARUSDIR` first, then `/Applications/Lazarus`, `/Library/Lazarus`, `~/lazarus` — it needs the `cocoa` units under one of them |
+| **macOS** (Apple silicon) | Lazarus 4.8 for macOS aarch64 and the released FPC 3.2.4, plus Apple's command line tools (`xcode-select --install`) — see [docs/building.md](docs/building.md#macos-apple-silicon) | `$LAZARUSDIR` first, then `/Applications/Lazarus`, `/Library/Lazarus`, `~/lazarus` — it needs the `cocoa` units under one of them |
 
 Both build scripts name the missing piece if it is not there, so a wrong guess
 costs one run and not an afternoon.

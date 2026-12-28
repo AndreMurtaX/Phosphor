@@ -24,7 +24,7 @@ was measured on these platforms; where a step was not measured, it says so.
 | Windows 10 / 11, x64 | Lazarus 4.8 with FPC 3.2.2, from the official installer |
 | Ubuntu 24.04 LTS, x86-64 (also under WSL2) | the official Lazarus 4.8 / FPC 3.2.2 `.deb` packages |
 | Ubuntu 26.04 LTS, x86-64 (also under WSL2) | the same packages |
-| macOS 15 and 27, Apple silicon | the official Lazarus 4.8 for macOS aarch64, FPC 3.2.4 |
+| macOS 27, Apple silicon | the official Lazarus 4.8 for macOS aarch64, FPC 3.2.4 |
 
 The CI workflows are the authoritative recipe, because they build both projects
 on clean machines on every push: [.github/workflows/ci.yml](../.github/workflows/ci.yml)

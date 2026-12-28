@@ -102,6 +102,8 @@ type
     FConstCount: Integer;
     // current-function scope (params + locals live in a frame, not the globals)
     FInFunction: Boolean;
+    FInSub: Boolean;
+    FSubs: array of String;           // name/arity of every `sub`
     FLocalNames: array of String;
     FLocalSpellings: array of String; // as written, parallel to FLocalNames (r3)
     FLocalTypes: array of TVarType;
@@ -163,7 +165,8 @@ type
     procedure EmitStoreVar(const AName: String; ALine: Integer);
     function CompoundOp(K: TTokenKind): TOpcode;
     function IsReservedWord(const S: String): Boolean;
-    procedure ParseFunction;
+    procedure ParseFunction(AIsSub: Boolean);   // `sub`: a function that answers nothing
+    procedure CheckSubsAnswerNothing;
     procedure PushLoop;
     procedure PopLoop;
     procedure AddBreak(AInstr: Integer);
@@ -338,8 +341,30 @@ end;
   run. A construct added later that runs out of input, reports the right line and
   forgets to record the fact turns that assertion red. }
 procedure TPhosphorCompiler.Fail(const AMsg: String; ALine: Integer);
+var opener, here: TToken; closer: String;
 begin
   if FFailed then Exit;
+  { A bracket nobody closed, met from a LATER line or from the end of the input:
+    the token this failure is about is an innocent one the bracket ran into. See
+    TLexer.JoinBracketedLines. An error on the bracket's own line speaks for
+    itself. }
+  if (not FParseDone) and (FLex <> nil) and FLex.Ok() then
+  begin
+    here := FLex.Cur();
+    if FLex.UnclosedBehind(opener) and
+       ((here.Line <> opener.Line) or (here.Kind in [tkEOL, tkEOF])) then
+    begin
+      if opener.Kind = tkLParen then closer := ')' else closer := ']';
+      FFailed := True;
+      if opener.Kind = tkLParen then FErr := '''(''' else FErr := '''[''';
+      FErr := FErr + ' on line ' + FProg.LineText(opener.Line) +
+              ' without a matching ''' + closer + '''';
+      FErrLine := opener.Line;
+      FErrUnterminated := FLex.AtLastEnd();
+      FErrAtEof := FErrUnterminated;
+      Exit;
+    end;
+  end;
   FFailed := True;
   FErr := AMsg;
   FErrLine := ALine;
@@ -456,7 +481,7 @@ end;
 function TPhosphorCompiler.AtStatementEnd: Boolean;
 begin
   Result := (FLex.Cur().Kind in [tkEOL, tkEOF, tkColon]) or
-            ((FInlineLine > 0) and (FLex.Cur().Line = FInlineLine) and IsKeyword('else'));
+            ((FInlineLine > 0) and (FLex.Cur().Row = FInlineLine) and IsKeyword('else'));
 end;
 
 function TPhosphorCompiler.CurIsTerm(const ATerms: array of String): Boolean;
@@ -671,8 +696,30 @@ begin
   end;
 end;
 
-procedure TPhosphorCompiler.ParseFunction;
+{ A `sub` compiles as a function, and answers nothing BY THIS CHECK: its call is
+  a statement exactly when the value is popped at once, which only the expression
+  statement emits. After the whole parse, because a call may come before the sub. }
+procedure TPhosphorCompiler.CheckSubsAnswerNothing;
+var i, k: Integer; called: String;
+begin
+  if Length(FSubs) = 0 then Exit;
+  for i := 0 to FProg.Count - 2 do
+    if (FProg.Instr(i).Op = opCall) and (FProg.Instr(i + 1).Op <> opPop) then
+    begin
+      called := FProg.Consts.Get(FProg.Instr(i).A).Str;
+      for k := 0 to High(FSubs) do
+        if FSubs[k] = called + '/' + IntToStr(FProg.Instr(i).B) then
+        begin
+          Fail('''' + called + ''' is a sub and answers nothing, so its call ' +
+               'cannot be used as a value', FProg.Instr(i).Line);
+          Exit;
+        end;
+    end;
+end;
+
+procedure TPhosphorCompiler.ParseFunction(AIsSub: Boolean);
 var
+  opener, closer: String;
   ln, entry, jOver, paramCount, i, ufIdx, savedLoopDepth: Integer;
   funcName, funcSpelling: String;
   retType: TVarType;
@@ -683,6 +730,8 @@ begin
   ltypes := nil;
   lnames := nil;
   lspell := nil;
+  if AIsSub then begin opener := 'sub'; closer := 'endsub'; end
+  else begin opener := 'function'; closer := 'endfunction'; end;
   if FInFunction then begin Fail('nested functions are not supported', FLex.Cur().Line); Exit; end;
   ln := FLex.Cur().Line;
   FLex.Advance(); // 'function'
@@ -701,6 +750,12 @@ begin
     Exit;
   end;
   retType := VarTypeOf(funcName);
+  if AIsSub and (retType <> vtNumber) then
+  begin
+    Fail('a sub answers nothing, so its name takes no suffix: ' +
+         Copy(funcSpelling, 1, Length(funcSpelling) - 1), FLex.Cur().Line);
+    Exit;
+  end;
   FLex.Advance();
   Expect(tkLParen, '''(''');
   if FFailed then Exit;
@@ -731,6 +786,12 @@ begin
   end;
 
   FInFunction := True;
+  FInSub := AIsSub;
+  if AIsSub then
+  begin
+    SetLength(FSubs, Length(FSubs) + 1);
+    FSubs[High(FSubs)] := funcName + '/' + IntToStr(paramCount);
+  end;
   FRetType := retType;
   FRetStmts := nil;
   // Skip the body in normal flow. This jump is ALSO the body's end marker: it sits
@@ -792,7 +853,7 @@ begin
   FLoopBreaks := nil;
   FLoopConts := nil;
   FLoopDepth := 0;
-  ParseBlockUntil(['endfunction']);
+  ParseBlockUntil([closer]);
   FLoopDepth := savedLoopDepth;
   FLoopBreaks := savedBreaks;
   FLoopConts := savedConts;
@@ -823,7 +884,7 @@ begin
   for i := 0 to High(FRetStmts) do
     FProg.Patch(FRetStmts[i], FProg.Count);
   FRetStmts := nil;
-  if not IsKeyword('endfunction') then begin FailUnterminated('function', ['endfunction'], ln); Exit; end;
+  if not IsKeyword(closer) then begin FailUnterminated(opener, [closer], ln); Exit; end;
   FLex.Advance();
   FInFunction := False;
   FLocalCount := 0;
@@ -1063,7 +1124,7 @@ begin
   Expect(tkRParen, '")"');
   if FFailed then Exit;
   FProg.Emit(opCall, FProg.Consts.Add(ValStr(AName)), argc, ALine);
-  FBool := False;
+  FBool := VarTypeOf(AName) = vtBool;    // the suffix is the kind it answers
 end;
 
 procedure TPhosphorCompiler.ParsePrimary;
@@ -1088,8 +1149,8 @@ begin
       end;
     tkIdent:
       begin
-        if t.StrVal = 'true' then begin FProg.Emit(opPushConst, FProg.Consts.Add(ValBool(True)), 0, t.Line); FLex.Advance(); end
-        else if t.StrVal = 'false' then begin FProg.Emit(opPushConst, FProg.Consts.Add(ValBool(False)), 0, t.Line); FLex.Advance(); end
+        if t.StrVal = 'true' then begin FProg.Emit(opPushConst, FProg.Consts.Add(ValBool(True)), 0, t.Line); FLex.Advance(); FBool := True; end
+        else if t.StrVal = 'false' then begin FProg.Emit(opPushConst, FProg.Consts.Add(ValBool(False)), 0, t.Line); FLex.Advance(); FBool := True; end
         // INPUT$(n) reads n console chars; INPUT$(n, #f) reads them from a file --
         // both need VM-side I/O state, so they are opcodes, not registry calls.
         else if (t.StrVal = 'input$') and (FLex.Peek().Kind = tkLParen) then
@@ -1147,6 +1208,7 @@ begin
         begin
           EmitLoadVar(t.StrVal, t.Line);
           FLex.Advance();
+          FBool := VarTypeOf(t.StrVal) = vtBool;
           // bracket sugar: a@[i] -> array element; s$[n] -> line n; s$[[n]] -> char n
           if FLex.Cur().Kind = tkLBracket then
           begin
@@ -1601,8 +1663,8 @@ begin
   ln := FLex.Cur().Line;
   ParseExpr();
   if (not FFailed) and (not FBool) then
-    Fail('a bare value is not a condition; use a comparison or a logical ' +
-         'expression (and/or/not)', ln);
+    Fail('a bare value is not a condition; use a comparison, a logical ' +
+         'expression (and/or/not) or a boolean', ln);
 end;
 
 // --- statement blocks -------------------------------------------------------
@@ -1705,7 +1767,7 @@ var any: Boolean;
     outerLine: Integer;
 begin
   outerLine := FInlineLine;
-  FInlineLine := FLex.Cur().Line;
+  FInlineLine := FLex.Cur().Row;
   try
     any := False;
     while not FFailed do
@@ -2523,6 +2585,7 @@ begin
     'case':        AMsg := '''case'' without a matching ''select case''';
     'endselect':   AMsg := '''endselect'' without a matching ''select case''';
     'endfunction': AMsg := '''endfunction'' without a matching ''function''';
+    'endsub':      AMsg := '''endsub'' without a matching ''sub''';
     'then':        begin
                      AMsg := '''then'' belongs on an ''if'' line, not on one of its own';
                      ATerminator := False;
@@ -2728,7 +2791,10 @@ begin
       Fail(cname, t.Line);
       Exit;
     end;
-    if t.StrVal = 'function' then begin ParseFunction(); Exit; end;
+    if t.StrVal = 'function' then begin ParseFunction(False); Exit; end;
+    // Words only here: `sub` before a name. `sub:` is a label, `sub = 1` a variable.
+    if (t.StrVal = 'sub') and (FLex.Peek().Kind = tkIdent) then
+    begin ParseFunction(True); Exit; end;
     // Compile takes the ones at the top level; what arrives here is inside a block.
     if (t.StrVal = 'include') and (FLex.Peek().Kind = tkString) then
     begin
@@ -2817,6 +2883,11 @@ begin
         // at end of line, before a ':' separator, or at end of input)
         if AtStatementEnd() then
           FProg.Emit(opPushConst, FProg.Consts.Add(DefaultValue(FRetType)), 0, t.Line)
+        else if FInSub then
+        begin
+          Fail('a sub answers nothing: ''return'' takes no value in one', t.Line);
+          Exit;
+        end
         else
           ParseExpr();
         FProg.Emit(opRetFunc, 0, 0, t.Line);
@@ -3375,7 +3446,7 @@ begin
   // compiler must not inherit a depth from the program before it.
   FExprDepth := 0; FStmtDepth := 0; FStmtTarget := ''; FStmtTargetRaw := ''; FInlineLine := 0;
   FLabelCount := 0; FGotoCount := 0; FBool := False;
-  FInFunction := False; FLocalCount := 0; FRetType := vtNumber;
+  FInFunction := False; FInSub := False; FSubs := nil; FLocalCount := 0; FRetType := vtNumber;
   FConstCount := 0;
   FFiles := nil; FFileKeys := nil;
   // Created on the first Compile and cleared on every one: a reused compiler
@@ -3504,6 +3575,7 @@ begin
       covered by having been written in the right place. }
     FParseDone := True;
     if not FFailed then ResolveGotos();
+    if not FFailed then CheckSubsAnswerNothing();
   finally
     FLex.Free;
   end;

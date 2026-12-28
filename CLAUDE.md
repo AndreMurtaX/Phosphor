@@ -81,7 +81,7 @@ Same names with `.sh` on Linux.
 
 ## Writing a `.bas` test
 
-BASE-1 indexing. Conditions need a comparison (`if x <> 0 then`, not `if x then`). A
+BASE-1 indexing. A number is not a condition (`if x <> 0 then`, not `if x then`); a boolean is (`if ok? then`). A
 `case` label takes its own line. `on error goto LABEL` + `resume next`; `err()` and
 `errmsg$()` describe it.
 

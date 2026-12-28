@@ -84,6 +84,23 @@ x = 1 : : y = 2
 again: : println "after a label"
 ```
 
+**A line break inside `( )` or `[ ]` is a space**, so a long call can take several
+lines, comments included. A bracket nobody closes is reported on the line that opened
+it. Anywhere else a statement ends with its line. *(Since 2026-12-28.)*
+
+```basic
+function area(w, h)
+  return w * h
+endfunction
+
+println area(12,      ' the width
+             5)       ' the height
+```
+
+```
+60
+```
+
 An explicit `end` stops the program early (handy before a block of subroutines or
 functions — see below). It ends the *program*, not the routine that says it: a
 host that has called into the script gets no return value from that call and can
@@ -323,9 +340,11 @@ statement as an else arm.
 second pass
 ```
 
-> **Conditions must be comparisons or logical expressions.** A bare value is
-> rejected: `if x then` raises *"a bare value is not a condition"*. Write
-> `if x = 1 then`, or for a boolean, `if ok? = true then`.
+> **A condition is a comparison, a logical expression or a boolean.** A boolean is
+> `true`, `false`, or a name or call that ends in `?`: `if ready? then`,
+> `while not found?`. A number or a string alone is rejected: `if x then` raises *"a
+> bare value is not a condition"*, because it is far more often `if x = 1 then` cut
+> short. *(Booleans alone since 2026-12-28.)*
 
 ### Loops
 
@@ -515,6 +534,30 @@ println greet$("world")
 120
 hello world
 ```
+
+---
+
+### SUB: a function that answers nothing
+
+`sub name(args) … endsub` (or `end sub`) is a function with nothing to return. Its
+parameters, `local` and recursion are a function's; its name takes no suffix, `return`
+takes no value, and using its call as a value is a compile error. *(Since 2026-12-28.)*
+
+```basic
+sub greet(who$)
+  if who$ = "" then return
+  println "hello "; who$
+endsub
+
+greet("world")
+greet("")
+```
+
+```
+hello world
+```
+
+`sub` and `endsub` are words only there: a variable or a label may have those names.
 
 ---
 
@@ -1276,6 +1319,7 @@ gosub label … return      goto label      on k goto/gosub l1, l2, …
 
 ' --- functions ---------------------------------------------------------
 function f(a, b) local t … return v … endfunction
+sub s(a, b) local t … return … endsub    ' answers nothing
 '   names not in `local` are GLOBALS; suffix on the name = return type
 
 ' --- strings (1-based) -------------------------------------------------
@@ -1298,9 +1342,8 @@ include "lib.bas"      ' top level; relative to this file; once per file
 
 ## Tips & common mistakes
 
-- **A condition can't be a bare value.** `if x then` and even `if ok? then` are
-  rejected. Use a comparison: `if x = 1 then`, `if ok? = true then`,
-  `if a > b and c < d then`.
+- **A number is not a condition.** `if x then` is rejected. Use a comparison,
+  `if x = 1 then`, or a boolean, `if ok? then`.
 - **Backslashes in string literals are escapes.** `"C:\temp"` is wrong (`\t` is a
   tab); write `"C:\\temp"` or `"C:/temp"`. This bites file paths most often.
 - **`/` vs `\`.** `/` always gives a float (`10 / 4` → `2.5`); use `\` for integer
@@ -1318,7 +1361,8 @@ include "lib.bas"      ' top level; relative to this file; once per file
   it"*. It used to answer "expected end of line", which names the rule instead of
   the word to delete. *(Since 2026-09-11.)*
 - **A block terminator on its own, with nothing open, is an error.** A stray
-  `next`, `endif`, `wend`, `loop`, `until`, `case`, `endselect` or `endfunction`
+  `next`, `endif`, `wend`, `loop`, `until`, `case`, `endselect`,
+  `endfunction` or `endsub`
   used to be accepted and do nothing, so deleting a `for` line by accident left a
   program that still ran with the loop gone. The same goes for `then`, `to`,
   `step` and `local`, which belong in the middle of a line rather than at the

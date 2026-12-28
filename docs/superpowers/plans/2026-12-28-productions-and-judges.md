@@ -1,0 +1,57 @@
+# Productions and their judges
+
+The owner asked on 2026-12-28 that this work advance on its own, each production
+validated by adversarial judges whose rules are written down. These are the rules.
+The designs are [language comfort](../specs/2026-12-28-language-comfort-design.md) and
+[charts, images and games](../specs/2026-12-28-charts-and-games-design.md).
+
+## The graph
+
+```
+build -> own proof -> three judges -> refuter -> fix -> (judges again) -> machines -> main
+            ^                                      |
+            +--------- a blocker sends it back ----+
+```
+
+1. **Build** the production, its tests and its documentation, on a branch.
+2. **Own proof**: a build with no warning, the suites green, a mutation of the change
+   seen to fail a test.
+3. **Judges**, in parallel, none told what the others or the builder think.
+4. **Refuter**: tries to knock down every blocker and major finding by running it. What
+   it cannot reproduce or derive from the design does not count.
+5. **Verdict.** A surviving blocker or major: the production is redone in that part,
+   with a test that fails without the fix, and judged again on the fix. Three rounds
+   without a pass: the production is set aside with a report, and the owner decides.
+6. **Machines**: Windows, Linux and the Mac, then `main`, then the CI.
+
+## The judges
+
+| judge | asks | must do |
+| --- | --- | --- |
+| **Adversary** | How does this give a wrong answer, hang, crash or leak? | write and run programs; a suspicion that was not run is not a finding |
+| **Guardian** | What that worked before has changed? | compare old and new on programs and messages; cross the axes of `docs/proof-axes.md` |
+| **Reader** | Is it what the design says, is it simple to write, and does the documentation tell the truth? | write a small program from the documentation alone; check every claim against a run |
+
+## Severity
+
+- **blocker**: a crash, a hang, a wrong answer without an error, a sandbox escape, or an
+  existing program that changes meaning.
+- **major**: differs from the approved design; a misleading message; a feature its own
+  documentation describes and that does not work; a test that cannot fail.
+- **minor**: everything else. Fixed when cheap, otherwise listed; never blocks.
+
+## Rules for a judge
+
+- Every finding has a program, what it printed, and what it should have printed and WHY,
+  from the design, the language reference or arithmetic. Never "it looks wrong".
+- Judge what the design decided, not whether another decision was better.
+- No finding is an acceptable answer. Padding is not.
+- Read only in the repository: programs go to the scratch directory given. No commit, no
+  push, no build, no suite runner, no GUI window, nothing left running. Every run has a
+  time limit and its standard input closed.
+
+## The productions
+
+Stage 0: (1) conditions, bracketed lines, `sub`; (2) growing arrays, `for each`;
+(3) records. Then the stages of the second design, in its order. A production is not
+begun while the one before it has a surviving blocker.

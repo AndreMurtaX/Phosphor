@@ -50,6 +50,10 @@ type
       a debugger can show it back. Empty for every other kind of token. }
     Raw: String;
     Line: Integer;
+    { The line its LOGICAL line begins on: a line break inside ( ) or [ ] is a
+      space, so what follows it belongs to the line the bracket opened on. }
+    Row: Integer;
+    Unclosed: Boolean;   // a '(' or '[' that nothing closes
   end;
 
   TLexer = class
@@ -65,6 +69,7 @@ type
     procedure Push(const T: TToken);
     procedure PushSimple(K: TTokenKind; ALine: Integer);
     procedure MergeCompoundKeywords;
+    procedure JoinBracketedLines;
     function Tokenize: Boolean;
     function EofToken: TToken;   // the answer when there is no token to answer with
   public
@@ -81,7 +86,11 @@ type
       of any file. AtEnd tells that tkEOF from the last one. }
     procedure Insert(ASource: TLexer; ALineBase: Integer);
     function AtEnd: Boolean;
+    function AtLastEnd: Boolean;     // AtEnd, or at the line break just before it
     function LastLine: Integer;
+    { The '(' or '[' at or behind the cursor, in this file, that nothing closes.
+      False when there is none. }
+    function UnclosedBehind(out AOpener: TToken): Boolean;
     { The as-written spelling of identifier AName (already folded): the nearest
       token at or BEHIND the cursor that carries it, '' when none does.
 
@@ -230,6 +239,7 @@ begin
           'while':    merged := 'endwhile';
           'select':   merged := 'endselect';
           'function': merged := 'endfunction';
+          'sub':      merged := 'endsub';
         end
       else if (FTokens[i].StrVal = 'else') and (FTokens[i + 1].StrVal = 'if') then
         merged := 'elseif';   // `else if` is the same chain as `elseif`
@@ -248,6 +258,71 @@ begin
     Inc(j);
   end;
   FCount := j;
+end;
+
+{ A LINE BREAK INSIDE ( ) OR [ ] IS A SPACE, so its token is dropped. Inside a
+  brace it stays: the parser skips those itself, and knows what it is skipping.
+
+  A bracket nothing closes takes the rest of the file with it, and is marked. The
+  parser then stops at some innocent token further down; Fail reads the mark and
+  names the bracket instead. That is also how the prompt knows to read another
+  line: the bracket is open and the input has ended.
+
+  A closer of the wrong kind closes what is open all the same. It is an error the
+  parser reports at that very token, and matching on past it would only spread it. }
+procedure TLexer.JoinBracketedLines;
+var
+  open: array of Integer;   // indices, after compaction, of what is open
+  depth, i, j, row: Integer;
+  fresh: Boolean;
+begin
+  open := nil;
+  depth := 0;
+  j := 0;
+  row := 0;
+  fresh := True;
+  for i := 0 to FCount - 1 do
+  begin
+    if fresh then begin row := FTokens[i].Line; fresh := False; end;
+    if (FTokens[i].Kind = tkEOL) and (depth > 0) and
+       (FTokens[open[depth - 1]].Kind <> tkLBrace) and
+       (FTokens[i + 1].Kind <> tkEOF) then    // Tokenize ends with EOL, EOF
+      Continue;
+    if FTokens[i].Kind = tkEOL then
+      fresh := True;
+    FTokens[j] := FTokens[i];
+    FTokens[j].Row := row;
+    case FTokens[j].Kind of
+      tkLParen, tkLBracket, tkLBrace:
+        begin
+          if depth = Length(open) then SetLength(open, (depth + 1) * 2);
+          open[depth] := j;
+          Inc(depth);
+        end;
+      tkRParen, tkRBracket, tkRBrace:
+        if depth > 0 then Dec(depth);
+    end;
+    Inc(j);
+  end;
+  FCount := j;
+  for i := 0 to depth - 1 do
+    if FTokens[open[i]].Kind <> tkLBrace then FTokens[open[i]].Unclosed := True;
+end;
+
+function TLexer.UnclosedBehind(out AOpener: TToken): Boolean;
+var i: Integer;
+begin
+  AOpener := Default(TToken);
+  Result := False;
+  i := FIndex;
+  if i > FCount - 1 then i := FCount - 1;
+  if (i >= 0) and (FTokens[i].Kind = tkEOF) then Dec(i);
+  while (i >= 0) and (FTokens[i].Kind <> tkEOF) do
+  begin
+    // the outermost: the one the rest of the file fell into
+    if FTokens[i].Unclosed then begin AOpener := FTokens[i]; Result := True; end;
+    Dec(i);
+  end;
 end;
 
 function TLexer.Tokenize: Boolean;
@@ -563,6 +638,7 @@ begin
   PushSimple(tkEOL, FLine);   // terminate the last statement
   PushSimple(tkEOF, FLine);
   MergeCompoundKeywords();
+  JoinBracketedLines();
   Result := True;
 end;
 
@@ -651,6 +727,7 @@ begin
   begin
     joined[FIndex + i] := ASource.FTokens[i];
     Inc(joined[FIndex + i].Line, ALineBase);
+    Inc(joined[FIndex + i].Row, ALineBase);
   end;
   for i := FIndex to FCount - 1 do joined[i + n] := FTokens[i];
   FTokens := joined;
@@ -660,6 +737,11 @@ end;
 function TLexer.AtEnd: Boolean;
 begin
   Result := FIndex >= FCount - 1;
+end;
+
+function TLexer.AtLastEnd: Boolean;
+begin
+  Result := (FIndex >= FCount - 2) and (Cur().Kind in [tkEOL, tkEOF]);
 end;
 
 function TLexer.LastLine: Integer;

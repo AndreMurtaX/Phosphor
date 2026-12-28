@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Shorter to write.** A boolean is a condition (`if ready? then`, `while true`); a
+  line break inside `( )` or `[ ]` is a space; and `sub … endsub` is a function that
+  answers nothing. Every program that compiled before compiles to the same bytecode.
 - **macOS, on Apple silicon**: the console, the GUI, every package, `pack` and
   `serve` ([docs/getting-started.md](docs/getting-started.md#on-a-mac)). A packed
   program named `Something.app` is a real application bundle. Built and tested by

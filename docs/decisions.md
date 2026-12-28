@@ -57,9 +57,10 @@ are case-insensitive.
 - Comparison produces a **value everywhere**, not only inside a condition.
   Plan9Basic rejected `x = 2 > 1`; that wart is gone. `true` and `false` are
   usable values.
-- The strict rule stays: **a bare value is not a condition.** `if alive then` is
-  still refused; write `if alive = 1 then` or a boolean expression. This removes
-  a parser special case rather than adding one.
+- The strict rule stays for numbers and strings: **a bare value is not a condition.**
+  `if alive then` is still refused; write `if alive = 1 then`. **Since 2026-12-28 a
+  boolean is one**: `if alive? then`, `while true`, `if ready?() then`. The suffix says
+  at compile time that nothing was left out, which is all the rule was protecting.
 
 ## Indexing — base 1 everywhere
 
@@ -315,8 +316,8 @@ Settled when the phase-1 [roadmap](roadmap.md) surfaced them as freeze-now forks
   is not a value". (This overrides the council's earlier guess that 05/07 would
   become positive; that guess predates the bool-distinct decision.) A comparison
   is still a usable value — it just needs a bool destination (`ok? = 2 > 1`) or a
-  bool context. And a bare value — number, bool literal, or variable — is never a
-  condition (negatives 06 and 08), enforced structurally in the parser.
+  bool context. And a bare number or string is never a
+  condition (negatives 06 and 08; a bare boolean is, since 2026-12-28), enforced structurally in the parser.
 - **The registry type-code alphabet is `n % $ @ ?`** (`#` is never a code). `n`
   is the numeric family (a Double, or an `int%` widened into it); `%` is an
   exact `int%` slot that does not widen. Resolution prefers the fewest widenings,

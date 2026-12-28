@@ -45,7 +45,8 @@ println e@.name$; " at "; e@.x
 ```
 
 - The suffix of a field is its kind, exactly as for a variable, and is part of its name.
-- A default is a literal or a `const`. Without one: 0, `""`, `false` or handle 0.
+- A default is an expression, worked out each time a record is made. Without one: 0,
+  `""`, `false` or handle 0.
 - `type` is written at the top level, before or after its use, and in an included file.
 - `enemy@` becomes a function; a name already taken is a compile error.
 - A record is a handle, as an array is: `b@ = e@` names the same record, and a function
@@ -56,6 +57,36 @@ println e@.name$; " at "; e@.x
   handle that is not a record, is a catchable run-time error naming both.
 
 The handle keeps its `@`, so it is `e@.x` and not `e.x`: `e` and `e@` are two variables.
+
+### Records inside records
+
+The owner asked for nesting, as JSON has it. A field that ends in `@` holds any handle,
+so it holds a record, an array or a JSON value, to any depth:
+
+```
+type point
+  x, y
+endtype
+
+type enemy
+  name$ = "bat"
+  pos@ = point@()              rem each enemy is born with its own point
+  shots@ = pdim@()             rem and its own array
+  target@                      rem handle 0 until something is put there
+endtype
+
+e@ = enemy@()
+e@.pos@.x = 100
+e@.target@ = enemy@()
+e@.target@.pos@.x += 5
+arr_push@(e@.shots@, point@(1, 2))
+println e@.shots@[1].x
+```
+
+- One record can point at another of its own type (`target@`), so lists and trees work.
+  A type whose default makes one of itself is a compile error: it would never end.
+- `record_copy@` copies the fields; a handle in one still names the same thing, as in an
+  array. `record_free` frees that record only.
 
 ### The dot and numbers
 
@@ -111,7 +142,7 @@ A condition may be a name, field or call with the `?` suffix, or `true`/`false`.
 number or a string alone is still refused**: that rule (docs/decisions.md, "Strict
 boolean") catches `if x then` written for `if x = 1 then`, and it stays. Only its
 boolean half is lifted, where there is nothing to misread. The test
-`tests/negative/08_bool_literal_as_condition.bas` becomes a positive one, by this
+that refused `if true then` (negative 08) becomes a positive one, by this
 decision.
 
 So the game functions that answer yes or no end in `?`: `game_step?`, `key_down?`,

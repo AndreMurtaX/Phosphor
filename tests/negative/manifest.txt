@@ -22,7 +22,7 @@
 05_bool_to_number_var|cannot store bool into number variable
 06_number_as_condition|is not a condition
 07_bool_literal_to_number_var|cannot store bool into number variable
-08_bool_literal_as_condition|is not a condition
+08_string_as_condition|is not a condition
 09_fabricated_stringlist|not a valid string list handle
 10_nil_stringlist_handle|not a valid string list handle
 11_unknown_escape|unknown escape sequence
@@ -66,3 +66,8 @@
 50_include_unclosed_block|'if' on line 3 of ../suite/include/unclosed.inc without a matching 'endif'
 51_include_lexical_error|suite/include/lexical.inc:2:
 52_include_outside_the_sandbox|cannot include "../../../outside.inc": outside the sandbox
+53_sub_as_value|is a sub and answers nothing
+54_sub_returns_a_value|takes no value in one
+55_sub_with_a_suffix|a sub answers nothing, so its name takes no suffix
+56_unclosed_parenthesis|'(' on line 4 without a matching ')'
+57_number_from_a_call_as_condition|is not a condition

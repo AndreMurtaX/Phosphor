@@ -42,8 +42,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # A registration whose suffix disagrees with the implementation ON PURPOSE.
-# Nothing is in here yet; the entry format is  'name:argsig': 'why'.
-EXEMPT = {}
+# The entry format is  'name:argsig': 'why'.
+EXEMPT = {
+    'each_item:$n': 'what `for each` stores into its variable: the item in its own '
+                    'kind, as arr_get answers an element; the store checks it',
+}
 
 NUMBER, STRING, HANDLE, BOOL = 'number', 'string', 'handle', 'bool'
 

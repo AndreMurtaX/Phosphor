@@ -32,11 +32,20 @@ type
   public
     Kind: TArrayKind;
     Dims: array of Int64;
-    Data: array of TValue;     // row-major, flat
+    { Row-major, flat. A list that grew has SPARE cells at the end, whose content
+      means nothing: the count is TotalSize, never Length(Data). }
+    Data: array of TValue;
     constructor Create(AKind: TArrayKind; const ADims: array of Int64);
     function TotalSize: Int64;
     function TypeName: String;
     function FlatIndex(const AIdx: array of Int64; out AFlat: Int64): TPhosphorError;
+    { One-dimensional only, and the position is the caller's to check (0-based).
+      RoomCost is the bytes one more element would allocate, 0 while there is a
+      spare cell: what the caller asks the budget for before InsertAt. }
+    function RoomCost: Int64;
+    procedure InsertAt(AZero: Int64; const AVal: TValue);
+    procedure DeleteAt(AZero: Int64);
+    procedure Clear;
   end;
 
 procedure RegisterArrayFuncs(Reg: TPhosphorRegistry);
@@ -113,6 +122,49 @@ begin
   Result := NoError();
 end;
 
+{ The cells move as raw bytes, so no string's reference count is touched: the gap an
+  insertion leaves, and the cell a removal leaves at the end, are zeroed rather than
+  released, because the reference that was there is now one cell away. }
+procedure TPhosphorArray.InsertAt(AZero: Int64; const AVal: TValue);
+var
+  n: Int64;
+begin
+  n := Dims[0];
+  SetLength(Data, Length(Data) + RoomCost() div SizeOf(TValue));
+  if AZero < n then
+  begin
+    Finalize(Data[n]);
+    Move(Data[AZero], Data[AZero + 1], (n - AZero) * SizeOf(TValue));
+    FillChar(Data[AZero], SizeOf(TValue), 0);
+  end;
+  Data[AZero] := AVal;
+  Dims[0] := n + 1;
+end;
+
+function TPhosphorArray.RoomCost: Int64;
+begin
+  Result := 0;
+  if Dims[0] = Length(Data) then Result := (Dims[0] div 2 + 8) * SizeOf(TValue);
+end;
+
+procedure TPhosphorArray.DeleteAt(AZero: Int64);
+var
+  last: Int64;
+begin
+  last := Dims[0] - 1;
+  Finalize(Data[AZero]);
+  if AZero < last then
+    Move(Data[AZero + 1], Data[AZero], (last - AZero) * SizeOf(TValue));
+  FillChar(Data[last], SizeOf(TValue), 0);
+  Dims[0] := last;
+end;
+
+procedure TPhosphorArray.Clear;
+begin
+  SetLength(Data, 0);
+  Dims[0] := 0;
+end;
+
 // --- library functions ------------------------------------------------------
 function GetArr(const V: TValue; out A: TPhosphorArray; out Err: TPhosphorError): Boolean;
 begin
@@ -135,6 +187,13 @@ var
 begin
   Err := NoError();
   Result := ValHandle(0);
+  if Length(Args) = 0 then
+  begin
+    // dim@(): a list with nothing in it yet, for arr_push@ to fill.
+    SetLength(dims, 1);
+    dims[0] := 0;
+    Exit(ValHandle(RegisterHandle(TPhosphorArray.Create(AKind, dims))));
+  end;
   SetLength(dims, Length(Args));
   total := 1;
   for i := 0 to High(Args) do
@@ -205,6 +264,172 @@ begin
   Result := ValHandle(RegisterHandle(TPhosphorArray.Create(AKind, dims)));
 end;
 
+// The array of a call that changes its length: one dimension, or no answer.
+function GetRow(const AName: String; const V: TValue; out A: TPhosphorArray;
+                 out Err: TPhosphorError): Boolean;
+begin
+  Result := GetArr(V, A, Err);
+  if Result and (Length(A.Dims) <> 1) then
+  begin
+    Err := MakeError(peRuntime, AName + ' needs an array of one dimension, and this one has ' +
+      IntToStr(Length(A.Dims)));
+    Result := False;
+  end;
+end;
+
+// V as an element of A, by the rule an assignment uses; see t_arr_set.
+function AsElement(A: TPhosphorArray; const V: TValue; out AElem: TValue): TPhosphorError;
+const
+  ElemType: array[TArrayKind] of TVarType = (vtNumber, vtString, vtHandle);
+begin
+  Result := StoreCheck(ElemType[A.Kind], V, AElem);
+  if IsError(Result) and (Result.Code = peTypeMismatch) then
+    Result := MakeError(peTypeMismatch, 'cannot store ' + KindName(V.Kind) +
+      ' into ' + A.TypeName() + ' array');
+end;
+
+// A position in 1..ALast, answered 0-based.
+function SlotOf(const V: TValue; ALast: Int64; out AZero: Int64; out Err: TPhosphorError): Boolean;
+begin
+  AZero := ArgI32(V) - 1;
+  Result := (AZero >= 0) and (AZero < ALast);
+  if Result then Err := NoError()
+  else if ALast = 0 then Err := MakeError(peRuntime, 'the array is empty')
+  else Err := MakeError(peRuntime, Format('index %d out of bounds 1..%d on dimension 1',
+         [AZero + 1, ALast]));
+end;
+
+procedure DoInsert(const AName: String; A: TPhosphorArray; AZero: Int64; const V: TValue;
+                   out Err: TPhosphorError);
+var
+  e: TValue;
+begin
+  Err := AsElement(A, V, e);
+  if IsError(Err) then Exit;
+  if not BudgetLinearOk(AName, A.Dims[0] - AZero, BudgetMilliBlock * SizeOf(TValue), Err) then Exit;
+  if not BudgetAllows(A.RoomCost()) then
+  begin
+    Err := BudgetRefusal(AName);
+    Exit;
+  end;
+  A.InsertAt(AZero, e);
+end;
+
+function t_arr_push(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  a: TPhosphorArray;
+begin
+  Result := Args[0];
+  if GetRow('arr_push@', Args[0], a, Err) then
+    DoInsert('arr_push@', a, a.Dims[0], Args[1], Err);
+end;
+
+function t_arr_insert(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  a: TPhosphorArray;
+  at: Int64;
+begin
+  Result := Args[0];
+  if not GetRow('arr_insert@', Args[0], a, Err) then Exit;
+  if not SlotOf(Args[1], a.Dims[0] + 1, at, Err) then Exit;   // one past the end is the end
+  DoInsert('arr_insert@', a, at, Args[2], Err);
+end;
+
+function DoRemove(const AName: String; A: TPhosphorArray; AZero: Int64): TPhosphorError;
+begin
+  Result := NoError();
+  if BudgetLinearOk(AName, A.Dims[0] - AZero, BudgetMilliBlock * SizeOf(TValue), Result) then
+    A.DeleteAt(AZero);
+end;
+
+function t_arr_remove(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  a: TPhosphorArray;
+  at: Int64;
+begin
+  Result := Args[0];
+  if not GetRow('arr_remove@', Args[0], a, Err) then Exit;
+  if not SlotOf(Args[1], a.Dims[0], at, Err) then Exit;
+  Err := DoRemove('arr_remove@', a, at);
+end;
+
+{ The first element equal to the value, by `=`; two handles are equal when they name
+  the same thing. None is no error: "take it out if it is there" is the question. }
+function t_arr_removeitem(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  a: TPhosphorArray;
+  e, same: TValue;
+  i: Int64;
+begin
+  Result := Args[0];
+  if not GetRow('arr_removeitem@', Args[0], a, Err) then Exit;
+  Err := AsElement(a, Args[1], e);
+  if IsError(Err) then Exit;
+  if not BudgetLinearOk('arr_removeitem@', a.Dims[0], BudgetMilliItem, Err) then Exit;
+  for i := 0 to a.Dims[0] - 1 do
+  begin
+    if a.Kind = akPointer then
+      same := ValBool(a.Data[i].Hnd = e.Hnd)
+    else
+    begin
+      Err := ValCompare(coEQ, a.Data[i], e, same);
+      if IsError(Err) then Exit;
+    end;
+    if same.Bl then
+    begin
+      Err := DoRemove('arr_removeitem@', a, i);
+      Exit;
+    end;
+  end;
+end;
+
+{ The last element, taken out. The name says which kind comes back, so an array of
+  another kind is refused rather than answered in a kind the name denies. }
+function DoPop(const AName: String; AKind: TArrayKind; const V: TValue; out Err: TPhosphorError): TValue;
+const
+  PopName: array[TArrayKind] of String = ('arr_pop', 'arr_pop$', 'arr_pop@');
+var
+  a: TPhosphorArray;
+  last: Int64;
+begin
+  case AKind of
+    akString:  Result := ValStr('');
+    akPointer: Result := ValHandle(0);
+  else
+    Result := ValInt(0);
+  end;
+  if not GetRow(AName, V, a, Err) then Exit;
+  if a.Kind <> AKind then
+  begin
+    Err := MakeError(peTypeMismatch, AName + ': this is a ' + a.TypeName() + ' array; use ' +
+      PopName[a.Kind]);
+    Exit;
+  end;
+  last := a.Dims[0] - 1;
+  if last < 0 then
+  begin
+    Err := MakeError(peRuntime, AName + ': the array is empty');
+    Exit;
+  end;
+  Result := a.Data[last];
+  Err := DoRemove(AName, a, last);
+end;
+
+function t_arr_pop(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin Result := DoPop('arr_pop', akNumeric, Args[0], Err); end;
+function t_arr_pop_str(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin Result := DoPop('arr_pop$', akString, Args[0], Err); end;
+function t_arr_pop_ptr(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin Result := DoPop('arr_pop@', akPointer, Args[0], Err); end;
+
+function t_arr_clear(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  a: TPhosphorArray;
+begin
+  Result := Args[0];
+  if GetRow('arr_clear@', Args[0], a, Err) then a.Clear();
+end;
+
 function t_dim_num(const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin Result := DoDim(akNumeric, Args, Err); end;
 function t_dim_str(const Args: array of TValue; out Err: TPhosphorError): TValue;
@@ -235,8 +460,6 @@ begin Result := DoDim(akPointer, Args, Err); end;
   stored as given: `a@[1] = "hi"` put a string into a dim@ array and
   sarr_get$ could answer an int. }
 function t_arr_set(const Args: array of TValue; out Err: TPhosphorError): TValue;
-const
-  ElemType: array[TArrayKind] of TVarType = (vtNumber, vtString, vtHandle);
 var
   a: TPhosphorArray;
   idx: array of Int64;
@@ -251,14 +474,8 @@ begin
     idx[i - 1] := ArgI32(Args[i]);
   Err := a.FlatIndex(idx, flat);
   if IsError(Err) then Exit;
-  Err := StoreCheck(ElemType[a.Kind], Args[High(Args)], v);
-  if IsError(Err) then
-  begin
-    if Err.Code = peTypeMismatch then
-      Err := MakeError(peTypeMismatch, 'cannot store ' +
-        KindName(Args[High(Args)].Kind) + ' into ' + a.TypeName() + ' array');
-    Exit;
-  end;
+  Err := AsElement(a, Args[High(Args)], v);
+  if IsError(Err) then Exit;
   a.Data[flat] := v;
 end;
 
@@ -418,11 +635,29 @@ const
 var
   i: Integer;
 begin
+  Reg.Add('dim@:',     @t_dim_num);
+  Reg.Add('sdim@:',    @t_dim_str);
+  Reg.Add('pdim@:',    @t_dim_ptr);
   Reg.Add('dim@:n',    @t_dim_num);
   Reg.Add('dim@:nn',   @t_dim_num);
   Reg.Add('dim@:nnn',  @t_dim_num);
   Reg.Add('sdim@:n',   @t_dim_str);
   Reg.Add('pdim@:n',   @t_dim_ptr);
+
+  Reg.Add('arr_push@:@n',        @t_arr_push);
+  Reg.Add('arr_push@:@$',        @t_arr_push);
+  Reg.Add('arr_push@:@@',        @t_arr_push);
+  Reg.Add('arr_insert@:@nn',     @t_arr_insert);
+  Reg.Add('arr_insert@:@n$',     @t_arr_insert);
+  Reg.Add('arr_insert@:@n@',     @t_arr_insert);
+  Reg.Add('arr_remove@:@n',      @t_arr_remove);
+  Reg.Add('arr_removeitem@:@n',  @t_arr_removeitem);
+  Reg.Add('arr_removeitem@:@$',  @t_arr_removeitem);
+  Reg.Add('arr_removeitem@:@@',  @t_arr_removeitem);
+  Reg.Add('arr_pop:@',           @t_arr_pop);
+  Reg.Add('arr_pop$:@',          @t_arr_pop_str);
+  Reg.Add('arr_pop@:@',          @t_arr_pop_ptr);
+  Reg.Add('arr_clear@:@',        @t_arr_clear);
 
   Reg.Add('ndims:@',            @t_ndims);
   Reg.Add('lbound:@n',          @t_lbound);

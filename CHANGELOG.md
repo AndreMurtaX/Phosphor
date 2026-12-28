@@ -5,6 +5,10 @@
 - **Shorter to write.** A boolean is a condition (`if ready? then`, `while true`); a
   line break inside `( )` or `[ ]` is a space; and `sub … endsub` is a function that
   answers nothing. Every program that compiled before compiles to the same bytecode.
+- **Arrays grow**: `dim@()` starts empty, and `arr_push@`, `arr_insert@`, `arr_remove@`,
+  `arr_removeitem@`, `arr_pop` and `arr_clear@` change its length.
+- **`for each x in c@`** walks an array, a string list or a dictionary's keys, and the
+  body may change what it walks.
 - **macOS, on Apple silicon**: the console, the GUI, every package, `pack` and
   `serve` ([docs/getting-started.md](docs/getting-started.md#on-a-mac)). A packed
   program named `Something.app` is a real application bundle. Built and tested by

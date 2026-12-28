@@ -201,6 +201,9 @@ type
     procedure ParseDo;
     procedure ParseRepeat;
     procedure ParseFor;
+    function  ForEachAhead: Boolean;      // `for each x`, and not a variable called each
+    procedure ParseForEach;
+    procedure EndFor(ALine: Integer);     // the `next` of either
     procedure ParseSelect;
     procedure ParseTrace;         // trace <expr>
     procedure ParseBreakpoint;    // breakpoint <msg> [, <expr>]*
@@ -1861,6 +1864,111 @@ begin
   PopLoop();
 end;
 
+function TPhosphorCompiler.ForEachAhead: Boolean;
+var
+  m: Integer;
+begin
+  m := FLex.Mark();
+  FLex.Advance();   // 'for'
+  Result := IsKeyword('each');
+  if Result then
+  begin
+    FLex.Advance();
+    Result := FLex.Cur().Kind = tkIdent;
+  end;
+  FLex.Reset(m);
+end;
+
+// The `next` that closes a loop opened on ALine, FOR and FOR EACH alike.
+procedure TPhosphorCompiler.EndFor(ALine: Integer);
+begin
+  if not IsKeyword('next') then begin FailUnterminated('for', ['next'], ALine); Exit; end;
+  FLex.Advance();
+  { `next i` IS THE HABIT OF EVERY OTHER BASIC, and it is the one Phosphor does
+    not take: the loop variable is named once, on the `for` line. The answer used
+    to be "expected end of line", produced far from here by the statement
+    terminator check, which names the rule that was broken and not the word to
+    delete -- and a person who has written `next i` for thirty years reads it as a
+    complaint about the newline. Say what is wrong with the line that is there.
+
+    IT SAYS "VARIABLE" FOR EVERY IDENTIFIER, INCLUDING ONES THAT SPELL A KEYWORD,
+    and that was checked rather than assumed: this dialect has no reserved words,
+    so `endif = 5` / `println endif` compiles and prints 5 (measured). `next endif`
+    therefore IS a `next` followed by a variable named endif, and calling it one is
+    accurate, not a wrong guess about what the author meant. A comment, a statement
+    separator and a bare `next` are all still fine -- `rem` is eaten by the lexer
+    and a colon is not a tkIdent -- so this only ever fires on a real name. }
+  if FLex.Cur().Kind = tkIdent then
+  begin
+    Fail('''next'' takes no variable -- remove the ''' + FLex.Cur().StrVal +
+         '''; the ''for'' on line ' + FProg.LineText(ALine) + ' already names it',
+         FLex.Cur().Line);
+    Exit;
+  end;
+end;
+
+{ FOR EACH x IN c@. The items are taken once, before the first pass, so a body that
+  adds to or removes from c@ still sees the ones there were (PhosphorEachLib says how
+  they are kept). The rest is FOR over their positions, `continue` and the two
+  boundaries included; the item is stored in the check's statement. }
+procedure TPhosphorCompiler.ParseForEach;
+var
+  ln, condStart, jFalse, incPoint, afterLoop: Integer;
+  items, count, at: THiddenSlot;
+  vname: String;
+begin
+  ln := FLex.Cur().Line;
+  FLex.Advance(); // 'for'
+  FLex.Advance(); // 'each'
+  vname := FLex.Cur().StrVal;
+  FLex.Advance();
+  if not IsKeyword('in') then
+  begin
+    Fail('expected ''in'' after ''for each ' + vname + '''', FLex.Cur().Line);
+    Exit;
+  end;
+  FLex.Advance();
+  ParseExpr();
+  if FFailed then Exit;
+  items := NewHidden(vtString);
+  count := NewHidden(vtNumber);
+  at := NewHidden(vtNumber);
+  FProg.Emit(opCall, FProg.Consts.Add(ValStr('each_items$')), 1, ln);
+  EmitStoreHidden(items, ln);
+  EmitLoadHidden(items, ln);
+  FProg.Emit(opCall, FProg.Consts.Add(ValStr('each_count')), 1, ln);
+  EmitStoreHidden(count, ln);
+  FProg.Emit(opPushConst, FProg.Consts.Add(ValInt(1)), 0, ln);
+  EmitStoreHidden(at, ln);
+
+  PushLoop();
+  condStart := EmitLoopBoundary(ln);
+  EmitLoadHidden(at, ln);
+  EmitLoadHidden(count, ln);
+  FProg.Emit(opLE, 0, 0, ln);
+  jFalse := FProg.Emit(opJumpIfFalse, 0, 0, ln);
+  EmitLoadHidden(items, ln);
+  EmitLoadHidden(at, ln);
+  FProg.Emit(opCall, FProg.Consts.Add(ValStr('each_item')), 2, ln);
+  EmitStoreVar(vname, ln);
+  ParseBlockUntil(['next']);
+  if FFailed then Exit;
+  incPoint := EmitLoopBoundary(ln);
+  EmitLoadHidden(at, ln);
+  FProg.Emit(opPushConst, FProg.Consts.Add(ValInt(1)), 0, ln);
+  FProg.Emit(opAdd, 0, 0, ln);
+  EmitStoreHidden(at, ln);
+  FProg.Emit(opJump, condStart, 0, ln);
+  afterLoop := FProg.Count;
+  FProg.Patch(condStart, afterLoop);
+  FProg.Patch(incPoint, afterLoop);
+  FProg.Patch(jFalse, afterLoop);
+  PatchBreaks(afterLoop);
+  PatchConts(incPoint);
+  PopLoop();
+  EndFor(ln);
+end;
+
 procedure TPhosphorCompiler.ParseFor;
 var
   ln, condStart, jFalse, incPoint, afterLoop: Integer;
@@ -1873,6 +1981,7 @@ var
   stepStart, jUp, jTest: Integer;
   vname: String;
 begin
+  if ForEachAhead() then begin ParseForEach(); Exit; end;
   ln := FLex.Cur().Line;
   FLex.Advance(); // 'for'
   if FLex.Cur().Kind <> tkIdent then begin Fail('expected a loop variable after ''for''', FLex.Cur().Line); Exit; end;
@@ -1979,29 +2088,7 @@ begin
   PatchBreaks(afterLoop);
   PatchConts(incPoint);
   PopLoop();
-  if not IsKeyword('next') then begin FailUnterminated('for', ['next'], ln); Exit; end;
-  FLex.Advance();
-  { `next i` IS THE HABIT OF EVERY OTHER BASIC, and it is the one Phosphor does
-    not take: the loop variable is named once, on the `for` line. The answer used
-    to be "expected end of line", produced far from here by the statement
-    terminator check, which names the rule that was broken and not the word to
-    delete -- and a person who has written `next i` for thirty years reads it as a
-    complaint about the newline. Say what is wrong with the line that is there.
-
-    IT SAYS "VARIABLE" FOR EVERY IDENTIFIER, INCLUDING ONES THAT SPELL A KEYWORD,
-    and that was checked rather than assumed: this dialect has no reserved words,
-    so `endif = 5` / `println endif` compiles and prints 5 (measured). `next endif`
-    therefore IS a `next` followed by a variable named endif, and calling it one is
-    accurate, not a wrong guess about what the author meant. A comment, a statement
-    separator and a bare `next` are all still fine -- `rem` is eaten by the lexer
-    and a colon is not a tkIdent -- so this only ever fires on a real name. }
-  if FLex.Cur().Kind = tkIdent then
-  begin
-    Fail('''next'' takes no variable -- remove the ''' + FLex.Cur().StrVal +
-         '''; the ''for'' on line ' + FProg.LineText(ln) + ' already names it',
-         FLex.Cur().Line);
-    Exit;
-  end;
+  EndFor(ln);
 end;
 
 { THE SUBJECT IS EVALUATED ONCE AND RELOADED BEFORE EVERY CASE TEST, so it has to

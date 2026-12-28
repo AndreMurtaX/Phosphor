@@ -155,6 +155,10 @@
         <Filename Value="../engine/PhosphorFiles.pas"/>
         <UnitName Value="PhosphorFiles"/>
       </Item32>
+      <Item33>
+        <Filename Value="../engine/libs/PhosphorEachLib.pas"/>
+        <UnitName Value="PhosphorEachLib"/>
+      </Item33>
     </Files>
     <RequiredPkgs Count="1">
       <Item1>

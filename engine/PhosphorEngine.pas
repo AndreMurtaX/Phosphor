@@ -25,7 +25,7 @@ uses
   PhosphorCompiler, PhosphorVM, PhosphorHandles, PhosphorBytecode, PhosphorSandbox,
   PhosphorBudget,
   // library packages (engine/libs)
-  PhosphorArrayLib, PhosphorDictLib, PhosphorStrListLib, PhosphorStrLib, PhosphorNumLib,
+  PhosphorArrayLib, PhosphorDictLib, PhosphorStrListLib, PhosphorEachLib, PhosphorStrLib, PhosphorNumLib,
   PhosphorJsonLib, PhosphorDateTimeLib, PhosphorRegexLib, PhosphorIoLib, PhosphorBufferLib,
   PhosphorConfigLib,
   PhosphorSysLib, PhosphorPlatformLib, PhosphorCallLib, PhosphorErrLib, PhosphorHostLib,
@@ -414,6 +414,7 @@ begin
   RegisterArrayFuncs(FRegistry);   // built-in library packages (engine/libs)
   RegisterDictFuncs(FRegistry);
   RegisterStrListFuncs(FRegistry);
+  RegisterEachFuncs(FRegistry);     // what FOR EACH walks
   RegisterStrFuncs(FRegistry);
   RegisterNumFuncs(FRegistry);
   RegisterJsonFuncs(FRegistry);

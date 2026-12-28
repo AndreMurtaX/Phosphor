@@ -374,12 +374,21 @@ for n = 10 to 1 step -2
   total += n
 next
 println "for -> "; total
+
+' over the items of a container
+names@ = sdim@()
+arr_push@(arr_push@(names@, "Ada"), "Alan")
+for each who$ in names@
+  println "for each -> "; who$
+next
 ```
 
 ```
 while -> 3
 repeat -> 4
 for -> 30
+for each -> Ada
+for each -> Alan
 ```
 
 Notes:
@@ -388,6 +397,9 @@ Notes:
 - `repeat … until <cond>` is the post-test loop (the body always runs once). There
   is **no** `do … loop until` form.
 - `for … to … [step …] … next` — `next` is bare, with no loop variable after it.
+- `for each x in c@ … next` walks an array (its elements), a string list (its lines) or
+  a dictionary (its keys, so the variable is a `$` one). It walks the items there were
+  when it began: the body can add to `c@` or remove from it. *(Since 2026-12-28.)*
 - `step` takes any numeric expression. It is evaluated once, before the first pass,
   as the bound is; a negative step counts down, and a step of zero never ends.
 - Inside any loop, `break` exits and `continue` skips to the next iteration.
@@ -597,6 +609,24 @@ a[3] = 9
 size = 5
 grid[2,3] = 99
 Ada and Alan
+```
+
+**An array of one dimension can grow and shrink.** `dim@()`, `sdim@()` and `pdim@()`
+start empty; `arr_push@`, `arr_insert@`, `arr_remove@`, `arr_removeitem@`, `arr_pop` and
+`arr_clear@` do the rest ([docs/libraries/array.md](libraries/array.md#grow-and-shrink)).
+`ubound(a@, 1)` is the count, 0 when empty. *(Since 2026-12-28.)*
+
+```basic
+queue@ = dim@()
+for i = 1 to 3
+  arr_push@(queue@, i * 10)
+next
+arr_remove@(queue@, 1)
+println "waiting: "; ubound(queue@, 1); ", first: "; queue@[1]
+```
+
+```
+waiting: 2, first: 20
 ```
 
 ---

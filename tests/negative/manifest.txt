@@ -71,3 +71,5 @@
 55_sub_with_a_suffix|a sub answers nothing, so its name takes no suffix
 56_unclosed_parenthesis|'(' on line 4 without a matching ')'
 57_number_from_a_call_as_condition|is not a condition
+58_for_each_without_in|expected 'in' after 'for each x'
+59_for_each_never_closed|'for' on line 3 without a matching 'next'

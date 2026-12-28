@@ -718,20 +718,128 @@ end;
 function f_rnd(const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin Err := NoError(); Result := ValDouble(Random); end;   // [0,1)
 
+{ THE HYPERBOLIC FUNCTIONS, near zero and far from it. The RTL's take exp(x) and
+  subtract: near zero that is a difference of two numbers almost equal, so
+  sinh(1e-10) kept eight digits and sinh(1e-300) was 0; and far from it tanh(-745)
+  overflowed instead of answering -1, asinh(1e300) squared its argument. These are
+  the identities that do neither. Measured 2026-12-28, by comparing a sweep on
+  Windows with the same one on macOS. ExpM1 and Ln1P are Kahan's. }
+const
+  HYP_TINY  = 1e-9;    // below it x - x^3/6 is x, in a Double
+  HYP_LARGE = 22;      // above it exp(-2x) is under half an ulp of 1
+
+function ExpM1(const X: Double): Double;
+var u: Double;
+begin
+  u := Exp(X);
+  if u = 1 then Exit(X);
+  Result := (u - 1) * (X / Ln(u));
+end;
+
+function Ln1P(const X: Double): Double;
+var u: Double;
+begin
+  u := 1 + X;
+  if u = 1 then Exit(X);
+  Result := Ln(u) * (X / (u - 1));
+end;
+
+function SinhOf(const X: Double): Double;
+var a, t: Double;
+begin
+  a := Abs(X);
+  if a < HYP_TINY then Exit(X);
+  if a > HYP_LARGE then
+  begin
+    t := Exp(a / 2);
+    Result := (0.5 * t) * t;
+  end
+  else
+  begin
+    t := ExpM1(a);
+    Result := 0.5 * (t + t / (t + 1));
+  end;
+  if X < 0 then Result := -Result;
+end;
+
+function CoshOf(const X: Double): Double;
+var a, t: Double;
+begin
+  a := Abs(X);
+  if a > HYP_LARGE then
+  begin
+    t := Exp(a / 2);
+    Exit((0.5 * t) * t);
+  end;
+  t := Exp(a);
+  Result := 0.5 * (t + 1 / t);
+end;
+
+function TanhOf(const X: Double): Double;
+var a, t: Double;
+begin
+  a := Abs(X);
+  if a < HYP_TINY then Exit(X);
+  if a > HYP_LARGE then Result := 1
+  else
+  begin
+    t := ExpM1(2 * a);
+    Result := t / (t + 2);
+  end;
+  if X < 0 then Result := -Result;
+end;
+
+function ArcSinhOf(const X: Double): Double;
+var a: Double;
+begin
+  a := Abs(X);
+  if a < HYP_TINY then Exit(X);
+  if a > 1e9 then Result := Ln(a) + Ln(2)
+  else Result := Ln1P(a + a * a / (1 + Sqrt(a * a + 1)));
+  if X < 0 then Result := -Result;
+end;
+
+function ArcCoshOf(const X: Double): Double;
+var t: Double;
+begin
+  if X < 1 then Exit(ArcCosh(X));       // no real answer: the RTL's own refusal
+  if X > 1e9 then Exit(Ln(X) + Ln(2));
+  t := X - 1;
+  Result := Ln1P(t + Sqrt(2 * t + t * t));
+end;
+
+function ArcTanhOf(const X: Double): Double;
+var a: Double;
+begin
+  a := Abs(X);
+  if a >= 1 then Exit(ArcTanh(X));      // as above
+  if a < HYP_TINY then Exit(X);
+  Result := 0.5 * Ln1P(2 * a / (1 - a));
+  if X < 0 then Result := -Result;
+end;
+
+{ The angle has the sign of Y. The x86_64 RTL divides first, and a quotient too
+  small for a Double lost it: atan2(-1, -1e300) was +pi. }
+function ArcTan2Of(const Y, X: Double): Double;
+begin
+  Result := ArcTan2(Y, X);
+  if (Y < 0) and (Result > 0) then Result := -Result;
+end;
+
 function f_sinh(const Args: array of TValue; out Err: TPhosphorError): TValue;
-begin Err := NoError(); Result := ValDouble(Sinh(N(Args))); end;
+begin Err := NoError(); Result := ValDouble(SinhOf(N(Args))); end;
 function f_cosh(const Args: array of TValue; out Err: TPhosphorError): TValue;
-begin Err := NoError(); Result := ValDouble(Cosh(N(Args))); end;
+begin Err := NoError(); Result := ValDouble(CoshOf(N(Args))); end;
 function f_tanh(const Args: array of TValue; out Err: TPhosphorError): TValue;
-begin Err := NoError(); Result := ValDouble(Tanh(N(Args))); end;
+begin Err := NoError(); Result := ValDouble(TanhOf(N(Args))); end;
 function f_asinh(const Args: array of TValue; out Err: TPhosphorError): TValue;
-begin Err := NoError(); Result := ValDouble(ArcSinh(N(Args))); end;
+begin Err := NoError(); Result := ValDouble(ArcSinhOf(N(Args))); end;
 function f_acosh(const Args: array of TValue; out Err: TPhosphorError): TValue;
-begin Err := NoError(); Result := ValDouble(ArcCosh(N(Args))); end;
+begin Err := NoError(); Result := ValDouble(ArcCoshOf(N(Args))); end;
 function f_atanh(const Args: array of TValue; out Err: TPhosphorError): TValue;
-begin Err := NoError(); Result := ValDouble(ArcTanh(N(Args))); end;
+begin Err := NoError(); Result := ValDouble(ArcTanhOf(N(Args))); end;
 function f_atan2(const Args: array of TValue; out Err: TPhosphorError): TValue;
-begin Err := NoError(); Result := ValDouble(ArcTan2(AsDouble(Args[0]), AsDouble(Args[1]))); end;
+begin Err := NoError(); Result := ValDouble(ArcTan2Of(AsDouble(Args[0]), AsDouble(Args[1]))); end;
 function f_cmpval(const Args: array of TValue; out Err: TPhosphorError): TValue;
 var a, b: Double;
 begin

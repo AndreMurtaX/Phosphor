@@ -1850,6 +1850,35 @@ begin
     Delete(Result, hostEnd - 1, 1);
 end;
 
+{$IFDEF UNIX}
+{ A SERVER THAT HANGS UP IS AN ERROR TO REPORT, NOT A SIGNAL TO DIE OF. A write to
+  a socket whose other end is gone raises SIGPIPE, and the socket flag that stops
+  it reaches neither OpenSSL's own writes nor macOS. So the signal is ignored while
+  a request is out, and only then: `phosphor run x.bas | head` still ends when its
+  reader does. The disposition is the process's, hence the count: the first request
+  out saves it and the last one back restores it. }
+var
+  gPipeGuard: TRTLCriticalSection;
+  gPipeUsers: Integer = 0;
+  gPipeWas: SignalHandler;
+
+procedure IgnoreHangups;
+begin
+  EnterCriticalSection(gPipeGuard);
+  Inc(gPipeUsers);
+  if gPipeUsers = 1 then gPipeWas := fpSignal(SIGPIPE, SignalHandler(SIG_IGN));
+  LeaveCriticalSection(gPipeGuard);
+end;
+
+procedure MindHangups;
+begin
+  EnterCriticalSection(gPipeGuard);
+  Dec(gPipeUsers);
+  if gPipeUsers = 0 then fpSignal(SIGPIPE, gPipeWas);
+  LeaveCriticalSection(gPipeGuard);
+end;
+{$ENDIF}
+
 function FetchHop(const AMethod, ARawUrl, ABody: String;
   const AForceAddrs: array of String; out AStatus: Integer;
   AConnectMs: Integer; ACfg: TObject; ACreds: Boolean;
@@ -1955,6 +1984,7 @@ var
         c.ConnectTimeout := (c.ConnectTimeout div 1000 + 1) * 1000;
       if CompareText(AMethod, 'POST') = 0 then
         c.RequestBody := TStringStream.Create(ABody);
+      {$IFDEF UNIX}IgnoreHangups();{$ENDIF}
       try
         try
           { [] as allowed-codes => every status is accepted (no raise), so the body of
@@ -2008,6 +2038,7 @@ var
         end;
         if c.HostRefused then hostRefused := True;
       finally
+        {$IFDEF UNIX}MindHangups();{$ENDIF}
         gDeadline := 0;
         if Assigned(c.RequestBody) then
         begin
@@ -3829,6 +3860,7 @@ end;
 
 initialization
   {$IFDEF UNIX}
+  InitCriticalSection(gPipeGuard);
   { FPC 3.2.2's OpenSSL loader predates OpenSSL 3 -- its Unix soname list (openssl.pp
     DLLVersions) tries libssl.so, .1.1, .1.0.x, .0.9.x, but never .so.3. On a box that
     ships ONLY OpenSSL 3 (e.g. current Debian/Ubuntu -- no 1.1), https then fails to
@@ -3849,5 +3881,10 @@ initialization
   PreferOpenSSL3Pair();
   {$ENDIF}
   gCAFile := LocateCABundle();
+
+{$IFDEF UNIX}
+finalization
+  DoneCriticalSection(gPipeGuard);
+{$ENDIF}
 
 end.

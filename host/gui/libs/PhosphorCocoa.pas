@@ -69,26 +69,25 @@ var
   GActivator: TActivator = nil;
   GActive: Boolean = False;
 
+procedure TActivator.ActivateNow(Data: PtrInt);
+begin
+  NSApplication.sharedApplication.activateIgnoringOtherApps(True);
+end;
+
+{ macOS ignores an activation asked for before the event loop runs, so it is
+  asked for again from inside it. }
 procedure MacActivate;
 begin
   if GActive then Exit;
   GActive := True;
   NSApplication.sharedApplication.setActivationPolicy(NSApplicationActivationPolicyRegular);
   NSApplication.sharedApplication.activateIgnoringOtherApps(True);
-end;
-
-{ macOS ignores an activation asked for before the event loop runs, so it is
-  asked for again from inside it. }
-procedure TActivator.ActivateNow(Data: PtrInt);
-begin
-  NSApplication.sharedApplication.activateIgnoringOtherApps(True);
+  if GActivator <> nil then Application.QueueAsyncCall(@GActivator.ActivateNow, 0);
 end;
 
 procedure TActivator.VisibleChanged(Sender: TObject; Form: TCustomForm);
 begin
-  if GActive or not Form.Visible then Exit;
-  MacActivate();
-  Application.QueueAsyncCall(@ActivateNow, 0);
+  if Form.Visible then MacActivate();
 end;
 
 procedure MacActivateOnFirstWindow;

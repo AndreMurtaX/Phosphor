@@ -2280,7 +2280,18 @@ else {
     (Read-Text $alOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
 }
 
-if ($okA -and $okB -and $okC -and $okD -and $okE -and $okF -and $okG -and $okR1a -and $okR1b -and
+# --- AM: a server that hangs up -------------------------------------------------
+# Unix ends a process for it (SIGPIPE); asked here too, for the same answer.
+$amOut = Join-Path $tmp 'am.out'
+cmd /c "python `"$root\tests\http_hangup_test.py`" `"$exe`" > `"$amOut`" 2>&1"
+$okAM = ($LASTEXITCODE -eq 0)
+if ($okAM) { Write-Host 'PASS  AM:a server that hangs up mid-upload is an http_status of 0, not the end of the program' -ForegroundColor Green }
+else {
+    Write-Host 'FAIL  AM:a server that hangs up mid-upload' -ForegroundColor Red
+    (Read-Text $amOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
+}
+
+if ($okAM -and $okA -and $okB -and $okC -and $okD -and $okE -and $okF -and $okG -and $okR1a -and $okR1b -and
     $okH -and $okI -and $okJ -and $okK -and $okL -and $okM -and $okN -and $okO -and
     $okP -and $okQ -and $okR -and $okS -and $okT -and $okU -and $okV -and $okW -and
     $okX -and $okY -and $okZ -and $okAA -and $okAB -and $okAC -and $okAD -and $okAE -and $okAF -and $okAG -and $okAH -and $okAI -and $okAJ -and $okAK -and $okAL) { exit 0 } else { exit 1 }

@@ -2376,5 +2376,32 @@ else
   echo 'FAIL  AL:phosphor serve'; sed 's/^/        /' "$tmpdir/al.out"; fail=1
 fi
 
+# --- AM: a server that hangs up -------------------------------------------------
+if python3 "$root/tests/http_hangup_test.py" "$exe" > "$tmpdir/am.out" 2>&1; then
+  echo 'PASS  AM:a server that hangs up mid-upload is an http_status of 0, not the end of the program'
+else
+  echo 'FAIL  AM:a server that hangs up mid-upload'; sed 's/^/        /' "$tmpdir/am.out"; fail=1
+fi
+
+# --- AN: a bundle for the Finder (macOS only) -----------------------------------
+# `pack x.pbc Name.app` writes a folder macOS takes for an application. Asked of
+# the system's own tools: the signature covers the bundle, the property list
+# parses, and the program inside runs. A second pack onto it is refused or whole,
+# and a refused one leaves nothing behind.
+if [ "$(uname -s)" = Darwin ]; then
+  okAN=0; anapp="$tmpdir/An App.app"
+  an_fail() { echo "FAIL  AN:$1"; okAN=1; fail=1; }
+  "$exe" pack "$tmpdir/args.pbc" "$anapp" < /dev/null > "$tmpdir/an.out" 2>&1 || an_fail "pack exit $?: $(cat "$tmpdir/an.out")"
+  codesign --verify --strict "$anapp" 2> "$tmpdir/an.out" || an_fail "codesign: $(cat "$tmpdir/an.out")"
+  plutil -lint -s "$anapp/Contents/Info.plist" || an_fail "Info.plist does not parse"
+  anexe="$anapp/Contents/MacOS/$(plutil -extract CFBundleExecutable raw -o - "$anapp/Contents/Info.plist")"
+  if angot="$("$anexe" one < /dev/null 2>/dev/null)"; then ancode=0; else ancode=$?; fi
+  [ "$ancode" -eq 0 ] && [ "$(printf '%s\n' "$angot" | sed -n 3p)" = one ] || an_fail "the program inside: exit $ancode, said '$angot'"
+  printf 'not bytecode' > "$tmpdir/an.bad"
+  if "$exe" pack "$tmpdir/an.bad" "$tmpdir/bad.app" < /dev/null > /dev/null 2>&1; then an_fail 'packed a file that is no bytecode'; fi
+  [ ! -e "$tmpdir/bad.app" ] || an_fail 'a refused pack left a bundle behind'
+  [ "$okAN" -eq 0 ] && echo 'PASS  AN:pack makes a signed bundle macOS accepts, and leaves none behind when it refuses'
+fi
+
 runner_done=1
 exit "$fail"

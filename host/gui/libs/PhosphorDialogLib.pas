@@ -50,7 +50,7 @@ unit PhosphorDialogLib;
 interface
 
 uses
-  SysUtils, Classes, Controls, Dialogs, ExtDlgs, Graphics, System.UITypes,
+  {$ifdef darwin} PhosphorCocoa, {$endif} SysUtils, Classes, Controls, Dialogs, ExtDlgs, Graphics, System.UITypes,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore;
 
 procedure RegisterDialogFuncs(Reg: TPhosphorRegistry);
@@ -132,12 +132,19 @@ function f_colordialog_color_get(const A: array of TValue; out E: TPhosphorError
 var c: TComponent; begin E := NoError; if GuiResolve(A[0].Hnd, TColorDialog, c) then Result := ValInt(TColorDialog(c).Color) else Result := ValInt(0); end;
 
 // --- modal actions, each through the seam ----------------------------------
+{ Before a real modal: on macOS a program that has shown no window yet is not an
+  application, and its dialog would open behind the others, without the keyboard. }
+procedure ReadyForModal;
+begin
+  {$ifdef darwin} MacActivate(); {$endif}
+end;
+
 { The one place a dialog is executed: the hook's answer when a host set one, the
   real modal otherwise. }
 function ExecDialog(ADialog: TCommonDialog): Boolean;
 begin
   if Assigned(DialogExecuteHook) then Result := DialogExecuteHook(ADialog)
-  else Result := ADialog.Execute;
+  else begin ReadyForModal(); Result := ADialog.Execute; end;
 end;
 
 function f_dialog_execute(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -147,14 +154,14 @@ function f_msgbox(const A: array of TValue; out E: TPhosphorError): TValue;
 begin
   E := NoError;
   if Assigned(DialogMessageHook) then DialogMessageHook('', A[0].Str, mtInformation, [mbOK])
-  else ShowMessage(A[0].Str);
+  else begin ReadyForModal(); ShowMessage(A[0].Str); end;
   Result := ValInt(0);
 end;
 function f_msgbox_titled(const A: array of TValue; out E: TPhosphorError): TValue;
 begin
   E := NoError;
   if Assigned(DialogMessageHook) then DialogMessageHook(A[1].Str, A[0].Str, mtInformation, [mbOK])
-  else MessageDlg(A[1].Str, A[0].Str, mtInformation, [mbOK], 0);
+  else begin ReadyForModal(); MessageDlg(A[1].Str, A[0].Str, mtInformation, [mbOK], 0); end;
   Result := ValInt(0);
 end;
 function f_msgbox_confirm(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -162,7 +169,7 @@ var r: TModalResult;
 begin
   E := NoError;
   if Assigned(DialogMessageHook) then r := DialogMessageHook('', A[0].Str, mtConfirmation, [mbYes, mbNo])
-  else r := MessageDlg(A[0].Str, mtConfirmation, [mbYes, mbNo], 0);
+  else begin ReadyForModal(); r := MessageDlg(A[0].Str, mtConfirmation, [mbYes, mbNo], 0); end;
   Result := ValInt(Ord(r = mrYes));
 end;
 

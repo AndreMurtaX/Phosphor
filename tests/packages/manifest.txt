@@ -81,3 +81,4 @@
 30_http_path_colon
 31_sqlite_json_integers
 32_sqlite_fpu_and_nesting
+33_web

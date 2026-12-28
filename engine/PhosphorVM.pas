@@ -17,6 +17,7 @@ interface
 
 uses
   SysUtils, Classes, Math, PhosphorValue, PhosphorErrors, PhosphorOpcodes, PhosphorRegistry,
+  PhosphorFast, PhosphorNameIndex,
   { FOR ONE CALL, AND IT IS THE SECOND WALL CLOCK. The VM does not ask the budget
     for anything -- RULE 1 is asked at the library seam, two units away, which is
     why this unit is not otherwise here. What it does need is BudgetParked: the
@@ -178,6 +179,18 @@ type
     CallerStmtPC, CallerStmtSP, CallerStmtFrameSP: Integer;
   end;
 
+  { WHAT ONE opCall INSTRUCTION RESOLVED TO, so that a call in a loop looks its
+    callee up once. Indexed by pc. Good while Stamp equals the VM's FSiteStamp,
+    which moves when the program or the registry changes: see UseProgram and Site. }
+  TCallSite = record
+    Stamp: LongWord;
+    UserFunc: Integer;       // a UserFuncs index, or -1 for a library function
+    KindsKnown: Boolean;     // Kinds and Res below are filled
+    Kinds: QWord;            // the argument kinds Res was resolved for, packed
+    Res: TResolvedFunc;
+  end;
+  PCallSite = ^TCallSite;
+
   { An open file channel for classic I/O (OPEN ... AS #n).
 
     Every mode keeps its TFileStream open, so a channel is a live view of the file,
@@ -230,6 +243,13 @@ type
     // the value, and raises the flag; the dispatch loop turns it into a fatal
     // peLimit at the very next instruction boundary, before anything else runs.
     FStackLimit: Boolean;
+    { THE ONE TEST AN INSTRUCTION PAYS for the stack ceiling and the profiler both:
+      set while either has something to do. A test of its own for the profiler made
+      every ordinary run 4% slower (2026-12-28). }
+    FEveryStep: Boolean;
+    FSites: array of TCallSite;
+    FSiteStamp: LongWord;
+    FSiteRegRev: LongWord;
     FVars: array of TValue;
     FCallStack: array of Integer;   // GOSUB return addresses
     FCSP: Integer;
@@ -356,6 +376,11 @@ type
     // are reset per Run. A limit is FATAL -- it aborts with peLimit and cannot be
     // caught by ON ERROR, so a script cannot escape its own ceiling.
     FSteps: Int64;
+    { Profiling, by instruction; empty unless Profiling was set for this run. }
+    FProfSteps: array of Int64;
+    FProfTicks: array of Int64;
+    FProfPC, FProfLine: Integer;     // where the clock was last read
+    FProfTick: QWord;
     FOutputBytes: Int64;
     FHeapBase: PtrUInt;     // heap in use when this run began; see MaxMemoryBytes
     FUncharged: Int64;      // bytes added since the heap was last consulted
@@ -466,6 +491,7 @@ type
     FInPos: Integer;        // console INPUT: 1-based cursor into FInBuf
     FCharBuf: String;       // console INPUT$: buffered characters not yet consumed
     FCharPos: Integer;      // console INPUT$: 1-based cursor into FCharBuf
+    procedure ProfileStep(APC, ALine: Integer);
     procedure Push(const V: TValue);
     function Pop: TValue;
     { POINT THE VM AT A PROGRAM. The only place FProg is assigned, so that
@@ -477,6 +503,9 @@ type
       the program POINTER, which is wrong for a reason that is easy to miss: a
       TProgram can be freed and the next one allocated at the same address. }
     procedure UseProgram(AProg: TProgram);
+    { The call-site cache; see TCallSite. Site answers pc's entry, looking the user
+      function up when the entry is stale. }
+    function Site(APC, AConst, AArgc: Integer): PCallSite;
     { ENTERING THE VM INSTALLS THE FPU MASK, LEAVING IT PUTS THE HOST'S BACK.
       Every arithmetic guarantee this engine makes rests on overflow producing
       +Inf for FiniteD to report rather than raising EOverflow at the instruction
@@ -590,6 +619,11 @@ type
       work belongs to a host. }
     HostServices: THostServices;
     Registry: TPhosphorRegistry;
+    { Use the in-place arms. See TPhosphorEngine.FastPaths; a VM built by hand
+      starts with it False, which is only slower. }
+    FastPaths: Boolean;
+    { Count the instructions each line runs. See ProfileLines. }
+    Profiling: Boolean;
     LastError: TPhosphorError;
     ErrorLine: Integer;
     // Host-set execution ceilings; 0 = unlimited (the default, zero cost).
@@ -690,7 +724,12 @@ type
     procedure EndOfTopLevel;
     property ErrCode: Integer read FErrCode;
     property ErrMessage: String read FErrMsg;
-    property ErrLine: Integer read FErrLine;
+    property ErrLine: Integer read FErrLine;   // see FileOfLine
+    { What each line cost, most instructions first. Only while the program is
+      alive, so inside the engine's own run; a host reads TPhosphorEngine.Profile. }
+    function ProfileLines: TProfileLines;
+    { The program this VM is running, or ran last; nil before the first. }
+    property Prog: TProgram read FProg;
     procedure ClearError;   // reset err()/errmsg$()/erl() to "no error"
     { WOULD A FAULT RAISED NOW BE CAUGHT? True while an ON ERROR handler is
       installed and not already running -- the two fields Fault reads before it
@@ -913,6 +952,7 @@ begin
       // At the ceiling. Nothing is allocated and nothing is written: the value is
       // dropped and the dispatch loop stops the program at the next instruction.
       FStackLimit := True;
+      FEveryStep := True;
       Exit;
     end;
     moved := V;                             // out of the block that is about to go
@@ -938,6 +978,55 @@ end;
 procedure TPhosphorVM.UseProgram(AProg: TProgram);
 begin
   FProg := AProg;
+  // Every run and every REPL line comes through here, so code added since the last
+  // one cannot be answered for by a site resolved before it.
+  Inc(FSiteStamp);
+  // Sized here, before Run samples the heap, so that the cache is not charged to
+  // the script's memory ceiling.
+  if FastPaths and (Length(FSites) < AProg.Count) then SetLength(FSites, AProg.Count);
+end;
+
+function TPhosphorVM.Site(APC, AConst, AArgc: Integer): PCallSite;
+begin
+  if (Registry <> nil) and (FSiteRegRev <> Registry.Revision) then
+  begin
+    FSiteRegRev := Registry.Revision;
+    Inc(FSiteStamp);
+  end;
+  if APC >= Length(FSites) then SetLength(FSites, FProg.Count);
+  Result := @FSites[APC];
+  if Result^.Stamp = FSiteStamp then Exit;
+  Result^.Stamp := FSiteStamp;
+  Result^.KindsKnown := False;
+  Result^.UserFunc := FProg.FindUserFunc(FProg.Consts.Cell(AConst)^.Str, AArgc);
+end;
+
+{ The kinds of ACount cells in one number, four bits each. False past sixteen. }
+function PackKinds(ABase: PPhosphorValue; ACount: Integer; out AKinds: QWord): Boolean; inline;
+var i: Integer;
+begin
+  AKinds := 0;
+  if ACount > 16 then Exit(False);
+  for i := 0 to ACount - 1 do
+    AKinds := (AKinds shl 4) or QWord(Ord(ABase[i].Kind));
+  Result := True;
+end;
+
+{ DefaultValue into a cell in place. }
+procedure DefaultCell(ACell: PPhosphorValue; T: TVarType);
+begin
+  if Pointer(ACell^.Str) <> nil then ACell^.Str := '';
+  ACell^.Num := 0;
+  ACell^.Int := 0;
+  ACell^.Hnd := 0;
+  ACell^.Bl := False;
+  case T of
+    vtString: ACell^.Kind := vkString;
+    vtHandle: ACell^.Kind := vkHandle;
+    vtBool:   ACell^.Kind := vkBool;
+  else
+    ACell^.Kind := vkInt;
+  end;
 end;
 
 function TPhosphorVM.ContainFault(E: Exception): Boolean;
@@ -2327,6 +2416,100 @@ begin
     Result := Result + TPhosphorRegistry.CodeOf(AArgs[i].Kind);
 end;
 
+{ The clock is read when the line changes. It ticks every 1 to 16 ms, so one line's
+  time is not exact; but a tick lands on a line as often as the program is there, and
+  that is what adds up. The counts are exact. }
+procedure TPhosphorVM.ProfileStep(APC, ALine: Integer);
+var
+  now: QWord;
+begin
+  if APC >= Length(FProfSteps) then Exit;
+  Inc(FProfSteps[APC]);
+  if ALine = FProfLine then Exit;
+  now := GetTickCount64;
+  Inc(FProfTicks[FProfPC], Int64(now - FProfTick));
+  FProfTick := now;
+  FProfPC := APC;
+  FProfLine := ALine;
+end;
+
+function ByCost(const A, B: TProfileLine): Boolean;
+begin
+  if A.Steps <> B.Steps then Result := A.Steps > B.Steps
+  else Result := A.Line < B.Line;
+end;
+
+procedure SortByCost(var A: TProfileLines; ALo, AHi: Integer);
+var
+  i, j: Integer;
+  mid, swap: TProfileLine;
+begin
+  while ALo < AHi do
+  begin
+    i := ALo; j := AHi;
+    mid := A[(ALo + AHi) div 2];
+    repeat
+      while ByCost(A[i], mid) do Inc(i);
+      while ByCost(mid, A[j]) do Dec(j);
+      if i <= j then
+      begin
+        swap := A[i]; A[i] := A[j]; A[j] := swap;
+        Inc(i); Dec(j);
+      end;
+    until i > j;
+    { The smaller half by recursion, so the depth is log2 of the line count. }
+    if j - ALo < AHi - i then
+    begin
+      SortByCost(A, ALo, j);
+      ALo := i;
+    end
+    else
+    begin
+      SortByCost(A, i, AHi);
+      AHi := j;
+    end;
+  end;
+end;
+
+function TPhosphorVM.ProfileLines: TProfileLines;
+var
+  pc, n, k: Integer;
+  ins: TInstr;
+  slots: TNameIndex;
+begin
+  Result := nil;
+  if Length(FProfSteps) = 0 then Exit;
+  Inc(FProfTicks[FProfPC], Int64(GetTickCount64 - FProfTick));
+  FProfTick := GetTickCount64;
+  slots := TNameIndex.Create();
+  try
+    n := 0;
+    for pc := 0 to High(FProfSteps) do
+    begin
+      if FProfSteps[pc] = 0 then Continue;
+      ins := FProg.Instr(pc);
+      k := slots.Find(IntToStr(ins.Line));
+      if k < 0 then
+      begin
+        if n = Length(Result) then SetLength(Result, n * 2 + 64);
+        k := n;
+        slots.Put(IntToStr(ins.Line), k);
+        Result[k].Line := ins.Line;
+        Inc(n);
+      end;
+      Inc(Result[k].Steps, FProfSteps[pc]);
+      Inc(Result[k].Ms, FProfTicks[pc]);
+      { A line is passed as often as its busiest statement is started. }
+      if (ins.Op = opStmt) and (FProfSteps[pc] > Result[k].Runs) then
+        Result[k].Runs := FProfSteps[pc];
+    end;
+    SetLength(Result, n);
+  finally
+    slots.Free;
+  end;
+  SortByCost(Result, 0, High(Result));
+end;
+
 { Arithmetic must not be able to kill the interpreter.
 
   FPC leaves the IEEE overflow trap UNMASKED, so an ordinary `x = x * 1.5` in a
@@ -2377,8 +2560,17 @@ begin
   FFaultSeq := 0;                 // 0 is "no fault yet": the counter is bumped BEFORE use
   FErrStmtPC := 0; FErrStmtSP := 0; FErrStmtFrameSP := 0;
   FSteps := 0;
+  FProfSteps := nil; FProfTicks := nil;
+  if Profiling then
+  begin
+    SetLength(FProfSteps, AProg.Count);
+    SetLength(FProfTicks, AProg.Count);
+    FProfPC := 0; FProfLine := 0;
+    FProfTick := GetTickCount64;
+  end;
   FOutputBytes := 0;
   FStackLimit := False;
+  FEveryStep := Length(FProfSteps) > 0;
   FStartTick := GetTickCount64;
   FHeapBase := GetFPCHeapStatus().CurrHeapUsed;
   FHeapBased := True;
@@ -2455,6 +2647,7 @@ begin
   FSteps := 0;
   FOutputBytes := 0;
   FStackLimit := False;
+  FEveryStep := Length(FProfSteps) > 0;
   FStartTick := GetTickCount64;
   DebugBeginRun();               // see Run: the arming survives, the step does not
   { STEPS AND TIME DO NOT SURVIVE A LINE; MEMORY DOES. Each REPL line is its own
@@ -2617,6 +2810,10 @@ var
   pc, i, argc, ufi, savedRet, dupBase: Integer;
   slots: Integer;           // the local slots one frame push adds to FFrameSlots
   ins: TInstr;
+  p: PPhosphorValue;        // a stack cell, for the in-place arms only
+  csite: PCallSite;
+  kindBits: QWord;
+  havePack: Boolean;
   a, b, r, v: TValue;
   e: TPhosphorError;
   args: array of TValue;
@@ -3012,7 +3209,7 @@ var
             is refused at its msg parameter (2026-10-11), and the program
             stopped naming only that. Both are named. }
           LastError := MakeError(callErr.Code, callErr.Message +
-            ' -- while handling: ' + FErrMsg + ' (line ' + IntToStr(FErrLine) + ')');
+            ' -- while handling: ' + FErrMsg + ' (line ' + FProg.LineText(FErrLine) + ')');
           ErrorLine := FErrLine; Exit(False);
         end;
         if FHalted then Exit(True);          // the handler said END: end the program
@@ -3261,12 +3458,16 @@ begin
       Push cannot report (see FStackLimit); it dropped the value rather than
       allocate, so the stack is short of what the program believes and nothing
       further may run. }
-    if FStackLimit then
+    if FEveryStep then
     begin
-      LastError := MakeError(peLimit, 'value stack limit exceeded (' +
-                             IntToStr(MaxStackDepth) + ' values)');
-      ErrorLine := ins.Line;
-      Exit(False);
+      if FStackLimit then
+      begin
+        LastError := MakeError(peLimit, 'value stack limit exceeded (' +
+                               IntToStr(MaxStackDepth) + ' values)');
+        ErrorLine := ins.Line;
+        Exit(False);
+      end;
+      ProfileStep(pc, ins.Line);
     end;
     Inc(FSteps);
     if (MaxSteps > 0) and (FSteps > MaxSteps) then
@@ -3297,6 +3498,111 @@ begin
       ErrorLine := ins.Line;
       Exit(False);
     end;
+    { THE IN-PLACE ARMS (2026-12-28). Each does the whole of a plain case on the
+      stack's own cells and continues; anything it is not sure of falls out of this
+      `case` into the ordinary arm below, untouched. THE ARMS BELOW ARE THE
+      DEFINITION, so nothing here reports an error, and a push that would have to
+      grow the stack is left to Push. They come after the step and time checks: an
+      instruction costs the same budget whichever arm runs it.
+
+      A push needs room, because a cell is addressed inside FStack. }
+    if FastPaths then
+      case ins.Op of
+        opStmt:
+          if not FDbgArmed then
+          begin
+            stmtPC := pc; stmtSP := FSP; stmtFrameSP := FFrameSP;
+            Inc(pc); Continue;
+          end;
+        opPushConst:
+          if (Cardinal(ins.A) < Cardinal(FProg.Consts.Count)) and (FSP < Length(FStack)) then
+          begin
+            CopyCell(@FStack[FSP], FProg.Consts.Cell(ins.A));
+            Inc(FSP); Inc(pc); Continue;
+          end;
+        opLoadVar:
+          if (Cardinal(ins.A) < Cardinal(FProg.VarCount)) and (FSP < Length(FStack)) then
+          begin
+            CopyCell(@FStack[FSP], @FVars[ins.A]);
+            Inc(FSP); Inc(pc); Continue;
+          end;
+        opLoadLocal:
+          if (FFrameSP > 0) and (FSP < Length(FStack)) and
+             (Cardinal(ins.A) < Cardinal(Length(FFrames[FFrameSP - 1].Locals))) then
+          begin
+            CopyCell(@FStack[FSP], @FFrames[FFrameSP - 1].Locals[ins.A]);
+            Inc(FSP); Inc(pc); Continue;
+          end;
+        opStoreVar:
+          if (FSP > 0) and (Cardinal(ins.A) < Cardinal(FProg.VarCount)) then
+          begin
+            p := @FStack[FSP - 1];
+            if KindFits(FProg.VarTypes[ins.A], p^.Kind) and
+               ((p^.Kind <> vkDouble) or IsFiniteD(p^.Num)) then
+            begin
+              CopyCell(@FVars[ins.A], p);
+              Dec(FSP); Inc(pc); Continue;
+            end;
+          end;
+        opStoreLocal:
+          if (FSP > 0) and (FFrameSP > 0) and
+             (Cardinal(ins.A) < Cardinal(Length(FFrames[FFrameSP - 1].Locals))) then
+          begin
+            p := @FStack[FSP - 1];
+            if KindFits(FProg.UserFuncs[FFrames[FFrameSP - 1].FuncIndex].LocalTypes[ins.A], p^.Kind) and
+               ((p^.Kind <> vkDouble) or IsFiniteD(p^.Num)) then
+            begin
+              CopyCell(@FFrames[FFrameSP - 1].Locals[ins.A], p);
+              Dec(FSP); Inc(pc); Continue;
+            end;
+          end;
+        opAdd, opSub, opMul, opDivReal, opDivInt, opMod,
+        opEQ, opNE, opLT, opLE, opGT, opGE, opAnd, opOr:
+          if (FSP >= 2) and FastBinary(ins.Op, @FStack[FSP - 2], @FStack[FSP - 1]) then
+          begin
+            Dec(FSP); Inc(pc); Continue;
+          end;
+        opNeg, opNot:
+          if (FSP >= 1) and FastUnary(ins.Op, @FStack[FSP - 1]) then
+          begin
+            Inc(pc); Continue;
+          end;
+        opJumpIfFalse:
+          if (FSP > 0) and (FStack[FSP - 1].Kind = vkBool) then
+          begin
+            Dec(FSP);
+            if FStack[FSP].Bl then Inc(pc) else pc := ins.A;
+            Continue;
+          end;
+        opPop:
+          if FSP > 0 then
+          begin
+            Dec(FSP); Inc(pc); Continue;
+          end;
+        opDupN:
+          if (ins.A >= 0) and (ins.A <= FSP) and (FSP + ins.A <= Length(FStack)) then
+          begin
+            for i := 0 to ins.A - 1 do
+              CopyCell(@FStack[FSP + i], @FStack[FSP - ins.A + i]);
+            Inc(FSP, ins.A); Inc(pc); Continue;
+          end;
+        opCall:
+          { Only a library function with an in-place version ends here; a user
+            function and every other call use the arm below. }
+          if (ins.B > 0) and (ins.B <= FSP) and
+             (Cardinal(ins.A) < Cardinal(FProg.Consts.Count)) then
+          begin
+            csite := Site(pc, ins.A, ins.B);
+            if (csite^.UserFunc < 0) and csite^.KindsKnown and
+               (csite^.Res.Direct <> nil) and
+               PackKinds(@FStack[FSP - ins.B], ins.B, kindBits) and
+               (kindBits = csite^.Kinds) and
+               csite^.Res.Direct(@FStack[FSP - ins.B], ins.B) then
+            begin
+              Dec(FSP, ins.B - 1); Inc(pc); Continue;
+            end;
+          end;
+      end;
     case ins.Op of
       opNop: ;
       { THE THREE FREQUENT OPERANDS THAT INDEX, BOUNDED WHERE THEY ARE USED.
@@ -3877,7 +4183,14 @@ begin
                      IntToStr(ins.A) + ', outside the ' +
                      IntToStr(FProg.Consts.Count) + '-entry pool')) then Continue else Exit(False);
           // A user function shadows the library registry for the same name+arity.
-          ufi := FProg.FindUserFunc(FProg.Consts.Get(ins.A).Str, argc);
+          csite := nil;
+          if FastPaths then
+          begin
+            csite := Site(pc, ins.A, argc);
+            ufi := csite^.UserFunc;
+          end
+          else
+            ufi := FProg.FindUserFunc(FProg.Consts.Get(ins.A).Str, argc);
           if ufi >= 0 then
           begin
             { AND THE FRAME MUST HOLD THE PARAMETERS. FindUserFunc matches on name
@@ -3953,11 +4266,28 @@ begin
               if i > MaxFrameDepth then i := MaxFrameDepth;
               SetLength(FFrames, i);
             end;
-            SetLength(FFrames[FFrameSP].Locals, Length(FProg.UserFuncs[ufi].LocalTypes));
-            for i := argc - 1 downto 0 do
-              FFrames[FFrameSP].Locals[i] := Pop();
-            for i := argc to High(FProg.UserFuncs[ufi].LocalTypes) do
-              FFrames[FFrameSP].Locals[i] := DefaultValue(FProg.UserFuncs[ufi].LocalTypes[i]);
+            if FastPaths then
+            begin
+              // The same frame, filled in place. No other name shares this Locals
+              // array -- Fault and RestoreOverlap copy element by element -- so one
+              // of the right length is reused as it stands.
+              i := Length(FProg.UserFuncs[ufi].LocalTypes);
+              if Length(FFrames[FFrameSP].Locals) <> i then
+                SetLength(FFrames[FFrameSP].Locals, i);
+              Dec(FSP, argc);
+              for i := 0 to argc - 1 do
+                CopyCell(@FFrames[FFrameSP].Locals[i], @FStack[FSP + i]);
+              for i := argc to High(FProg.UserFuncs[ufi].LocalTypes) do
+                DefaultCell(@FFrames[FFrameSP].Locals[i], FProg.UserFuncs[ufi].LocalTypes[i]);
+            end
+            else
+            begin
+              SetLength(FFrames[FFrameSP].Locals, Length(FProg.UserFuncs[ufi].LocalTypes));
+              for i := argc - 1 downto 0 do
+                FFrames[FFrameSP].Locals[i] := Pop();
+              for i := argc to High(FProg.UserFuncs[ufi].LocalTypes) do
+                FFrames[FFrameSP].Locals[i] := DefaultValue(FProg.UserFuncs[ufi].LocalTypes[i]);
+            end;
             FFrames[FFrameSP].FuncIndex := ufi;
             FFrames[FFrameSP].ReturnAddr := pc + 1;
             // The caller's statement boundary rides on the frame and comes back at
@@ -3971,13 +4301,29 @@ begin
             Continue;
           end;
           // library call (plain, or host-aware and given the VM to call back with)
+          havePack := False;
+          kindBits := 0;
+          if csite <> nil then
+            if argc = 0 then havePack := True
+            else havePack := PackKinds(@FStack[FSP - argc], argc, kindBits);
           SetLength(args, argc);
-          SetLength(kinds, argc);
           for i := argc - 1 downto 0 do
             args[i] := Pop();
-          for i := 0 to argc - 1 do
-            kinds[i] := args[i].Kind;
-          res := Registry.Resolve(FProg.Consts.Get(ins.A).Str, kinds);
+          if havePack and csite^.KindsKnown and (csite^.Kinds = kindBits) then
+            res := csite^.Res
+          else
+          begin
+            SetLength(kinds, argc);
+            for i := 0 to argc - 1 do
+              kinds[i] := args[i].Kind;
+            res := Registry.Resolve(FProg.Consts.Get(ins.A).Str, kinds);
+            if havePack and res.Found then
+            begin
+              csite^.Res := res;
+              csite^.Kinds := kindBits;
+              csite^.KindsKnown := True;
+            end;
+          end;
           if not res.Found then
           begin
             if Fault(MakeError(peUnknownFunction,
@@ -4412,13 +4758,13 @@ begin
         names whatever faulted last, which may be an inner fault that was
         handled correctly. }
       if abandonedLine > 0 then
-        hLine := 'at line ' + IntToStr(abandonedLine)
+        hLine := 'at line ' + FProg.LineText(abandonedLine)
       else if abandonedInst > 0 then
         // The label is the last thing in the file, so the handler has no body and
         // no line of its own. Name where it was PUT there instead: saying "at the
         // end of the program ... and ran to the end of the program" said the same
         // clause twice and gave the reader nothing to go and look at.
-        hLine := 'installed at line ' + IntToStr(abandonedInst)
+        hLine := 'installed at line ' + FProg.LineText(abandonedInst)
       else
         hLine := 'at the end of the program';
       LastError := MakeError(peRuntime,

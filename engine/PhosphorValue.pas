@@ -64,6 +64,7 @@ type
     Hnd: Int64;     // vkHandle (registry id)
     Bl: Boolean;    // vkBool
   end;
+  PPhosphorValue = ^TValue;
 
   { The BREAKPOINT seam, declared alongside OnOutput for the same reason (the VM
     and the engine facade share it without a circular dependency). A host that
@@ -140,6 +141,16 @@ type
   TPhosphorDebugProc = function(AReason: TPhosphorStopReason; ALine: Integer;
                                 AFrameDepth: Integer): TPhosphorDebugAction of object;
 
+  { THE INCLUDE SEAM (2026-12-28). The compiler met `include "AName"` in the file
+    shown as AFrom ('' is the program itself) and asks the host for the text; the
+    engine opens no file of its own. True fills three things: AKey, the same string
+    for the same file however it was spelled, because a file is included once;
+    AShown, the name error messages use; and AText. False puts the reason in
+    AError. A REPL compiles its session again at every line, so the answer for one
+    file must not change while a session is open. }
+  TPhosphorIncludeFunc = function(const AFrom, AName: String;
+    out AKey, AShown, AText, AError: String): Boolean of object;
+
   { The host-services seam: platform facilities the ENGINE asks the HOST for,
     instead of reaching into a windowing framework for them. Declared here (beside
     OnOutput/OnBreakpoint) so the VM and the engine facade share it without a
@@ -187,6 +198,15 @@ function ValInt(const X: Int64): TValue;
 function ValStr(const S: String): TValue;
 function ValBool(const B: Boolean): TValue;
 function ValHandle(const H: Int64): TValue;
+
+{ ADst^ := ASrc^, without the RTL's record copy.
+
+  Assigning a TValue calls fpc_copy_proc, which walks the record's type
+  information to reference-count one string that is nil for four of the five
+  kinds. This asks the string first and moves the plain fields as fields. A
+  field ADDED to TValue has to be added here: tests/probe_fast.lpr compares the
+  record's size with the one this was written against. }
+procedure CopyCell(ADst, ASrc: PPhosphorValue); inline;
 
 // Predicates / coercions -----------------------------------------------------
 function IsNumeric(const V: TValue): Boolean; inline;      // vkInt or vkDouble
@@ -761,6 +781,17 @@ end;
 function IsNumeric(const V: TValue): Boolean; inline;
 begin
   Result := (V.Kind = vkInt) or (V.Kind = vkDouble);
+end;
+
+procedure CopyCell(ADst, ASrc: PPhosphorValue); inline;
+begin
+  if (Pointer(ASrc^.Str) <> nil) or (Pointer(ADst^.Str) <> nil) then
+    ADst^.Str := ASrc^.Str;
+  ADst^.Kind := ASrc^.Kind;
+  ADst^.Num := ASrc^.Num;
+  ADst^.Int := ASrc^.Int;
+  ADst^.Hnd := ASrc^.Hnd;
+  ADst^.Bl := ASrc^.Bl;
 end;
 
 function AsDouble(const V: TValue): Double;

@@ -258,7 +258,7 @@ that a person porting a program knows which two names to search for first.
 
 **The library surface is narrower in three places**, which is not a language
 decision but belongs beside these because a porter hits it the same way: regex is
-find and split only (8 of Plan9Basic's 16 names -- no `regex_replace$`,
+find, split and replace (9 of Plan9Basic's 16 names -- no
 `regex_escape$`, `regex_isvalid`, `regex_match`), HTTP speaks GET and POST, and
 Plan9Basic's AI library has no counterpart. The regex gap is why the oracle's
 `11_encoding` has no whole counterpart here.
@@ -595,6 +595,12 @@ earlier one wrote and makes `phosphor pack` refuse the same files; the sniffer
 that tells a source file from bytecode also reads the version byte. Names exist to
 serve a host that compiled the program in-process, which is the only path that has
 them. A program read back from disk answers '' for every name.
+
+**Included files are the one exception, and it is a second format** (2026-12-28). A
+program that uses `include` writes their names after the DATA section and says
+version 2; without them an error in packed code would name a line of nothing. Every
+other program is written as version 1, byte for byte as before, so nothing already
+compiled is refused.
 
 **A compiler temporary is now named with a prefix no script can write.** The old
 names were `__h<n>`, and `PhosphorLexer.IsIdentStart` accepts '_' -- so a program

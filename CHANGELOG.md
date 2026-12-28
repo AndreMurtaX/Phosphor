@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **The interpreter is 3 to 15 times faster** (`python scripts/bench.py`; the table is in
+  [docs/building.md](docs/building.md)). Plain arithmetic, comparisons, variables
+  and array elements are worked in place, and a call finds its function once per
+  call site. Nothing a program prints changes: `tests/probe_fast.lpr` runs the
+  whole suite and a grid of operands both ways. The `.pbc` format is the same. For
+  hosts: `TPhosphorEngine.FastPaths` and `Registry.AddDirect`.
+- **`for ... step` takes any numeric expression**, evaluated once; it had to be a
+  literal (ledger 6).
+- **`regex_replace$(pattern$, text$, with$)`**, with `$1` groups in the replacement
+  ([docs/libraries/regex.md](docs/libraries/regex.md)).
+- **`include "file.bas"`**: a program made of several files
+  ([docs/language-reference.md](docs/language-reference.md#several-files-include)).
+  Relative to the including file, once per file, inside the sandbox. Errors, `erl()`,
+  the new `errfile$()`, breakpoints and both debuggers name the file and its own line.
+  A `.pbc` of such a program is format 2; every other stays format 1, and both are
+  read. For hosts: `OnInclude`, `ErrorFile`, `ErrorPlace` and `LinePlace`.
+- **`phosphor profile <file>`** lists the lines a program spends its instructions and
+  its time on ([docs/debugging.md](docs/debugging.md#where-the-time-goes-phosphor-profile)).
+  For hosts: `Profiling` and `Profile`.
+- **`phosphor serve <file>`**: a web server that runs a BASIC program for each request
+  ([docs/libraries/web.md](docs/libraries/web.md)), with twelve `web_*` functions for
+  the request and the response. By default this machine only, confined to the program's
+  directory, ten seconds a request.
 - **A crypto library** in the engine, always available
   ([docs/libraries/crypto.md](docs/libraries/crypto.md)): `sha256$`, `sha1$`,
   `md5$`, `hmac_sha256$`, `pbkdf2_sha256$`, and `password_hash$` /

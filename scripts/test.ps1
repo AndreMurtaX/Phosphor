@@ -2248,7 +2248,39 @@ if ($aiLinks -ne 4) {
     }
 }
 
+# --- AJ: include, THROUGH THE HOST ----------------------------------------------
+# Which file a message names, a .pbc and a packed program without the sources, the
+# REPL, and both debuggers. tests/suite/110_include.bas pins the language side.
+$ajOut = Join-Path $tmp 'aj.out'
+cmd /c "python `"$root\tests\include_host_test.py`" `"$exe`" > `"$ajOut`" 2>&1"
+$okAJ = ($LASTEXITCODE -eq 0)
+if ($okAJ) { Write-Host 'PASS  AJ:a program of several files runs, compiles, packs and debugs, each line named by its own file' -ForegroundColor Green }
+else {
+    Write-Host 'FAIL  AJ:include through the host' -ForegroundColor Red
+    (Read-Text $ajOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
+}
+
+# --- AK: phosphor profile -------------------------------------------------------
+$akOut = Join-Path $tmp 'ak.out'
+cmd /c "python `"$root\tests\profile_test.py`" `"$exe`" > `"$akOut`" 2>&1"
+$okAK = ($LASTEXITCODE -eq 0)
+if ($okAK) { Write-Host 'PASS  AK:phosphor profile counts what each line ran, and leaves the output alone' -ForegroundColor Green }
+else {
+    Write-Host 'FAIL  AK:phosphor profile' -ForegroundColor Red
+    (Read-Text $akOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
+}
+
+# --- AL: phosphor serve ---------------------------------------------------------
+$alOut = Join-Path $tmp 'al.out'
+cmd /c "python `"$root\tests\serve_test.py`" `"$exe`" > `"$alOut`" 2>&1"
+$okAL = ($LASTEXITCODE -eq 0)
+if ($okAL) { Write-Host 'PASS  AL:phosphor serve answers requests, refuses malformed ones, and outlives its programs and clients' -ForegroundColor Green }
+else {
+    Write-Host 'FAIL  AL:phosphor serve' -ForegroundColor Red
+    (Read-Text $alOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
+}
+
 if ($okA -and $okB -and $okC -and $okD -and $okE -and $okF -and $okG -and $okR1a -and $okR1b -and
     $okH -and $okI -and $okJ -and $okK -and $okL -and $okM -and $okN -and $okO -and
     $okP -and $okQ -and $okR -and $okS -and $okT -and $okU -and $okV -and $okW -and
-    $okX -and $okY -and $okZ -and $okAA -and $okAB -and $okAC -and $okAD -and $okAE -and $okAF -and $okAG -and $okAH -and $okAI) { exit 0 } else { exit 1 }
+    $okX -and $okY -and $okZ -and $okAA -and $okAB -and $okAC -and $okAD -and $okAE -and $okAF -and $okAG -and $okAH -and $okAI -and $okAJ -and $okAK -and $okAL) { exit 0 } else { exit 1 }

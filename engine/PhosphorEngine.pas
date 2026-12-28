@@ -55,13 +55,19 @@ type
     FDbgArmed: Boolean;
     FHostServices: THostServices;
     FErrorLine: Integer;
+    FErrorFile: String;
     FErrorMessage: String;
+    FOnInclude: TPhosphorIncludeFunc;
+    FProfiling: Boolean;
+    FProfile: TProfileLines;
+    FFiles: TPhosphorFiles;    // what the last compiled or loaded program included
     FErrorAtEof: Boolean;
     FErrorUnterminated: Boolean;
     FLastError: TPhosphorError;
     FMaxSteps: Int64;
     FMaxMemoryBytes: Int64;
     FMaxHandles: Int64;
+    FFastPaths: Boolean;
     FMaxOutputBytes: Int64;
     FTimeoutMs: Int64;
     FContainFaults: Boolean;
@@ -88,6 +94,7 @@ type
     FReplProg: TProgram;    // the session's compiled program (all lines so far)
     FReplSource: String;    // every line accepted so far
     FReplPC: Integer;       // first instruction of the NEXT line
+    procedure SetErrorLine(ALine: Integer);
     function CompileSource(const ASource: String; out AProg: TProgram): Boolean;
     procedure ClearErrorState;
     procedure ConfigureVM(AVM: TPhosphorVM);
@@ -193,6 +200,25 @@ type
       never blocks and never faults on a field left nil. }
     property HostServices: THostServices read FHostServices write FHostServices;
     property ErrorLine: Integer read FErrorLine;
+    { The included file ErrorLine is in; '' when it is the program itself. }
+    property ErrorFile: String read FErrorFile;
+    { Where the error is, for a message: `dir/lib.bas:12`. AMain is the path the
+      host knows the program by; an included name is relative to it. }
+    function ErrorPlace(const AMain: String): String;
+    function ErrorPath(const AMain: String): String;      // the same, without the line
+    { The same for a line a SEAM handed the host -- OnBreakpoint, OnDebug -- or one
+      the VM's state window answered: those carry the file inside the number. }
+    function LinePlace(ALine: Integer; const AMain: String): String;
+    procedure SplitLine(ALine: Integer; const AMain: String;
+                        out APath: String; out ALocal: Integer);
+    { Set before Run or RunBytecode to learn what each line of the program cost;
+      Profile then has it, dearest line first, also when the run failed. LinePlace
+      names a line. A profiled run is slower. }
+    property Profiling: Boolean read FProfiling write FProfiling;
+    property Profile: TProfileLines read FProfile;
+    { Install to support `include`. host/console/PhosphorFileInclude.pas is the one
+      the console hosts use. }
+    property OnInclude: TPhosphorIncludeFunc read FOnInclude write FOnInclude;
     property ErrorMessage: String read FErrorMessage;
     { A host reading a line at a time asks this before deciding to wait for more:
       a message about a missing terminator means "unfinished" only if the input
@@ -259,6 +285,10 @@ type
       it. The count is the PROCESS's table (see "Handles are process-wide" in
       docs/embedding.md), which is this run's when one engine runs at a time. }
     property MaxHandles: Int64 read FMaxHandles write FMaxHandles;
+    { True by default. False runs every instruction through the ordinary arm: the
+      same answers, slower. It is what tests/probe_fast.lpr compares against, and
+      the way to ask whether a difference is an optimisation's fault. }
+    property FastPaths: Boolean read FFastPaths write FFastPaths;
     { KEEP THE HOST'S PROCESS ALIVE WHEN THE INTERPRETER TAKES A FAULT.
 
       The ceilings above bound what a script may SPEND. This bounds what a defect
@@ -366,6 +396,12 @@ type
     property DebugVM: TPhosphorVM read FLiveVM;
   end;
 
+{ TPhosphorEngine.SplitLine and LinePlace for a host that used the compiler alone:
+  AFiles is TPhosphorCompiler.IncludeFiles. }
+procedure SplitPlace(const AFiles: TPhosphorFiles; ALine: Integer; const AMain: String;
+  out APath: String; out ALocal: Integer);
+function LinePlace(const AFiles: TPhosphorFiles; ALine: Integer; const AMain: String): String;
+
 implementation
 
 constructor TPhosphorEngine.Create;
@@ -405,6 +441,7 @@ begin
   FMaxSteps := 0;
   FMaxMemoryBytes := 0;
   FMaxHandles := 0;
+  FFastPaths := True;
   FMaxOutputBytes := 0;
   FTimeoutMs := 0;
   FVM := nil;
@@ -498,10 +535,63 @@ end;
 procedure TPhosphorEngine.ClearErrorState;
 begin
   FErrorLine := 0;
+  FErrorFile := '';
   FErrorMessage := '';
   FErrorAtEof := False;
   FErrorUnterminated := False;
   FLastError := NoError();
+end;
+
+{ ALine as the compiler and the VM count it, split into the two properties. }
+procedure TPhosphorEngine.SetErrorLine(ALine: Integer);
+begin
+  FErrorLine := LineInFile(FFiles, ALine);
+  FErrorFile := FileOfLine(FFiles, ALine);
+end;
+
+{ An included file's name is relative to the program's own directory. }
+function PathBeside(const AMain, AFile: String): String;
+begin
+  if AFile = '' then Exit(AMain);
+  if (AFile[1] in ['/', '\']) or ((Length(AFile) > 1) and (AFile[2] = ':')) then
+    Exit(AFile);
+  Result := ExtractFilePath(AMain) + AFile;
+end;
+
+function TPhosphorEngine.ErrorPlace(const AMain: String): String;
+begin
+  Result := ErrorPath(AMain) + ':' + IntToStr(FErrorLine);
+end;
+
+function TPhosphorEngine.ErrorPath(const AMain: String): String;
+begin
+  Result := PathBeside(AMain, FErrorFile);
+end;
+
+procedure SplitPlace(const AFiles: TPhosphorFiles; ALine: Integer; const AMain: String;
+  out APath: String; out ALocal: Integer);
+begin
+  APath := PathBeside(AMain, FileOfLine(AFiles, ALine));
+  ALocal := LineInFile(AFiles, ALine);
+end;
+
+function LinePlace(const AFiles: TPhosphorFiles; ALine: Integer; const AMain: String): String;
+var n: Integer;
+begin
+  SplitPlace(AFiles, ALine, AMain, Result, n);
+  if Result <> '' then Result := Result + ':';
+  Result := Result + IntToStr(n);
+end;
+
+procedure TPhosphorEngine.SplitLine(ALine: Integer; const AMain: String;
+  out APath: String; out ALocal: Integer);
+begin
+  SplitPlace(FFiles, ALine, AMain, APath, ALocal);
+end;
+
+function TPhosphorEngine.LinePlace(ALine: Integer; const AMain: String): String;
+begin
+  Result := PhosphorEngine.LinePlace(FFiles, ALine, AMain);
 end;
 
 { Compile ASource; on failure fill the engine error state and return False. }
@@ -511,11 +601,13 @@ var
 begin
   comp := TPhosphorCompiler.Create();
   try
+    comp.OnInclude := FOnInclude;
     Result := comp.Compile(ASource, AProg);
+    FFiles := comp.IncludeFiles;
     if not Result then
     begin
       FErrorMessage := comp.ErrorMessage;
-      FErrorLine := comp.ErrorLine;
+      SetErrorLine(comp.ErrorLine);
       FErrorAtEof := comp.ErrorAtEndOfInput;
       FErrorUnterminated := comp.ErrorUnterminatedBlock;
       if FErrorLine = 0 then FErrorLine := 1;
@@ -610,8 +702,10 @@ begin
   AVM.MaxSteps := FMaxSteps;
   AVM.MaxOutputBytes := FMaxOutputBytes;
   AVM.TimeoutMs := FTimeoutMs;
+  AVM.Profiling := FProfiling;
   AVM.MaxMemoryBytes := FMaxMemoryBytes;
   AVM.MaxHandles := FMaxHandles;
+  AVM.FastPaths := FFastPaths;
   AVM.ContainFaults := FContainFaults;
   AVM.ProgramPath := FProgramPath;
   AVM.ProgramArgs := Copy(FProgramArgs);
@@ -644,7 +738,7 @@ begin
       begin
         FLastError := vm.LastError;
         FErrorMessage := vm.LastError.Message;
-        FErrorLine := vm.ErrorLine;
+        SetErrorLine(vm.ErrorLine);
         if FErrorLine = 0 then FErrorLine := 1;
         Exit(FErrorLine);
       end;
@@ -658,6 +752,7 @@ begin
       BudgetEnd();
       FLiveVM := savedLive;               // never outlives the VM it points at
       AdoptHandles();   // what it made is this engine's, if nobody claimed since
+      FProfile := vm.ProfileLines();
     end;
   finally
     vm.Free;
@@ -683,6 +778,7 @@ begin
     FLastError := MakeError(peSyntax, err);
     Exit(1);
   end;
+  FFiles := prog.IncludeFiles;
 
   vm := TPhosphorVM.Create();
   try
@@ -694,7 +790,7 @@ begin
       begin
         FLastError := vm.LastError;
         FErrorMessage := vm.LastError.Message;
-        FErrorLine := vm.ErrorLine;
+        SetErrorLine(vm.ErrorLine);
         if FErrorLine = 0 then FErrorLine := 1;
         Exit(FErrorLine);
       end;
@@ -704,6 +800,7 @@ begin
       BudgetEnd();
       FLiveVM := savedLive;               // never outlives the VM it points at
       AdoptHandles();   // what it made is this engine's, if nobody claimed since
+      FProfile := vm.ProfileLines();
     end;
   finally
     vm.Free;
@@ -730,7 +827,7 @@ begin
     begin
       FLastError := FVM.LastError;
       FErrorMessage := FVM.LastError.Message;
-      FErrorLine := FVM.ErrorLine;
+      SetErrorLine(FVM.ErrorLine);
       if FErrorLine = 0 then FErrorLine := 1;
       Finish();
       Exit(FErrorLine);
@@ -794,7 +891,7 @@ begin
   begin
     FLastError := err;
     FErrorMessage := err.Message;
-    FErrorLine := FVM.ErrorLine;
+    SetErrorLine(FVM.ErrorLine);
   end
   else
     { A CALL THAT SUCCEEDED REPORTS NO ERROR, and saying so takes a line because
@@ -893,7 +990,7 @@ begin
     begin
       FLastError := FReplVM.LastError;
       FErrorMessage := FReplVM.LastError.Message;
-      FErrorLine := FReplVM.ErrorLine;
+      SetErrorLine(FReplVM.ErrorLine);
       if FErrorLine = 0 then FErrorLine := 1;
       Result := FErrorLine;
     end

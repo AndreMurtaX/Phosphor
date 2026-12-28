@@ -212,6 +212,19 @@ bash scripts/test-suite.sh -ProveFailure
 harness catches it: a harness nobody has watched fail is not known to be able
 to fail.
 
+**How fast is it?** `python scripts/bench.py` times the programs in `benchmarks/`;
+`--against OTHER.exe` puts a second build beside this one, and `--python` puts
+CPython there. It reports a wrong answer as a failure and never a slow one, so no
+runner calls it. On 2026-12-28, Windows, in milliseconds with start-up taken off:
+
+| program | what it exercises | before the in-place arms | after | CPython 3.13 |
+| --- | --- | ---: | ---: | ---: |
+| `loop` | integer arithmetic, `for` | 3989 | 305 | 224 |
+| `calls` | recursive calls | 1006 | 108 | 32 |
+| `floats` | Double arithmetic | 4487 | 285 | 255 |
+| `arrays` | array elements | 7459 | 562 | 355 |
+| `strings` | library calls | 724 | 250 | 26 |
+
 Every golden is compared **byte for byte**, and a run ends `SUITE OK`,
 `CLASSIC OK`, `PACKAGES OK` and so on. Three traps worth knowing before your
 first red run:

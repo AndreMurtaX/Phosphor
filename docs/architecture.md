@@ -33,6 +33,9 @@ Phosphor/
   engine/                 the library core. Host-agnostic, GUI-free, no I/O of its own.
     PhosphorEngine.pas      public facade (TPhosphorEngine, OnOutput callback).
     PhosphorValue/Errors/Opcodes/Lexer/Compiler/VM/Registry/Handles.pas  the core.
+    PhosphorFast.pas        arithmetic on two stack cells in place, for the VM's fast
+                          arms. PhosphorValue is the definition; this one
+                          declines whatever it is not sure of.
     PhosphorSandbox.pas     the filesystem ceiling: the one place that decides
                           whether a path a script named may be touched. Every
                           library that opens, lists, writes or deletes asks it,
@@ -55,6 +58,7 @@ Phosphor/
   tests/
     skeleton/            day-1 smoke test (hello.bas + golden hello.expected).
     suite/ negative/ classic/ packages/ gui/   the corpora that grew from it.
+  benchmarks/            five programs with known answers; scripts/bench.py times them.
   scripts/
     build.ps1            authoritative build (drives fpc directly).
     test.ps1            build + run + byte-exact golden compare.

@@ -280,6 +280,67 @@ begin
   Result := a.Data[flat];
 end;
 
+{ THE ELEMENT CELL a@[i, ...] NAMES, WHEN EVERYTHING ABOUT IT IS PLAIN: ABase^ is a
+  live array handle and the ACount cells after it are int% indices inside the
+  dimensions. nil for anything else, and the ordinary function then says what was
+  wrong. A dimension came through ArgI32, so an index within it fits one too. }
+function PlainCell(ABase: PPhosphorValue; ACount: Integer; out A: TPhosphorArray): PPhosphorValue;
+var
+  o: TObject;
+  d: Integer;
+  i, flat: Int64;
+begin
+  Result := nil;
+  A := nil;
+  if ABase^.Kind <> vkHandle then Exit;
+  o := HandleObj(ABase^.Hnd);
+  if (o = nil) or (o.ClassType <> TPhosphorArray) then Exit;
+  A := TPhosphorArray(o);
+  if Length(A.Dims) <> ACount then Exit;
+  flat := 0;
+  for d := 0 to ACount - 1 do
+  begin
+    if ABase[d + 1].Kind <> vkInt then Exit;
+    i := ABase[d + 1].Int;
+    if (i < 1) or (i > A.Dims[d]) then Exit;
+    flat := flat * A.Dims[d] + (i - 1);
+  end;
+  Result := @A.Data[flat];
+end;
+
+// t_arr_get in place: (handle, index...) -> the element.
+function d_arr_get(ABase: PPhosphorValue; ACount: Integer): Boolean;
+var
+  a: TPhosphorArray;
+  cell: PPhosphorValue;
+begin
+  cell := PlainCell(ABase, ACount - 1, a);
+  if cell = nil then Exit(False);
+  { A host that kept a pointer to the array may have put anything in it. }
+  if (cell^.Kind = vkDouble) and not IsFiniteD(cell^.Num) then Exit(False);
+  CopyCell(ABase, cell);
+  Result := True;
+end;
+
+// t_arr_set in place: (handle, index..., value) -> the handle, already in ABase^.
+function d_arr_set(ABase: PPhosphorValue; ACount: Integer): Boolean;
+var
+  a: TPhosphorArray;
+  cell, v: PPhosphorValue;
+begin
+  cell := PlainCell(ABase, ACount - 2, a);
+  if cell = nil then Exit(False);
+  v := @ABase[ACount - 1];
+  case a.Kind of
+    akString:  if v^.Kind <> vkString then Exit(False);
+    akPointer: if v^.Kind <> vkHandle then Exit(False);
+  else
+    if not ((v^.Kind = vkInt) or ((v^.Kind = vkDouble) and IsFiniteD(v^.Num))) then Exit(False);
+  end;
+  CopyCell(cell, v);
+  Result := True;
+end;
+
 function t_ndims(const Args: array of TValue; out Err: TPhosphorError): TValue;
 var a: TPhosphorArray;
 begin
@@ -348,6 +409,14 @@ begin
 end;
 
 procedure RegisterArrayFuncs(Reg: TPhosphorRegistry);
+const
+  GetSigs: array[0..2] of String = ('arr_get:@n', 'arr_get:@nn', 'arr_get:@nnn');
+  SetSigs: array[0..8] of String = (
+    'arr_set@:@nn',   'arr_set@:@n$',   'arr_set@:@n@',
+    'arr_set@:@nnn',  'arr_set@:@nn$',  'arr_set@:@nn@',
+    'arr_set@:@nnnn', 'arr_set@:@nnn$', 'arr_set@:@nnn@');
+var
+  i: Integer;
 begin
   Reg.Add('dim@:n',    @t_dim_num);
   Reg.Add('dim@:nn',   @t_dim_num);
@@ -393,6 +462,11 @@ begin
 
   Reg.Add('pointer@:n', @t_pointer);   // fabricate a handle (for negative tests)
   Reg.Add('arr_free:@', @t_arr_free);
+
+  // The bracket sugar is the array access every program writes, so it alone has
+  // an in-place version.
+  for i := 0 to High(GetSigs) do Reg.AddDirect(GetSigs[i], @d_arr_get);
+  for i := 0 to High(SetSigs) do Reg.AddDirect(SetSigs[i], @d_arr_set);
 end;
 
 end.

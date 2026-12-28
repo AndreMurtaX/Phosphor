@@ -2322,4 +2322,26 @@ else
   echo 'SKIP  AI:the contact manager through real links (no xvfb-run on this machine)'
 fi
 
+# --- AJ: include, THROUGH THE HOST ---------------------------------------------
+# See the twin in test.ps1.
+if python3 "$root/tests/include_host_test.py" "$exe" > "$tmpdir/aj.out" 2>&1; then
+  echo 'PASS  AJ:a program of several files runs, compiles, packs and debugs, each line named by its own file'
+else
+  echo 'FAIL  AJ:include through the host'; sed 's/^/        /' "$tmpdir/aj.out"; fail=1
+fi
+
+# --- AK: phosphor profile ------------------------------------------------------
+if python3 "$root/tests/profile_test.py" "$exe" > "$tmpdir/ak.out" 2>&1; then
+  echo 'PASS  AK:phosphor profile counts what each line ran, and leaves the output alone'
+else
+  echo 'FAIL  AK:phosphor profile'; sed 's/^/        /' "$tmpdir/ak.out"; fail=1
+fi
+
+# --- AL: phosphor serve --------------------------------------------------------
+if python3 "$root/tests/serve_test.py" "$exe" > "$tmpdir/al.out" 2>&1; then
+  echo 'PASS  AL:phosphor serve answers requests, refuses malformed ones, and outlives its programs and clients'
+else
+  echo 'FAIL  AL:phosphor serve'; sed 's/^/        /' "$tmpdir/al.out"; fail=1
+fi
+
 exit "$fail"

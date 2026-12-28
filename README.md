@@ -18,7 +18,7 @@ Phosphor runs Plan9Basic's **test oracle**, byte-exact green on Windows *and*
 Linux: 43 of its 45 `tests/suite` files have a counterpart here — 40 under the same
 names, three (`23_archive`, `32_http_offline`, `34_sqlite_full`) under
 `tests/packages` — alongside 27 suite files of Phosphor's own, the negative suite,
-and six opt-in host packages (crt, base64, zip, gzip, http, sqlite).
+and seven opt-in host packages (crt, base64, zip, gzip, http, sqlite, web).
 `18_examples_catalog` is Plan9Basic's own website plumbing and out of scope;
 `11_encoding` is answered for base64 and gzip but not for its regex third.
 
@@ -34,13 +34,14 @@ compile can still answer differently: `instr` returns 0 where Plan9Basic returns
 statements are not in this language at all.
 
 The library surface is narrower in three places, and none of them was written down
-before 2026-09-18: **regex is find and split only** (8 of Plan9Basic's 16 names —
-no `regex_replace$`, `regex_escape$`, `regex_isvalid`), **HTTP speaks GET and
+before 2026-09-18: **regex is find, split and
+replace** (9 of Plan9Basic's 16 names —
+no `regex_escape$`, `regex_isvalid`), **HTTP speaks GET and
 POST**, and Plan9Basic's AI library has no counterpart here. See
 [docs/decisions.md](docs/decisions.md) for what changed on purpose.
 
-**731 built-in functions** are registered across those libraries and
-packages together -- 546 names from `engine/libs` and 181 from `host/packages` -- and
+**745 built-in functions** are registered across those libraries and
+packages together -- 547 names from `engine/libs` and 181 from `host/packages` -- and
 the `phosphor` binary registers all of them, which is why the resolution section below
 points back at this number instead of stating a second one. Every one is exercised by
 a test and listed in the reference -- both held by a gate in the acceptance suite
@@ -322,9 +323,10 @@ level over. `check-boundary.py` joined on 2026-09-15 and made it ten.
 | `host/console/`  | the `phosphor` CLI: run / compile / pack / REPL.                 |
 | `host/gui/`      | the 17 LCL GUI packages under `libs/`, and `phosphorguitest`, the headless runner for the GUI suite. The GUI *host* is `phosphor` itself. |
 | `host/embed/`    | an example of embedding the engine.                              |
-| `host/packages/` | opt-in packages: base64, zip, gzip, http, sqlite, crt.           |
+| `host/packages/` | opt-in packages: base64, zip, gzip, http, sqlite, crt, web.      |
 | `tests/`         | six corpora: `suite` (the oracle), `negative`, `classic`, `packages`, `gui`, `skeleton`, plus the assert library and the Pascal probes. |
 | `examples/`      | runnable example programs — and they are RUN: `test-examples` byte-compares each to a golden (a windowed one is compiled, since the compiler needs no display). |
+| `benchmarks/`    | five small programs with known answers, timed by `scripts/bench.py`. |
 | `scripts/`       | `build`, `test`, `test-suite`, `test-classic`, `test-packages`, `test-gui`, `test-examples` (`.ps1`/`.sh`), and the ten source gates described above.|
 | `docs/`          | the documentation above.                                         |
 

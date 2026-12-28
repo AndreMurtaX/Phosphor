@@ -110,6 +110,9 @@ type
   public
     function Add(const V: TValue): Integer;
     function Get(Index: Integer): TValue;
+    { The constant's own cell, to be read and never written. Unchecked, as Get
+      is, and good only until the next Add, which may move the pool. }
+    function Cell(Index: Integer): PPhosphorValue; inline;
     property Count: Integer read FCount;
   end;
 
@@ -141,6 +144,16 @@ type
     rather than borrowed from the RTL's Types unit on purpose: Types pulls in
     Windows on a 64-bit Windows build, and the engine is dependency-free. }
   TPhosphorLines = array of Integer;
+  TPhosphorFiles = array of String;
+  { What one source line cost in a profiled run. Line as an instruction carries it:
+    see FileOfLine. }
+  TProfileLine = record
+    Line: Integer;
+    Runs: Int64;       // times the line was started
+    Steps: Int64;      // instructions it ran; those of a function it calls are that function's
+    Ms: Int64;         // approximate
+  end;
+  TProfileLines = array of TProfileLine;
 
   TProgram = class
   private
@@ -178,11 +191,13 @@ type
     UserFuncCount: Integer;
     DataPool: array of TValue;      // DATA items, in source order
     DataCount: Integer;
+    { The files the program included, as error messages show them. See FileOfLine. }
+    IncludeFiles: TPhosphorFiles;
     constructor Create;
     destructor Destroy; override;
     function Emit(Op: TOpcode; A, B, Line: Integer): Integer;
     procedure Patch(Index, NewA: Integer);   // set A of an already-emitted instr
-    function Instr(Index: Integer): TInstr;
+    function Instr(Index: Integer): TInstr; inline;
     { ALocalNames is REQUIRED, not defaulted. A default of [] is the unsafe value
       here -- it is what a caller who simply forgot would pass -- and a table that
       lost its names silently is the defect this whole surface exists to close.
@@ -273,6 +288,8 @@ type
       the entry point of each user function rather than by guessing at the shape,
       and a line that also carries a real statement still enters the set. }
     function StoppableLines: TPhosphorLines;
+    { A line of this program as a message says it: `12`, or `12 of lib.bas`. }
+    function LineText(ALine: Integer): String;
     property Count: Integer read FCount;
   end;
 
@@ -294,6 +311,20 @@ function IsTemporaryName(const AName: String): Boolean;
 
 function VerifyOpcodeNumbering: Boolean;
 
+{ ONE NUMBER FOR A LINE IN ANY FILE (2026-12-28). Every instruction carries a line,
+  and so do the debugger, erl() and the .pbc format. A line of the program itself is
+  that number, as it always was. A line of the Nth included file is
+  N * LinesPerFile + line. A program that includes nothing is never split, however
+  long it is. }
+const
+  LinesPerFile = 1000000;
+  MaxIncludes = 2000;      // N * LinesPerFile has to fit an Integer
+
+{ '' for the program itself. }
+function FileOfLine(const AFiles: TPhosphorFiles; ALine: Integer): String;
+{ The line as its own file counts it. }
+function LineInFile(const AFiles: TPhosphorFiles; ALine: Integer): Integer;
+
 implementation
 
 function TConstPool.Add(const V: TValue): Integer;
@@ -303,6 +334,34 @@ begin
   FItems[FCount] := V;
   Result := FCount;
   Inc(FCount);
+end;
+
+function FileOfLine(const AFiles: TPhosphorFiles; ALine: Integer): String;
+var n: Integer;
+begin
+  Result := '';
+  if Length(AFiles) = 0 then Exit;
+  n := ALine div LinesPerFile;
+  if (n >= 1) and (n <= Length(AFiles)) then Result := AFiles[n - 1];
+end;
+
+function LineInFile(const AFiles: TPhosphorFiles; ALine: Integer): Integer;
+begin
+  if Length(AFiles) = 0 then Result := ALine
+  else Result := ALine mod LinesPerFile;
+end;
+
+function TProgram.LineText(ALine: Integer): String;
+var name: String;
+begin
+  Result := IntToStr(LineInFile(IncludeFiles, ALine));
+  name := FileOfLine(IncludeFiles, ALine);
+  if name <> '' then Result := Result + ' of ' + name;
+end;
+
+function TConstPool.Cell(Index: Integer): PPhosphorValue; inline;
+begin
+  Result := @FItems[Index];
 end;
 
 function TConstPool.Get(Index: Integer): TValue;
@@ -342,7 +401,7 @@ begin
   FInstrs[Index].A := NewA;
 end;
 
-function TProgram.Instr(Index: Integer): TInstr;
+function TProgram.Instr(Index: Integer): TInstr; inline;
 begin
   Result := FInstrs[Index];
 end;

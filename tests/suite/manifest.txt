@@ -105,3 +105,6 @@
 105_json_int_round11
 106_typed_array_kind
 107_swap_atomic
+108_for_step_expression
+109_regex_replace
+110_include

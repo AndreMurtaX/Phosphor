@@ -15,6 +15,7 @@
     phosphor --sandbox <dir> <file>  confine every path the script names to <dir>
     phosphor debug [--stop-at-entry] [--break N,N] <file.bas>   step through it
     phosphor profile [--top N] <file>   run it, then list its dearest lines on stderr
+    phosphor serve [--port N] <file>    answer HTTP requests with it
     phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>   compile to portable bytecode
     phosphor pack <in.pbc> <out>     make a standalone executable (stub + payload).
                                      Takes COMPILED bytecode, not source: compile
@@ -92,7 +93,7 @@ uses
   // so the binary builds and runs everywhere; only an actually-called function
   // whose library is absent reports an error, and the rest keep working.
   PhosphorCrtLib, PhosphorBase64Lib, PhosphorZipLib, PhosphorGzipLib,
-  PhosphorHttpLib, PhosphorSqliteLib,
+  PhosphorHttpLib, PhosphorSqliteLib, PhosphorWebLib, PhosphorServe,
   // the standard files, the same in every thread
   PhosphorStdIO,
   // WideToUtf8 / HasUnpairedSurrogate: UTF-16 from the OS, a bad surrogate kept visible
@@ -1107,6 +1108,7 @@ begin
   RegisterGzipFuncs(Reg);
   RegisterHttpFuncs(Reg);
   RegisterSqliteFuncs(Reg);
+  RegisterWebFuncs(Reg);
 end;
 
 procedure RegisterGuiPackages(Reg: TPhosphorRegistry);
@@ -1723,6 +1725,265 @@ begin
     eng.Free;
     host.Free;
     pbc.Free;            // nil for a source run
+  end;
+end;
+
+{ --- `phosphor serve` : one program, run once per HTTP request ----------------
+
+  PhosphorServe has the sockets, PhosphorWebLib what the program sees. This is the
+  middle: an engine per request, confined and bounded.
+
+  THE GUI FUNCTIONS ARE NOT REGISTERED and INPUT reads nothing. A dialog or a prompt
+  would stop the server until somebody walked to the machine. }
+
+type
+  TWebHost = class
+  private
+    FPath: String;
+    FHost: TConsoleHost;
+    FTimeoutMs: Int64;
+    FAddress: String;
+    FOutput: String;          // grown by doubling; FUsed bytes of it are the page
+    FUsed: Integer;
+    procedure Print(const AText: String);
+  public
+    function Answer(AExchange: TWebExchange): String;
+    procedure Listening(APort: Integer);
+  end;
+
+const
+  ServeMaxOutput = 64 * 1024 * 1024;
+  ServeMaxHeap = 512 * 1024 * 1024;
+
+procedure TWebHost.Print(const AText: String);
+begin
+  if AText = '' then Exit;
+  if FUsed + Length(AText) > Length(FOutput) then
+    SetLength(FOutput, (FUsed + Length(AText)) * 2 + 4096);
+  Move(AText[1], FOutput[FUsed + 1], Length(AText));
+  Inc(FUsed, Length(AText));
+end;
+
+procedure TWebHost.Listening(APort: Integer);
+begin
+  Writeln(StdErr, Format('phosphor: serving %s on http://%s:%d/ (Ctrl+C stops it)',
+                         [ExtractFileName(FPath), FAddress, APort]));
+  Flush(StdErr);
+end;
+
+function TWebHost.Answer(AExchange: TWebExchange): String;
+var
+  eng: TPhosphorEngine;
+  idle: TWebExchange;
+  pbc: TBytesStream;
+  source: String;
+  line: Integer;
+  start: QWord;
+begin
+  start := GetTickCount64;
+  idle := WebExchange;
+  WebExchange := AExchange;
+  FUsed := 0;
+  source := '';
+  pbc := nil;
+  eng := nil;
+  try
+    try
+      { Read every time, so that an edited program answers the next request. }
+      if IsBytecode(FPath) then
+      begin
+        pbc := TBytesStream.Create();
+        pbc.LoadFromFile(FPath);
+      end
+      else
+        source := ReadSource(FPath);
+      eng := TPhosphorEngine.Create();
+      BindSandbox(eng);
+      BindHostSeams(eng, FHost, FPath);
+      eng.OnOutput := @Print;
+      eng.OnInput := nil;
+      eng.TimeoutMs := FTimeoutMs;
+      eng.MaxOutputBytes := ServeMaxOutput;
+      eng.MaxMemoryBytes := ServeMaxHeap;
+      RegisterOptInPackages(eng.Registry);
+      if pbc <> nil then line := eng.RunBytecode(pbc) else line := eng.Run(source);
+      if line <> 0 then
+        raise Exception.Create(eng.ErrorPlace(FPath) + ': ' + eng.ErrorMessage);
+      if AExchange.HasFile then Result := AExchange.FileBody
+      else Result := Copy(FOutput, 1, FUsed);
+    except
+      on E: Exception do
+      begin
+        { The reason goes to whoever runs the server, never to the client. }
+        Writeln(StdErr, 'phosphor: ', E.Message);
+        AExchange.Status := 500;
+        AExchange.RespHeaders.Clear();
+        AExchange.SetHeader('Content-Type', 'text/plain; charset=utf-8');
+        Result := '500 Internal Server Error'#10;
+      end;
+    end;
+  finally
+    WebExchange := idle;
+    eng.Free;
+    pbc.Free;
+    if Length(FOutput) > 1024 * 1024 then FOutput := '';
+  end;
+  { The target holds printable ASCII only: the server refused anything else. }
+  Writeln(StdErr, Format('%s %s %s %d %d bytes %d ms', [AExchange.Remote,
+    AExchange.Method, AExchange.Target, AExchange.Status, Length(Result),
+    GetTickCount64 - start]));
+  Flush(StdErr);
+end;
+
+{ `phosphor serve [options] <file>`, from the word after "serve". }
+function ServeCommand: Integer;
+var
+  web: TWebHost;
+  comp: TPhosphorCompiler;
+  prog: TProgram;
+  i, port: Integer;
+  timeout: Int64;
+  arg, path, address: String;
+  open: Boolean;
+
+  function Value(const AWhat: String): String;
+  begin
+    Inc(i);
+    if (i > ArgCount()) or (ArgStr(i) = '') then
+    begin
+      Writeln(StdErr, 'phosphor serve: ', arg, ' needs ', AWhat);
+      Halt(2);
+    end;
+    RefuseBadWord(i, 'the ' + arg + ' value');
+    Result := ArgStr(i);
+  end;
+
+begin
+  port := 8080;
+  timeout := 10000;
+  address := '127.0.0.1';
+  path := '';
+  open := False;
+  i := 2;
+  while i <= ArgCount() do
+  begin
+    arg := ArgStr(i);
+    if arg = '--port' then
+    begin
+      if not TryStrToInt(Value('a port number'), port) or (port < 0) or (port > 65535) then
+      begin
+        Writeln(StdErr, 'phosphor serve: --port wants 0..65535 (0 takes a free one)');
+        Exit(2);
+      end;
+    end
+    else if arg = '--host' then
+    begin
+      if not ServeAddress(Value('an IPv4 address'), address) then
+      begin
+        Writeln(StdErr, 'phosphor serve: --host wants an IPv4 address of this machine');
+        Writeln(StdErr, '  127.0.0.1 serves this machine only; 0.0.0.0 serves the network');
+        Exit(2);
+      end;
+    end
+    else if arg = '--timeout' then
+    begin
+      if not TryStrToInt64(Value('milliseconds'), timeout) or (timeout < 0) then
+      begin
+        Writeln(StdErr, 'phosphor serve: --timeout wants milliseconds (0 is no limit)');
+        Exit(2);
+      end;
+    end
+    else if arg = '--sandbox' then
+    begin
+      if GSandboxGiven then
+      begin
+        Writeln(StdErr, 'phosphor serve: --sandbox is given twice');
+        Exit(2);
+      end;
+      GSandboxDir := Value('a directory');
+      GSandboxGiven := True;
+    end
+    else if arg = '--no-sandbox' then open := True
+    else if (arg = '') or (path <> '') or (arg[1] = '-') then
+    begin
+      Writeln(StdErr, 'phosphor serve: unknown option or a second file: "', arg, '"');
+      Exit(2);
+    end
+    else
+    begin
+      RefuseBadWord(i, 'the program''s file name');
+      path := ExpandFileName(arg);
+    end;
+    Inc(i);
+  end;
+  if open and GSandboxGiven then
+  begin
+    Writeln(StdErr, 'phosphor serve: --sandbox and --no-sandbox contradict each other');
+    Exit(2);
+  end;
+  if path = '' then
+  begin
+    Writeln(StdErr, 'phosphor serve: which file?');
+    Writeln(StdErr, '  phosphor serve [--port N] [--host A] [--timeout MS] [--sandbox DIR | --no-sandbox] <file>');
+    Exit(2);
+  end;
+  if not FileExists(path) then
+  begin
+    Writeln(StdErr, 'phosphor: file not found: ', path);
+    Exit(2);
+  end;
+  GProgramPath := path;
+  if not open then
+  begin
+    if not GSandboxGiven then GSandboxDir := ExtractFilePath(path);
+    GSandboxDir := ExpandFileName(GSandboxDir);
+    GSandboxGiven := True;
+    { So that a relative path in the program is one inside its sandbox, wherever the
+      server was started. }
+    if not SetCurrentDir(GSandboxDir) then
+    begin
+      Writeln(StdErr, 'phosphor serve: no such directory: ', GSandboxDir);
+      Exit(2);
+    end;
+  end;
+
+  { A program that does not compile is said now, not at the first visit. }
+  if not IsBytecode(path) then
+  begin
+    ServeIncludesOf(path);
+    comp := NewCompiler();
+    try
+      if not comp.Compile(ReadSource(path), prog) then
+      begin
+        Writeln(StdErr, Format('phosphor: %s: %s',
+          [LinePlace(comp.IncludeFiles, comp.ErrorLine, path), comp.ErrorMessage]));
+        Exit(1);
+      end;
+      prog.Free;
+    finally
+      comp.Free;
+    end;
+  end;
+
+  web := TWebHost.Create();
+  try
+    web.FPath := path;
+    web.FAddress := address;
+    web.FTimeoutMs := timeout;
+    web.FHost := TConsoleHost.Create('');
+    try
+      ServeForever(address, port, @web.Answer, @web.Listening);
+      Result := 0;
+    except
+      on E: Exception do
+      begin
+        Writeln(StdErr, 'phosphor serve: cannot listen on ', address, ':', port, ': ', E.Message);
+        Result := 2;
+      end;
+    end;
+  finally
+    web.FHost.Free;
+    web.Free;
   end;
 end;
 
@@ -5905,6 +6166,8 @@ begin
 
   // `phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>` -- compile
   // to bytecode and stop.
+  if (ArgCount() >= 1) and (ArgStr(1) = 'serve') then Halt(ServeCommand());
+
   if (ArgCount() >= 1) and (ArgStr(1) = 'compile') then
   begin
     packFlags := 0;   // reused as "--check was given"
@@ -6119,6 +6382,12 @@ begin
       Writeln('              docs/debug-protocol.md are the contract');
       Writeln('       phosphor profile [--top N] <file.bas|file.pbc> [args...]');
       Writeln('              run it, then list on stderr the lines that cost the most');
+      Writeln('       phosphor serve [--port N] [--host A] [--timeout MS]');
+      Writeln('                      [--sandbox DIR | --no-sandbox] <file.bas|file.pbc>');
+      Writeln('              an HTTP server: the program runs once per request and what');
+      Writeln('              it prints is the page. This machine only, on port 8080,');
+      Writeln('              confined to the program''s directory, 10 s a request,');
+      Writeln('              unless told otherwise. docs/libraries/web.md');
       Writeln('       phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>');
       Writeln('              --check warns about function names this host does not');
       Writeln('              have, and about one of no arguments written without');

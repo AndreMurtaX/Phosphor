@@ -21,6 +21,10 @@
 - **`phosphor profile <file>`** lists the lines a program spends its instructions and
   its time on ([docs/debugging.md](docs/debugging.md#where-the-time-goes-phosphor-profile)).
   For hosts: `Profiling` and `Profile`.
+- **`phosphor serve <file>`**: a web server that runs a BASIC program for each request
+  ([docs/libraries/web.md](docs/libraries/web.md)), with twelve `web_*` functions for
+  the request and the response. By default this machine only, confined to the program's
+  directory, ten seconds a request.
 - **A crypto library** in the engine, always available
   ([docs/libraries/crypto.md](docs/libraries/crypto.md)): `sha256$`, `sha1$`,
   `md5$`, `hmac_sha256$`, `pbkdf2_sha256$`, and `password_hash$` /

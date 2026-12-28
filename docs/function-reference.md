@@ -58,10 +58,9 @@ headings came to match neither. Every heading now gives **both**, in this order:
   holds: `mid$` occupies two of them, one per arity, and `dict_set@` four, one per
   value kind it stores.
 
-Across the eighteen engine libraries and the six packages that is **723 names /
-837 registry entries**. `scripts/coverage.py` prints the names column per library
-from the same source, and it gates the 723 where README states it. The entries
-column has no gate: it is counted off the `Reg.Add`/`Reg.AddHost` lines, which is how
+Across the eighteen engine libraries and the seven packages that is **745 names**. `scripts/coverage.py` prints the names column per library
+from the same source, and it gates the 745 where README states it. The entries
+in the headings have no gate, so this page gives no total of them: they are counted off the `Reg.Add`/`Reg.AddHost` lines, which is how
 four of the headings below were found to be wrong under *either* reading.
 
 ### Engine built-ins vs opt-in packages
@@ -70,10 +69,10 @@ The **engine built-ins are always present** — the eighteen libraries below reg
 themselves when a `TPhosphorEngine` is created, so any host (the console
 `phosphor`, the embedding host, the test runner) has them.
 
-The **six packages are opt-in**: a host must call each package's register function,
+The **seven packages are opt-in**: a host must call each package's register function,
 and an embedder is free to call none. The shipped `phosphor` console host calls
-**all six** — its `RegisterAllPackages` (host/console/phosphor.lpr) registers Crt,
-Base64, Zip, Gzip, Http and Sqlite on every path, before it decides anything about a
+**all seven** — its `RegisterAllPackages` (host/console/phosphor.lpr) registers Crt,
+Base64, Zip, Gzip, Http, Sqlite and Web on every path, before it decides anything about a
 display — so from the command line they are all present, and so are they in a
 windowed program, since `phosphor` is the GUI host too. A host you write yourself
 decides for itself. Http and Sqlite additionally need an external runtime (OpenSSL, SQLite)
@@ -920,7 +919,7 @@ leaves empty — so **an absent service returns the empty answer, never faults**
 | `pastetext$() → str` | read the host clipboard; its text, or `""` with no service |
 | `strerror() → num` | the last host-services error code (0 clear; non-zero after a clipboard call found no service) |
 
-## Err — error handling (5 names / 5 registry entries)
+## Err — error handling (6 names / 6 registry entries)
 
 The BASIC-visible face of the `ON ERROR` handler. `err`/`errmsg$`/`erl`/`errfile$`/`err_clear`
 read the executing VM's caught-error state; `error` lets a program raise its own
@@ -1053,6 +1052,27 @@ recorded in `zip_error()`.
 | `zip_close(z@) → num` | flush (a writer) / release and free |
 | `zip_quick(src$, zip$) → num` | archive one file by its bare name |
 | `zip_error() → num` | the last zip op's status (0 = clean) |
+
+## Web — answering HTTP requests (12 names / 13 registry entries)
+
+The request a program is answering under `phosphor serve`, and its response. Outside a
+server the request is empty and the response goes nowhere. See
+[libraries/web.md](libraries/web.md).
+
+| function | description |
+| --- | --- |
+| `web_method$() → str` | the method; `""` outside a server |
+| `web_path$() → str` | the decoded path |
+| `web_query$([name$]) → str` | the whole query, or one decoded field |
+| `web_form$(name$) → str` | one field of a url-encoded form |
+| `web_header$(name$) → str` | a request header |
+| `web_cookie$(name$) → str` | a cookie |
+| `web_body$() → str` | the body |
+| `web_remote$() → str` | the client's address |
+| `web_status(n) → num` | set the status (200–599); answers the previous one |
+| `web_setheader(name$, value$) → num` | set a response header; answers how many there are |
+| `web_redirect(url$) → num` | `303` to `url$` |
+| `web_file(path$) → num` | send a file; its size, or `-1` |
 
 ## Gzip — gzip compression (8 names / 10 registry entries)
 

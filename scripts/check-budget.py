@@ -328,6 +328,21 @@ ALLOWED = {
     'PhosphorFileInclude.pas:TFileIncludes.Load':
         'runs in the compiler, before a budget exists, once per include statement; '
         'the scan is of the file name written in the source',
+    'PhosphorWebLib.pas:WebDecode':
+        'a decode is never longer than what it decodes, one pass; web_query$ and '
+        'web_form$ charge the text before they come here',
+    # ---- phosphor serve: the server's side, which no script reaches ----------------
+    'PhosphorServe.pas:TConnection.ParseHead':
+        'one request head, at most ServeMaxHead bytes, on the connection\'s own thread',
+    'PhosphorServe.pas:TConnection.ReadRequest':
+        'the head is refused past ServeMaxHead, the body past ServeMaxBody, and both '
+        'past the connection\'s deadline',
+    'PhosphorServe.pas:TConnection.Respond':
+        'one line per response header, and web_setheader refuses the 201st',
+    'PhosphorServe.pas:TListener.Execute':
+        'the accept loop: it runs for as long as the server does',
+    'PhosphorServe.pas:ServeForever':
+        'the request loop, the same; each program it runs has a budget of its own',
     'PhosphorHttpLib.pas:DoUrlDecode':
         'a decode is never longer than what it decodes',
     'PhosphorHttpLib.pas:THostCheckedHandler.Connect':

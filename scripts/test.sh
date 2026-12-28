@@ -2337,4 +2337,11 @@ else
   echo 'FAIL  AK:phosphor profile'; sed 's/^/        /' "$tmpdir/ak.out"; fail=1
 fi
 
+# --- AL: phosphor serve --------------------------------------------------------
+if python3 "$root/tests/serve_test.py" "$exe" > "$tmpdir/al.out" 2>&1; then
+  echo 'PASS  AL:phosphor serve answers requests, refuses malformed ones, and outlives its programs and clients'
+else
+  echo 'FAIL  AL:phosphor serve'; sed 's/^/        /' "$tmpdir/al.out"; fail=1
+fi
+
 exit "$fail"

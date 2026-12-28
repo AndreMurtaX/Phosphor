@@ -360,6 +360,21 @@ function Utf8Char(ACode: Integer): String;
   IsFiniteD says "an ordinary number": neither NaN nor +/-Infinity. IsNanD
   separates the two cases when a caller needs different words for them. Neither
   ever raises, for any of the 2^64 bit patterns a Double can hold. }
+{ IS THIS "ACCESS VIOLATION" REALLY AN ARITHMETIC FAULT? Only ever True on Apple
+  silicon. There an unmasked floating-point trap arrives as SIGILL, not SIGFPE,
+  and FPC (rtl/darwin/aarch64/sighnd.inc) turns SIGILL into run-time error 216,
+  which SysUtils raises as EAccessViolation. Everything here that tells a value
+  error from damaged memory by the exception's class would read it backwards: a
+  catchable error on Windows and Linux would end the program on a Mac.
+
+  The INSTRUCTION settles it. Bits 27..25 of an A64 instruction are 111 for
+  "data processing, scalar floating point and SIMD", and nothing in that group
+  touches memory; every load and store is in another. So a fault at one of those
+  is arithmetic, whatever the class says. Ask from inside the except block that
+  caught E: it reads ExceptAddr. }
+function IsFpuTrap(E: Exception): Boolean;
+{ E's message, or the one Intel gives when E is such a trap. }
+function FaultText(E: Exception): String;
 function IsFiniteD(const D: Double): Boolean;
 function IsNanD(const D: Double): Boolean;
 { True unless V is a vkDouble holding a non-finite Double. Every other kind --
@@ -500,6 +515,33 @@ end;
 procedure SetNanNarrowed(AValue: Boolean);
 begin
   FNanNarrowed := AValue;
+end;
+
+function IsFpuTrap(E: Exception): Boolean;
+{$IF defined(DARWIN) and defined(CPUAARCH64)}
+var
+  at: PtrUInt;
+begin
+  Result := False;
+  if not (E is EAccessViolation) then Exit;
+  at := PtrUInt(ExceptAddr);
+  if (at = 0) or ((at and 3) <> 0) then Exit;
+  try
+    Result := ((PLongWord(at)^ shr 25) and 7) = 7;
+  except
+    Result := False;     // the program jumped to an address that is not code
+  end;
+end;
+{$ELSE}
+begin
+  Result := False;
+end;
+{$ENDIF}
+
+function FaultText(E: Exception): String;
+begin
+  if IsFpuTrap(E) then Result := 'Invalid floating point operation'
+  else Result := E.Message;
 end;
 
 function IsFiniteD(const D: Double): Boolean;
@@ -746,6 +788,17 @@ begin
     Result := MakeError(peDivByZero, 'division by zero in ' + AOp)
   else if E is EInvalidOp then
     Result := MakeError(peRuntime, AOp + ' has no numeric result')
+  else if E is EAccessViolation then
+  begin
+    { An IsFpuTrap, which does not say which kind it was. The operators refuse a
+      non-finite operand and a zero divisor before they compute, so what is left
+      is an overflow -- except for mod, whose result is never larger than its
+      operands. }
+    if AOp = 'mod' then
+      Result := MakeError(peRuntime, AOp + ' has no numeric result')
+    else
+      Result := MakeError(peIntOverflow, 'floating point overflow in ' + AOp);
+  end
   else
     Result := MakeError(peRuntime, AOp + ' could not be computed: ' + E.Message);
 end;
@@ -1758,6 +1811,8 @@ begin
   except
     on E: EMathError do Result := TrappedInOperator('unary minus', E, R);
     on E: EIntError  do Result := TrappedInOperator('unary minus', E, R);
+    {$IFDEF DARWIN}on E: EAccessViolation do
+      if IsFpuTrap(E) then Result := TrappedInOperator('unary minus', E, R) else raise;{$ENDIF}
   end;
 end;
 
@@ -1799,6 +1854,8 @@ begin
   except
     on E: EMathError do Result := TrappedInOperator('+', E, R);
     on E: EIntError  do Result := TrappedInOperator('+', E, R);
+    {$IFDEF DARWIN}on E: EAccessViolation do
+      if IsFpuTrap(E) then Result := TrappedInOperator('+', E, R) else raise;{$ENDIF}
   end;
 end;
 
@@ -1855,6 +1912,8 @@ begin
   except
     on E: EMathError do Result := TrappedInOperator('-', E, R);
     on E: EIntError  do Result := TrappedInOperator('-', E, R);
+    {$IFDEF DARWIN}on E: EAccessViolation do
+      if IsFpuTrap(E) then Result := TrappedInOperator('-', E, R) else raise;{$ENDIF}
   end;
 end;
 
@@ -1881,6 +1940,8 @@ begin
   except
     on E: EMathError do Result := TrappedInOperator('*', E, R);
     on E: EIntError  do Result := TrappedInOperator('*', E, R);
+    {$IFDEF DARWIN}on E: EAccessViolation do
+      if IsFpuTrap(E) then Result := TrappedInOperator('*', E, R) else raise;{$ENDIF}
   end;
 end;
 
@@ -1901,6 +1962,8 @@ begin
   except
     on E: EMathError do Result := TrappedInOperator('/', E, R);
     on E: EIntError  do Result := TrappedInOperator('/', E, R);
+    {$IFDEF DARWIN}on E: EAccessViolation do
+      if IsFpuTrap(E) then Result := TrappedInOperator('/', E, R) else raise;{$ENDIF}
   end;
 end;
 
@@ -1929,6 +1992,8 @@ begin
   except
     on E: EMathError do Result := TrappedInOperator('\', E, R);
     on E: EIntError  do Result := TrappedInOperator('\', E, R);
+    {$IFDEF DARWIN}on E: EAccessViolation do
+      if IsFpuTrap(E) then Result := TrappedInOperator('\', E, R) else raise;{$ENDIF}
   end;
 end;
 
@@ -2045,6 +2110,8 @@ begin
   except
     on E: EMathError do Result := TrappedInOperator('mod', E, R);
     on E: EIntError  do Result := TrappedInOperator('mod', E, R);
+    {$IFDEF DARWIN}on E: EAccessViolation do
+      if IsFpuTrap(E) then Result := TrappedInOperator('mod', E, R) else raise;{$ENDIF}
   end;
 end;
 
@@ -2134,6 +2201,8 @@ begin
   except
     on E: EMathError do Result := TrappedInOperator('^', E, R);
     on E: EIntError  do Result := TrappedInOperator('^', E, R);
+    {$IFDEF DARWIN}on E: EAccessViolation do
+      if IsFpuTrap(E) then Result := TrappedInOperator('^', E, R) else raise;{$ENDIF}
   end;
 end;
 

@@ -12,6 +12,7 @@ root="$(dirname "$here")"
 # able to fail on Windows and never on Linux, and `bash scripts/test.sh
 # -ProveFailure` printed the ordinary all-PASS run.
 . "$here/lib/runner.sh"
+. "$here/lib/platform.sh"
 runner_args "test.sh" prove "$@"
 
 bash "$here/build.sh"
@@ -21,7 +22,7 @@ bas="$root/tests/skeleton/hello.bas"
 expected="$root/tests/skeleton/hello.expected"
 outA="$(mktemp)"; outB="$(mktemp)"; outC="$(mktemp)"; outD="$(mktemp)"
 pbc="$(mktemp -u).pbc"; packed="$(mktemp -u).run"; packedD="$(mktemp -u).nc.run"
-trap 'rm -f "$outA" "$outB" "$outC" "$outD" "$pbc" "$packed" "$packedD"' EXIT
+trap 'code=$?; rm -f "$outA" "$outB" "$outC" "$outD" "$pbc" "$packed" "$packedD"; runner_ended $code' EXIT
 
 echo
 "$exe" run "$bas" --out "$outA"                 # A: --out file path
@@ -53,7 +54,7 @@ provetmp=""
 cmpto="$expected"
 if [ "$runner_prove" -eq 1 ]; then
   provetmp="$(mktemp)"; cmpto="$provetmp"
-  trap 'rm -f "$outA" "$outB" "$outC" "$outD" "$pbc" "$packed" "$packedD" "$provetmp"' EXIT
+  trap 'code=$?; rm -f "$outA" "$outB" "$outC" "$outD" "$pbc" "$packed" "$packedD" "$provetmp"; runner_ended $code' EXIT
   cp "$expected" "$cmpto"
   b0="$(od -An -tu1 -N1 "$expected" | tr -d ' ')"
   printf "$(printf '\\%03o' "$((b0 ^ 0x20))")" | dd of="$cmpto" bs=1 seek=0 count=1 conv=notrunc 2>/dev/null
@@ -70,9 +71,23 @@ if cmp -s "$outD" "$cmpto"; then echo "PASS  D:packed-noconsole ($(wc -c <"$outD
 else echo "FAIL  D:packed-noconsole"; fail=1; fi
 
 # The trailer has to be the VERSIONED one, or there is nowhere for a flag to live.
+#
+# ON macOS THE TRAILER IS NOT THE LAST THING IN THE FILE: the signature is, and the
+# kernel kills a binary whose signature does not match. So a file is read, and
+# damaged, with the signature taken off, and signed again before it is run: what
+# a damaged file meets there is this host's check, as elsewhere, not the kernel's.
+unsigned() {  # from to
+  cp "$1" "$2"
+  if [ "$(uname -s)" = Darwin ]; then codesign --remove-signature "$2"; fi
+}
+sign_again() {  # files...
+  if [ "$(uname -s)" = Darwin ]; then codesign --force --sign - "$@" 2>/dev/null; fi
+}
 okE=0
 for f in "$packed" "$packedD"; do
-  m="$(tail -c 8 "$f")"
+  unsigned "$f" "$f.plain"
+  m="$(tail -c 8 "$f.plain")"
+  rm -f "$f.plain"
   if [ "$m" != "PHOSPBC2" ]; then
     echo "FAIL  trailer: $(basename "$f") ends with '$m', wanted 'PHOSPBC2'"; okE=1; fail=1
   fi
@@ -154,7 +169,7 @@ hidir="$(mktemp -d)"; mkdir -p "$hidir/adir"
 # Re-declare the trap rather than adding one: a second `trap ... EXIT` REPLACES
 # the first, and silently leaking every file the earlier one was cleaning up is
 # not a trade this script should make for a temp directory.
-trap 'rm -f "$outA" "$outB" "$outC" "$outD" "$pbc" "$packed" "$packedD" "$provetmp"; rm -rf "$hidir"' EXIT
+trap 'code=$?; rm -f "$outA" "$outB" "$outC" "$outD" "$pbc" "$packed" "$packedD" "$provetmp"; rm -rf "$hidir"; runner_ended $code' EXIT
 
 check_unwritable() {  # verb infile shape target
   local verb="$1" infile="$2" shape="$3" target="$4" out code
@@ -193,35 +208,39 @@ printf '%s\n' 'println "a second program, with different bytes and a different l
 "$exe" compile "$basB" "$pbcB"
 "$exe" pack "$pbcB" "$exeB"
 
-sizeA="$(wc -c < "$packed")"
+plainA="$hidir/plainA"; plainB="$hidir/plainB"
+unsigned "$packed" "$plainA"
+unsigned "$exeB" "$plainB"
+sizeA="$(wc -c < "$plainA")"
 dmg1="$hidir/damaged_trailer";  dmg2="$hidir/damaged_cksum";  dmg3="$hidir/damaged_flags"
 # B's whole trailer on A's body: a different offset, size and checksum.
-head -c $((sizeA - 32)) "$packed" > "$dmg1"
-tail -c 32 "$exeB"               >> "$dmg1"
+head -c $((sizeA - 32)) "$plainA" > "$dmg1"
+tail -c 32 "$plainB"               >> "$dmg1"
 # Only B's checksum word, so nothing but the checksum is wrong. `tail | head`
 # would SIGPIPE tail the moment head had its four bytes, and under `pipefail`
 # that aborts this whole script -- so the slice goes through a file.
-head -c $((sizeA - 16)) "$packed" > "$dmg2"
-tail -c 16 "$exeB"                > "$hidir/tail16"
+head -c $((sizeA - 16)) "$plainA" > "$dmg2"
+tail -c 16 "$plainB"                > "$hidir/tail16"
 head -c 4 "$hidir/tail16"        >> "$dmg2"
-tail -c 12 "$packed"             >> "$dmg2"
+tail -c 12 "$plainA"             >> "$dmg2"
 # Flag bits this build has never defined: it cannot honour what the file asks
 # for, and running it anyway while ignoring the request is the same silence.
-head -c $((sizeA - 12)) "$packed" > "$dmg3"
+head -c $((sizeA - 12)) "$plainA" > "$dmg3"
 printf '\377\377\377\377'        >> "$dmg3"
-tail -c 8 "$packed"              >> "$dmg3"
+tail -c 8 "$plainA"              >> "$dmg3"
 # AN OFFSET AND A SIZE WHOSE SUM OVERFLOWS (round 2, 2026-10-09) -- the twin of
 # test.ps1's dmg4/dmg5, whose comment has the arithmetic. Little-endian Int64s:
 # 2^63-1 is ff x7 then 7f; 1 is 01 then seven zero bytes. A's own checksum,
 # flags and magic follow, so only the two fields under test are wrong.
 dmg4="$hidir/damaged_offwrap";  dmg5="$hidir/damaged_sizwrap"
-head -c $((sizeA - 32)) "$packed" > "$dmg4"
+head -c $((sizeA - 32)) "$plainA" > "$dmg4"
 printf '\377\377\377\377\377\377\377\177\001\000\000\000\000\000\000\000' >> "$dmg4"
-tail -c 16 "$packed"             >> "$dmg4"
-head -c $((sizeA - 32)) "$packed" > "$dmg5"
+tail -c 16 "$plainA"             >> "$dmg4"
+head -c $((sizeA - 32)) "$plainA" > "$dmg5"
 printf '\001\000\000\000\000\000\000\000\377\377\377\377\377\377\377\177' >> "$dmg5"
-tail -c 16 "$packed"             >> "$dmg5"
+tail -c 16 "$plainA"             >> "$dmg5"
 chmod +x "$dmg1" "$dmg2" "$dmg3" "$dmg4" "$dmg5"
+sign_again "$dmg1" "$dmg2" "$dmg3" "$dmg4" "$dmg5"
 
 okJ=0
 check_refused() {  # path what
@@ -287,11 +306,12 @@ else echo "FAIL  K:a file with no trailer magic no longer behaves as the CLI"; f
 #    Each shape asserts its own REASON, not just "corrupt": a refusal that fired
 #    for the wrong branch would pass a message-blind check while proving nothing.
 trunc4="$hidir/trunc4"; trunc1="$hidir/trunc1"; nomagic="$hidir/nomagic"
-head -c $((sizeA - 4)) "$packed" > "$trunc4"
-head -c $((sizeA - 1)) "$packed" > "$trunc1"
+head -c $((sizeA - 4)) "$plainA" > "$trunc4"
+head -c $((sizeA - 1)) "$plainA" > "$trunc1"
 # The magic overwritten IN PLACE: the same length, so only the mark can tell.
-head -c $((sizeA - 8)) "$packed" > "$nomagic"; printf 'XXXXXXXX' >> "$nomagic"
+head -c $((sizeA - 8)) "$plainA" > "$nomagic"; printf 'XXXXXXXX' >> "$nomagic"
 chmod +x "$trunc4" "$trunc1" "$nomagic"
+sign_again "$nomagic"      # a truncated Mach-O cannot be signed
 
 okL=0
 check_refused_because() {  # path what needle
@@ -307,8 +327,17 @@ check_refused_because() {  # path what needle
   echo "        $2: exit $code, said '$out'"
   return 1
 }
-check_refused_because "$trunc4"  "truncated by 4"             truncated   || okL=1
-check_refused_because "$trunc1"  "truncated by 1"             truncated   || okL=1
+check_truncated() {  # path what
+  local out code
+  if [ "$(uname -s)" != Darwin ]; then check_refused_because "$1" "$2" truncated; return; fi
+  # macOS never starts it: SIGKILL (137), and no prompt either.
+  if out="$("$1" < /dev/null 2>&1)"; then code=0; else code=$?; fi
+  if [ "$code" -eq 137 ] && [[ "$out" != *REPL* ]]; then return 0; fi
+  echo "        $2: exit $code, said '$out'"
+  return 1
+}
+check_truncated "$trunc4"  "truncated by 4" || okL=1
+check_truncated "$trunc1"  "truncated by 1" || okL=1
 check_refused_because "$nomagic" "magic overwritten in place" overwritten || okL=1
 
 # AND THE MIRROR OF L, or the length check would be free to refuse everything: an
@@ -726,7 +755,7 @@ else echo 'FAIL  P:a breakpoint reports to nobody, reports onto stdout, or repor
 #      being true.
 okQ=0
 dbgdir="$(mktemp -d)"
-trap 'rm -rf "$dbgdir"' EXIT
+trap 'code=$?; rm -rf "$dbgdir"; runner_ended $code' EXIT
 printf '%s\n' 'total = 0' 'function dobro(n) local r' '  r = n * 2' '  return r' 'endfunction' 'for i = 1 to 3' '  total = total + dobro(i)' 'next' 'println "total="; total' > "$dbgdir/q.bas"
 
 # 1. no terminal: runs to completion, says why once, exit 0
@@ -813,7 +842,7 @@ if [ "$okQ" -eq 0 ]; then echo 'PASS  Q:phosphor debug (steps, names frames and 
 else echo 'FAIL  Q:the debugger waits with no terminal, cannot name what it stopped in, or moves the program'; fail=1; fi
 
 tmpdir="$(mktemp -d)"
-trap 'rm -rf "$tmpdir"' EXIT
+trap 'code=$?; rm -rf "$tmpdir"; runner_ended $code' EXIT
 
 # --- R: the debug protocol -----------------------------------------------------
 # `phosphor debug --port N` speaks docs/debug-protocol.md (PhosphorIDE) over
@@ -1042,8 +1071,8 @@ else echo "FAIL  W:a thread's standard files are not the main thread's"; fail=1;
 # same on a headless box and on one with somebody logged in. Without xvfb-run
 # the block says SKIP and why -- it does not pass. Three cases here; closing a
 # window from outside needs a tool this machine does not have.
-if command -v xvfb-run > /dev/null 2>&1; then
-  if xvfb-run -a python3 "$root/tests/gui_pack_test.py" "$exe" > "$tmpdir/x.out" 2>&1
+if platform_display; then
+  if "${guirun[@]}" python3 "$root/tests/gui_pack_test.py" "$exe" > "$tmpdir/x.out" 2>&1
   then xcode=0; else xcode=$?; fi
   xtally=$(grep -o 'PASS [0-9]* *FAIL [0-9]*' "$tmpdir/x.out" | tail -1)
   if [ "$xcode" -eq 0 ]; then
@@ -1054,7 +1083,7 @@ if command -v xvfb-run > /dev/null 2>&1; then
     fail=1
   fi
 else
-  echo 'SKIP  X:a packed GUI application (no xvfb-run on this machine)'
+  echo 'SKIP  X:a packed GUI application (no display to give it: see scripts/lib/platform.sh)'
 fi
 
 # --- Y: chdir("") WITH NO SANDBOX IN FORCE --------------------------------------
@@ -1110,7 +1139,9 @@ if [ "$zcode" -ne 2 ] || [[ "$zout" != *'--out is given twice'* ]] || [ -e "$zdi
 # Z3. --out naming the program: five spellings of one file.
 ln "$zdir/job.bas" "$zdir/hard.bas"
 ln -s "$zdir/job.bas" "$zdir/soft.bas"
-for sp in job.bas ./cage/../job.bas "$zdir/job.bas" hard.bas soft.bas; do
+# (JOB.BAS is one more where the disk folds case, as macOS's does.)
+folded=''; [ -e "$zdir/JOB.BAS" ] && folded=JOB.BAS
+for sp in job.bas ./cage/../job.bas "$zdir/job.bas" hard.bas soft.bas $folded; do
   z_run --out "$sp" job.bas
   if [ "$zcode" -ne 2 ] || [[ "$zout" != *'names the program'* ]] || ! cmp -s "$zdir/job.bas" "$zdir/job.bas.orig"; then
     z_fail "--out $sp job.bas"
@@ -1118,8 +1149,9 @@ for sp in job.bas ./cage/../job.bas "$zdir/job.bas" hard.bas soft.bas; do
   fi
 done
 # ...and the documented cases still work: another file is written -- JOB.BAS
-# among them, which on this filesystem is another file.
-for sp in real.txt JOB.BAS; do
+# among them, where the disk says that is another file.
+other=JOB.BAS; [ -n "$folded" ] && other=''
+for sp in real.txt $other; do
   rm -f "$zdir/$sp"
   z_run --out "$sp" job.bas
   if [ "$zcode" -ne 0 ] || [ ! -e "$zdir/$sp" ] || [[ "$(cat "$zdir/$sp")" != *SECRET-OUTPUT* ]] \
@@ -1283,7 +1315,7 @@ if adgot="$("$exe" "$adp" --sandbx cage < /dev/null 2>&1)"; then adcode=0; else 
 # a packed application's whole command line is the program's
 if "$exe" compile "$adp" "$tmpdir/args.pbc" > /dev/null 2>&1 && "$exe" pack "$tmpdir/args.pbc" "$tmpdir/argsapp" > /dev/null 2>&1; then
   if adgot="$("$tmpdir/argsapp" --sandbox x < /dev/null 2>&1)"; then adcode=0; else adcode=$?; fi
-  [ "$adcode" -eq 0 ] && [ "$adgot" = "$(printf '%s\n' 2 "$tmpdir/argsapp" --sandbox x 78)" ] || ad_fail "a packed application: exit $adcode, got '$adgot'"
+  [ "$adcode" -eq 0 ] && [ "$adgot" = "$(printf '%s\n' 2 "$(cd "$tmpdir" && pwd -P)/argsapp" --sandbox x 78)" ] || ad_fail "a packed application: exit $adcode, got '$adgot'"
 else ad_fail "could not compile and pack args.bas"; fi
 # the debugger passes them on too
 if adgot="$(printf 'c\n' | "$exe" debug "$adp" d1 -- --d2 2>/dev/null)"; then adcode=0; else adcode=$?; fi
@@ -1370,13 +1402,13 @@ printf '%s\n' '    form_close@(dlg@)' >> "$tmpdir/modal.bas"
 printf '%s\n' '  endif' >> "$tmpdir/modal.bas"
 printf '%s\n' '  return 0' >> "$tmpdir/modal.bas"
 printf '%s\n' 'endfunction' >> "$tmpdir/modal.bas"
-if command -v xvfb-run > /dev/null 2>&1; then
-  if aegot="$(timeout 60 xvfb-run -a "$exe" "$tmpdir/modal.bas" < /dev/null 2>&1)"; then aecode=0; else aecode=$?; fi
+if platform_display; then
+  if aegot="$(timeout 60 "${guirun[@]}" "$exe" "$tmpdir/modal.bas" < /dev/null 2>&1)"; then aecode=0; else aecode=$?; fi
   if [ "$aecode" -eq 0 ] && [ "$(printf '%s' "$aegot" | tr -d '\r')" = "1 2 typed 0" ]; then
     echo 'PASS  AE:a real modal form waits, runs its handlers inside, and answers 1 for OK and 2 for a close'
   else echo "FAIL  AE:a real modal form: exit $aecode, want '1 2 typed 0', got '$aegot'"; fail=1; fi
 else
-  echo 'SKIP  AE:a real modal form (no xvfb-run on this machine)'
+  echo 'SKIP  AE:a real modal form (no display to give it: see scripts/lib/platform.sh)'
 fi
 
 # --- AF: A MODAL SESSION INSIDE A REAL MESSAGE LOOP ----------------------------
@@ -1456,16 +1488,16 @@ printf '%s\n' 'function on_t(s@)' >> "$tmpdir/afend.bas"
 printf '%s\n' '  end' >> "$tmpdir/afend.bas"
 printf '%s\n' '  return 0' >> "$tmpdir/afend.bas"
 printf '%s\n' 'end function' >> "$tmpdir/afend.bas"
-if command -v xvfb-run > /dev/null 2>&1; then
+if platform_display; then
   okAF=0
-  if afgot="$(timeout 60 xvfb-run -a "$exe" "$tmpdir/afloop.bas" < /dev/null 2>&1)"; then afcode=0; else afcode=$?; fi
+  if afgot="$(timeout 60 "${guirun[@]}" "$exe" "$tmpdir/afloop.bas" < /dev/null 2>&1)"; then afcode=0; else afcode=$?; fi
   [ "$afcode" -eq 0 ] && [ "$(printf '%s' "$afgot" | tr -d '\r')" = "1 0 1 full" ] || { echo "FAIL  AF:the modal in a loop: exit $afcode, want '1 0 1 full', got '$afgot'"; okAF=1; }
-  if afgot="$(timeout 60 xvfb-run -a "$exe" "$tmpdir/afend.bas" < /dev/null 2>&1)"; then afcode=0; else afcode=$?; fi
+  if afgot="$(timeout 60 "${guirun[@]}" "$exe" "$tmpdir/afend.bas" < /dev/null 2>&1)"; then afcode=0; else afcode=$?; fi
   [ "$afcode" -eq 0 ] && [ "$(printf '%s' "$afgot" | tr -d '\r' | head -1)" = "before" ] && [[ "$afgot" != *'not reached'* ]] || { echo "FAIL  AF:END inside a modal: exit $afcode, got '$afgot'"; okAF=1; }
   if [ "$okAF" -eq 0 ]; then echo 'PASS  AF:a modal in a real loop: no timer re-entry, OK does not end app_run, END ends the program'
   else fail=1; fi
 else
-  echo 'SKIP  AF:a modal in a real loop (no xvfb-run on this machine)'
+  echo 'SKIP  AF:a modal in a real loop (no display to give it: see scripts/lib/platform.sh)'
 fi
 
 # --- AG: ROUND 6, THE MODAL SESSION AGAIN, IN A REAL LOOP ---------------------
@@ -2024,14 +2056,14 @@ printf '%s\n' 'paintbox_onpaint@(pb@, "on_paint")' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'control_parent@(inner@, pnl@)' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'control_visible@(inner@, 1)' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'form_show@(main@)' >> "$tmpdir/agreshow.bas"
-printf '%s\n' 'paints = 0' >> "$tmpdir/agreshow.bas"
+printf '%s\n' 'paints = 0' 'painted = 0' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'ticks = 0' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 't@ = timer@()' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'timer_interval@(t@, 100)' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'timer_ontimer@(t@, "on_t")' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'timer_enabled@(t@, 1)' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'app_run()' >> "$tmpdir/agreshow.bas"
-printf '%s\n' 'println "app_run ended at tick " + str$(ticks) + ", painted " + str$(paints)' >> "$tmpdir/agreshow.bas"
+printf '%s\n' 'println "app_run ended at tick " + str$(ticks) + ", painted " + str$(painted)' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'end' >> "$tmpdir/agreshow.bas"
 printf '%s\n' 'function on_paint(s@)' >> "$tmpdir/agreshow.bas"
 printf '%s\n' '  paints = paints + 1' >> "$tmpdir/agreshow.bas"
@@ -2049,7 +2081,7 @@ printf '%s\n' '    paints = 0' >> "$tmpdir/agreshow.bas"
 printf '%s\n' '    control_invalidate@(pb@)' >> "$tmpdir/agreshow.bas"
 printf '%s\n' '  end if' >> "$tmpdir/agreshow.bas"
 printf '%s\n' '  if ticks = 10 then' >> "$tmpdir/agreshow.bas"
-printf '%s\n' '    if paints > 0 then paints = 1' >> "$tmpdir/agreshow.bas"
+printf '%s\n' '    if paints > 0 then painted = 1' >> "$tmpdir/agreshow.bas"
 printf '%s\n' '    form_close@(inner@)' >> "$tmpdir/agreshow.bas"
 printf '%s\n' '  end if' >> "$tmpdir/agreshow.bas"
 printf '%s\n' '  if ticks = 30 then' >> "$tmpdir/agreshow.bas"
@@ -2172,20 +2204,20 @@ printf '%s\n' 'println "re-shown: d1=" + str$(radio_checked(d1@)) + " d2=" + str
 printf '%s\n' 'form_close@(dlg@)' >> "$tmpdir/agradioplain.bas"
 printf '%s\n' 'x = app_processmessages()' >> "$tmpdir/agradioplain.bas"
 printf '%s\n' 'end' >> "$tmpdir/agradioplain.bas"
-if command -v xvfb-run > /dev/null 2>&1; then
+if platform_display; then
   okAG=0
   # xvfb-run runs the program with 2>&1, so stdout and stderr arrive as ONE
   # stream however this line redirects them: a separate stderr file is always
   # empty, and a check that reads it cannot fail (round-6 diff review). Read the
   # merged stream, as AE and AF do, line by line.
-  if timeout 60 xvfb-run -a "$exe" "$tmpdir/ag.bas" < /dev/null > "$tmpdir/ag.out" 2>&1; then agcode=0; else agcode=$?; fi
+  if timeout 60 "${guirun[@]}" "$exe" "$tmpdir/ag.bas" < /dev/null > "$tmpdir/ag.out" 2>&1; then agcode=0; else agcode=$?; fi
   tr -d '\r' < "$tmpdir/ag.out" > "$tmpdir/ag.txt"
   [ "$agcode" -eq 0 ] && grep -qxF -- "ended" "$tmpdir/ag.txt" && grep -qF -- "in the event handler on_t;" "$tmpdir/ag.txt" && ! grep -qF -- "watchdog" "$tmpdir/ag.txt" || { echo "FAIL  AG:the sender freed inside its modal: exit $agcode, got '$(cat "$tmpdir/ag.txt")'"; okAG=1; }
-  if timeout 60 xvfb-run -a "$exe" "$tmpdir/agend.bas" < /dev/null > "$tmpdir/agend.out" 2>&1; then agcode=0; else agcode=$?; fi
+  if timeout 60 "${guirun[@]}" "$exe" "$tmpdir/agend.bas" < /dev/null > "$tmpdir/agend.out" 2>&1; then agcode=0; else agcode=$?; fi
   tr -d '\r' < "$tmpdir/agend.out" > "$tmpdir/agend.txt"
   [ "$agcode" -eq 0 ] && grep -qxF -- "before" "$tmpdir/agend.txt" && ! grep -qF -- "carries on" "$tmpdir/agend.txt" || { echo "FAIL  AG:END inside a modal with close handlers: exit $agcode, got '$(cat "$tmpdir/agend.txt")'"; okAG=1; }
   for agcase in agwiz aglatch agembed agorder agfree agtray aghidden agradio agembfree agembpanel agembhidden agvisible agvisset agmovefree agmoveheld agtrayembed agreshow agtrayheld agviewleave agradioshow agradioplain; do
-    if timeout 60 xvfb-run -a "$exe" "$tmpdir/$agcase.bas" < /dev/null > "$tmpdir/$agcase.out" 2>&1; then agcode=0; else agcode=$?; fi
+    if timeout 60 "${guirun[@]}" "$exe" "$tmpdir/$agcase.bas" < /dev/null > "$tmpdir/$agcase.out" 2>&1; then agcode=0; else agcode=$?; fi
     tr -d '\r' < "$tmpdir/$agcase.out" > "$tmpdir/$agcase.txt"
     case "$agcase" in
     agwiz) printf '%s\n' "app_run ended; phase 6, B visible 0" > "$tmpdir/$agcase.want" ;;
@@ -2215,7 +2247,7 @@ if command -v xvfb-run > /dev/null 2>&1; then
   if [ "$okAG" -eq 0 ]; then echo 'PASS  AG:a modal session frees nothing its opener stands on, ends with the last window, and END reports no fault'
   else fail=1; fi
 else
-  echo 'SKIP  AG:the modal session in a real loop (no xvfb-run on this machine)'
+  echo 'SKIP  AG:the modal session in a real loop (no display to give it: see scripts/lib/platform.sh)'
 fi
 
 # --- AH: ROUND 7, A LONG LINE IS ONE LINE --------------------------------------
@@ -2310,8 +2342,8 @@ if [ ! -p "$aidir/pipe.db" ]; then
   echo "FAIL  AI:mkfifo made no FIFO at $aidir/pipe.db"; okAI=1; fail=1
 elif [ -z "$aiwant" ]; then
   echo "FAIL  AI:examples/contact_manager.expected is not 'passed: N / failed: 0'"; okAI=1; fail=1
-elif command -v xvfb-run > /dev/null 2>&1; then
-  if aigot="$(PHOSPHOR_SELFTEST=1 PHOSPHOR_SELFTEST_LINKS="$aidir" TMPDIR="$aidir/temp" timeout 300 xvfb-run -a "$exe" run "$root/examples/contact_manager.bas" < /dev/null 2>&1)"; then aicode=0; else aicode=$?; fi
+elif platform_display; then
+  if aigot="$(PHOSPHOR_SELFTEST=1 PHOSPHOR_SELFTEST_LINKS="$aidir" TMPDIR="$aidir/temp" timeout 300 "${guirun[@]}" "$exe" run "$root/examples/contact_manager.bas" < /dev/null 2>&1)"; then aicode=0; else aicode=$?; fi
   if [ "$aicode" -eq 0 ] && [ "$(printf '%s' "$aigot" | tr -d '\r')" = "$aiwant" ]; then
     echo 'PASS  AI:the contact manager judges the journal beside a link'"'"'s target, refuses a backup or a database through a link onto a journal or into a FIFO, and opens its own file through a link whole'
   else
@@ -2319,7 +2351,7 @@ elif command -v xvfb-run > /dev/null 2>&1; then
     printf '%s\n' "$aigot" | sed 's/^/        /'; okAI=1; fail=1
   fi
 else
-  echo 'SKIP  AI:the contact manager through real links (no xvfb-run on this machine)'
+  echo 'SKIP  AI:the contact manager through real links (no display to give it: see scripts/lib/platform.sh)'
 fi
 
 # --- AJ: include, THROUGH THE HOST ---------------------------------------------
@@ -2344,4 +2376,5 @@ else
   echo 'FAIL  AL:phosphor serve'; sed 's/^/        /' "$tmpdir/al.out"; fail=1
 fi
 
+runner_done=1
 exit "$fail"

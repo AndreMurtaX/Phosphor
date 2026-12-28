@@ -38,35 +38,31 @@ fi
 FPC="${FPC:-$(command -v fpc || true)}"
 [ -n "$FPC" ] || { echo "fpc not found on PATH (set FPC=/path/to/fpc)"; exit 1; }
 
-cpu="$("$FPC" -iTP)"
-
-# locate the LCL gtk2 units (Lazarus install dir varies by version/distro)
-lcl=""
-for d in /usr/share/lazarus/*/lcl/units/${cpu}-linux /usr/lib/lazarus/*/lcl/units/${cpu}-linux ~/lazarus/lcl/units/${cpu}-linux; do
-  [ -d "$d/gtk2" ] && { lcl="$d"; break; }
-done
-[ -n "$lcl" ] || { echo "LCL gtk2 units not found (install lazarus/lcl-gtk2)"; exit 1; }
-lazroot="${lcl%/lcl/units/*}"   # strip '/lcl/units/<cpu>-linux' -> .../lazarus/<ver>
+. "$here/lib/platform.sh"
+platform_target
+platform_lcl || exit 1
 
 # Under xvfb-run DISPLAY is Xvfb's. Without it (the fallback): keep an existing
 # one, else the live session's XWayland.
-if [ -z "${DISPLAY:-}" ]; then
+if [ "$os" = darwin ]; then
+  if ! platform_display; then
+    echo "GUI SUITE SKIPPED: nobody is logged in at this Mac's screen (or somebody else is)"; exit 0
+  fi
+elif [ -z "${DISPLAY:-}" ]; then
   export DISPLAY=:0
   xa="$(ls /run/user/"$(id -u)"/.mutter-Xwaylandauth.* 2>/dev/null | head -1 || true)"
   [ -n "$xa" ] && export XAUTHORITY="$xa"
 fi
 
 # build the gtk2 GUI runner
-bin="$root/bin"; units="$bin/gui-units/${cpu}-linux"; exe="$bin/phosphorguitest"
+bin="$root/bin"; units="$bin/gui-units/$target"; exe="$bin/phosphorguitest"
 mkdir -p "$units"; rm -f "$exe"
-strict_build "phosphorguitest" "$FPC" -Mobjfpc -Scghi -O2 -vewn -Tlinux -dLCL -dLCLgtk2 \
-  -Fu"$lcl/gtk2" -Fu"$lcl" \
-  -Fu"$lazroot/components/lazutils/lib/${cpu}-linux" \
-  -Fu"$lazroot/packager/units/${cpu}-linux" \
+strict_build "phosphorguitest" "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" "${lclflags[@]}" \
   -Fu"$root/engine" -Fu"$root/engine/libs" -Fu"$root/tests" -Fu"$root/host/gui/libs" \
   -FU"$units" -FE"$bin" -o"$exe" "$root/host/gui/phosphorguitest.lpr"
 [ -x "$exe" ] || { echo "phosphorguitest did not build"; exit 1; }
-if [ -n "${PHOSPHOR_GUI_XVFB:-}" ]; then via="xvfb-run"; else via="live display: no xvfb-run"; fi
+if [ -n "${PHOSPHOR_GUI_XVFB:-}" ]; then via="xvfb-run"
+elif [ "$os" = darwin ]; then via="the desktop of this Mac"; else via="live display: no xvfb-run"; fi
 echo "gui runner built: $exe (DISPLAY=${DISPLAY:-none}, $via)"; echo
 
 # --- and the Lazarus DEMO, which is an LCL application like any embedder's ----
@@ -75,10 +71,7 @@ echo "gui runner built: $exe (DISPLAY=${DISPLAY:-none}, $via)"; echo
 # until this line: the unit that wires six controls, and the program that
 # installs the application's own crash guard before anything can raise.
 demoexe="$bin/phosphor_demo"; rm -f "$demoexe"
-strict_build "the Lazarus demo" "$FPC" -Mobjfpc -Scghi -O2 -vewn -Tlinux -dLCL -dLCLgtk2 \
-  -Fu"$lcl/gtk2" -Fu"$lcl" \
-  -Fu"$lazroot/components/lazutils/lib/${cpu}-linux" \
-  -Fu"$lazroot/packager/units/${cpu}-linux" \
+strict_build "the Lazarus demo" "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" "${lclflags[@]}" \
   -Fu"$root/engine" -Fu"$root/engine/libs" -Fu"$root/lazarus/demo" \
   -FU"$units" -FE"$bin" -o"$demoexe" "$root/lazarus/demo/phosphor_demo.lpr"
 [ -x "$demoexe" ] || { echo "the Lazarus demo did not build"; exit 1; }
@@ -90,13 +83,13 @@ gui="$root/tests/gui"
 # which says why a text gate is not enough. Absolute paths, '|'-delimited.
 ran_fixed="|"
 note_ran() { ran_fixed="$ran_fixed$(cd "$(dirname "$1")" && pwd)/$(basename "$1")|"; }
-out="$(mktemp)"; err="$(mktemp)"; trap 'rm -f "$out" "$err"' EXIT
+out="$(mktemp)"; err="$(mktemp)"; trap 'code=$?; rm -f "$out" "$err"; runner_ended $code' EXIT
 
 # probe the display once: if the widgetset cannot connect, skip cleanly.
 if ! "$exe" "$gui/00_smoke.bas" > "$out" 2> "$err"; then
   if grep -qiE 'display|gtk|cannot open|X11|Gtk' "$err"; then
     echo "GUI SUITE SKIPPED: no usable display (need a logged-in desktop session; DISPLAY=${DISPLAY:-none})"
-    exit 0
+    runner_done=1; exit 0
   fi
 fi
 
@@ -187,7 +180,11 @@ host_case() {   # name, want_exit, want_text, args...
 host_case_nosession() {   # the same, with the session taken away
   local name="$1" wantexit="$2" wanttext="$3"; shift 3
   local o="$out" a
-  env -u DISPLAY -u WAYLAND_DISPLAY "$console" "$@" > "$o" 2>&1; local code=$?
+  # macOS has no variable to unset; what can be taken away is the door to the
+  # window server, which is what a process outside any session finds shut.
+  local shut=(env -u DISPLAY -u WAYLAND_DISPLAY)
+  [ "$os" = darwin ] && shut=(sandbox-exec -p '(version 1)(allow default)(deny mach-lookup (global-name "com.apple.windowserver.active"))')
+  "${shut[@]}" "$console" "$@" > "$o" 2>&1; local code=$?
   local ok=0
   [ "$code" -eq "$wantexit" ] || ok=1
   if [ -n "$wanttext" ] && ! grep -qF -- "$wanttext" "$o"; then ok=1; fi
@@ -216,7 +213,9 @@ if [ -x "$console" ]; then
   # AND IT HAS TO BE ABLE TO FAIL (ledger d51): gui.bas touched no path, so this
   # passed with any root or none. gui_sandbox.bas reports the bound root and
   # whether ".." is visible; the unconfined run shows the probe CAN answer 1.
-  cage="$(mktemp -d)"
+  # -P: on macOS mktemp answers under /var, a link to /private/var, and the root
+  # is bound as what it leads to.
+  cage="$(cd "$(mktemp -d)" && pwd -P)"
   host_case "the sandbox root reaches a GUI program" 0 "root=$cage|" --sandbox "$cage" run "$hm/gui_sandbox.bas"
   host_case "and confines it: \"..\" is outside the cage" 0 "parent visible: 0" --sandbox "$cage" run "$hm/gui_sandbox.bas"
   host_case "unconfined, the same program sees \"..\"" 0 "parent visible: 1" run "$hm/gui_sandbox.bas"
@@ -250,4 +249,5 @@ done
 
 echo
 if [ "$allok" -eq 0 ]; then echo "GUI SUITE OK"; else echo "GUI SUITE FAILED"; fi
+runner_done=1
 exit "$allok"

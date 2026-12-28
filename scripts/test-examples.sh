@@ -35,6 +35,7 @@ root="$(dirname "$here")"
 # runners use -- fell straight through to an ordinary run that printed EXAMPLES OK
 # and exited 0. A proof that never happened, reported as one.
 . "$here/lib/runner.sh"
+. "$here/lib/platform.sh"
 runner_args "test-examples.sh" prove "$@"
 prove="$runner_prove"
 
@@ -70,7 +71,7 @@ done
 [ "$allok" -eq 0 ] || { echo; echo "EXAMPLES FAILED"; exit 1; }
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+trap 'code=$?; rm -rf "$tmp"; runner_ended $code' EXIT
 
 i=0
 set -- $modes
@@ -98,12 +99,12 @@ for n in $names; do
   elif [ "$mode" = "run" ]; then
     "$exe" --sandbox "$root" run "$bas" > "$out" 2>&1 < /dev/null
   elif [ "$mode" = "selftest" ]; then
-    if command -v xvfb-run > /dev/null 2>&1; then
-      PHOSPHOR_SELFTEST=1 xvfb-run -a "$exe" --sandbox "$root" run "$bas" > "$out" 2>&1 < /dev/null
+    if platform_display; then
+      PHOSPHOR_SELFTEST=1 "${guirun[@]}" "$exe" --sandbox "$root" run "$bas" > "$out" 2>&1 < /dev/null
     elif [ -n "${DISPLAY:-}" ]; then
       PHOSPHOR_SELFTEST=1 "$exe" --sandbox "$root" run "$bas" > "$out" 2>&1 < /dev/null
     else
-      echo "SKIP  $n  (a self-testing window program needs xvfb-run or a DISPLAY)"
+      echo "SKIP  $n  (a self-testing window program needs xvfb-run, a DISPLAY, or a Mac you are logged in at)"
       continue
     fi
   else
@@ -138,8 +139,8 @@ if [ "$prove" -eq 1 ]; then
   if [ "$allok" -eq 0 ]; then echo "ProveFailure: the corruption was NOT detected"; exit 1; fi
   echo "ProveFailure: mismatch correctly detected"
   echo "EXAMPLES OK"
-  exit 0
+  runner_done=1; exit 0
 fi
-if [ "$allok" -eq 0 ]; then echo "EXAMPLES OK"; exit 0; fi
+if [ "$allok" -eq 0 ]; then echo "EXAMPLES OK"; runner_done=1; exit 0; fi
 echo "EXAMPLES FAILED"
 exit 1

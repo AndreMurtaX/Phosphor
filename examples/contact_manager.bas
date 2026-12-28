@@ -2086,6 +2086,11 @@ function on_backup(sender@) local p$, q$, same, why$, c$
     say("That name leads to " + q$ + ". " + JOURNAL_NAME_MSG$)
     return 0
   end if
+  rem Newer SQLite writes a backup only where there is no file at all, not
+  rem even the empty one the question above has just made.
+  if file_exists(c$) = 1 then
+    if file_getsize(c$) = 0 then file_delete(c$)
+  end if
   if sqlite_backup(db@, c$) <> 1 then
     say("The backup failed: " + sqlite_errormsg$())
     return 0
@@ -3999,7 +4004,9 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   rem the one beside the file all the same. And a SQLite older than 3.39.0 is
   rem not asked the name at all (sqlite_name$): there the pair asks that
   rem the file's own bytes were judged instead -- the same count of checks
-  rem on every library, so one golden serves them all.
+  rem on every library, so one golden serves them all. macOS has neither
+  rem spelling -- no /proc, and no link a BASIC program can make -- so there
+  rem the pair has no name to ask about; block AI brings real links.
   q$ = file_readalltext$(other$ + "-journal")
   if os_name$() = "Windows" then
     alias$ = spelling$(other$, 2)
@@ -4009,7 +4016,11 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   end if
   n = flag(alias$ <> "" and file_exists(alias$) = 1 and file_exists(alias$ + "-journal") = 0)
   named$ = sqlite_name$(alias$)
-  if name_safe? = false then
+  unlinked? = alias$ = "" and os_name$() = "macOS"
+  if unlinked? = true then
+    check(n = 0, "a file here has no second name that has no journal beside it")
+    check(open_database(alias$) = 0 and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$, "and no name at all opens nothing")
+  elseif name_safe? = false then
     check(n = 1 and named$ = "" and instr(name_err$, "3.39.0") > 0, "a file can be reached by a name with no journal beside it, and this SQLite is not asked the name it gives it")
     check(open_database(alias$) = 0 and instr(last_msg$, "other tables (ledger)") > 0 and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$, "another program's file reached that way is judged by its own bytes on a copy, refused, and left with its journal byte for byte")
   elseif named$ = "" and os_name$() <> "Windows" and instr(name_err$, "outside the sandbox root") > 0 then
@@ -4032,7 +4043,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(version_at_least?("3.39.0", "3.39.0") = true and version_at_least?("3.38.5", "3.39.0") = false and version_at_least?("3.9.2", "3.39.0") = false and version_at_least?("3.100.0", "3.39.0") = true and version_at_least?("4.0", "3.39.0") = true, "a SQLite version is compared part by part, as numbers")
   check(sqlite_name$(other$) = "" and instr(name_err$, sqlite_version$() + " reads a file to name it") > 0 and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$, "an older SQLite is not asked the name of a file that is there")
   check(open_database(other$) = 0 and instr(last_msg$, other$ + "-journal lies beside it") > 0 and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$ and dbpath$ = path$, "with an older SQLite, another program's file with a hot journal is still refused, naming the journal, and left byte for byte")
-  check(open_database(alias$) = 0 and instr(last_msg$, "other tables (ledger)") > 0 and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$, "and reached by another name, it is judged by its own bytes on a copy, refused, and left with its journal")
+  check(open_database(alias$) = 0 and (unlinked? = true or instr(last_msg$, "other tables (ledger)") > 0) and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$, "and reached by another name, it is judged by its own bytes on a copy, refused, and left with its journal")
   name_safe? = keep?
   if os_name$() <> "Windows" then close #8
   rem A name SQLite reads as a URI -- wherever the library reads URIs, as
@@ -4100,7 +4111,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   z$ = temppath$() + "contact_manager_selftest_live.db"
   if file_exists(z$) = 1 then file_delete(z$)
   v@ = sqlite_open@(z$)
-  sqlite_exec(v@, "CREATE TABLE ledger (x); INSERT INTO ledger WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) SELECT i FROM n")
+  sqlite_exec(v@, "CREATE TABLE ledger (x); INSERT INTO ledger WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) SELECT i FROM n")
   hot_begin(v@)
   sqlite_exec(v@, "UPDATE ledger SET x = x + 1000000")
   n = flag(file_getsize(z$ + "-journal") > 0 and journal_magic?(z$ + "-journal") = true)
@@ -4838,7 +4849,7 @@ end function
 
 rem Leave at p$ another program's SQLite file with a HOT journal beside it,
 rem the way a program killed in the middle of a transaction leaves one: a
-rem table of 2,000 rows is changed inside a transaction with a cache of
+rem table of 20,000 rows is changed inside a transaction with a cache of
 rem one page (hot_begin), so the changed pages are written into the file
 rem before the commit, with their old contents in the journal -- and the
 rem file and the journal are copied at that moment (hot_end). 1 when the
@@ -4847,7 +4858,7 @@ function make_hot_db(p$) local src$, v@
   src$ = p$ + ".src"
   if file_exists(src$) = 1 then file_delete(src$)
   v@ = sqlite_open@(src$)
-  sqlite_exec(v@, "CREATE TABLE ledger (x); INSERT INTO ledger WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) SELECT i FROM n")
+  sqlite_exec(v@, "CREATE TABLE ledger (x); INSERT INTO ledger WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) SELECT i FROM n")
   hot_begin(v@)
   sqlite_exec(v@, "UPDATE ledger SET x = x + 1000000")
   return hot_end(v@, src$, p$)
@@ -4873,6 +4884,9 @@ rem before any commit: a rollback journal, and a cache of one page.
 function hot_begin(v@)
   sqlite_exec(v@, "PRAGMA journal_mode = DELETE")
   sqlite_exec(v@, "PRAGMA cache_size = 1")
+  rem The SQLite of macOS spills nothing until told that it may, and then
+  rem only past some tens of pages.
+  sqlite_exec(v@, "PRAGMA cache_spill = 1")
   return sqlite_begin(v@)
 end function
 

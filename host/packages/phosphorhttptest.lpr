@@ -1072,12 +1072,12 @@ begin
 end;
 
 { server_ipv6_name$() -> a name this OS's REAL resolver answers ::1 for: Linux's
-  /etc/hosts names ::1 ip6-localhost, and Windows answers localhost's AAAA with
-  ::1 itself. }
+  /etc/hosts names ::1 ip6-localhost, macOS's names it localhost, and Windows
+  answers localhost's AAAA with ::1 itself. }
 function f_server_ipv6_name(const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin
   Err := NoError();
-  {$IFDEF WINDOWS}Result := ValStr('localhost');{$ELSE}Result := ValStr('ip6-localhost');{$ENDIF}
+  {$IF defined(WINDOWS) or defined(DARWIN)}Result := ValStr('localhost');{$ELSE}Result := ValStr('ip6-localhost');{$ENDIF}
 end;
 
 { http_resolve6_has_loopback(name$) -> 1 when the package's REAL AAAA resolver --

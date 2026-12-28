@@ -39,6 +39,7 @@ interface
 uses
   SysUtils, Classes, Types, Controls, Forms,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles, PhosphorVM,
+  {$IFDEF DARWIN}PhosphorCocoa,{$ENDIF}   // MacWakeLoop
   PhosphorSandbox,   // GuiImageFileCost reads a file, so it asks the gate itself
   PhosphorIoLib;     // ...and IoSpecialKind before it opens one (round 11)
 
@@ -2348,6 +2349,11 @@ begin
   finally
     Dec(GDispatchDepth);
     SetLength(GSenders, GDispatchDepth);
+    {$IFDEF DARWIN}
+    { The loop that has to read what this handler decided -- app_run's, or a
+      modal form's -- may be asleep under it. See MacWakeLoop. }
+    if GDispatchDepth = 0 then MacWakeLoop();
+    {$ENDIF}
   end;
   if IsError(err) then
   begin
@@ -3281,6 +3287,7 @@ begin
   GAppQuit := True;
   if GWaker = nil then GWaker := TLoopWaker.Create;
   Application.QueueAsyncCall(@GWaker.Nudge, 0);
+  {$IFDEF DARWIN}MacWakeLoop();{$ENDIF}   // the call above runs inside the wait there
 end;
 
 procedure GuiLastWindowClosed;
@@ -3288,6 +3295,7 @@ begin
   GLastClosed := True;
   if GWaker = nil then GWaker := TLoopWaker.Create;
   Application.QueueAsyncCall(@GWaker.Nudge, 0);
+  {$IFDEF DARWIN}MacWakeLoop();{$ENDIF}
 end;
 
 function f_app_run(const Args: array of TValue; out Err: TPhosphorError): TValue;

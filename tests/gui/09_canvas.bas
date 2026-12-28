@@ -55,8 +55,16 @@ canvas_fillrect@(pb@, 0, 0, 16, 16)
 canvas_pencolor@(pb@, 255)
 x@ = canvas_polyline@(pb@, "0,0 15,15")
 assert_eq(gui_error(), 0, "it reported success")
-assert_eq(bitmap_pixel(pb@, 0, 0), 255, "and the first end really is painted")
-assert_eq(bitmap_pixel(pb@, 7, 7), 255, "and so is the middle of the segment")
+rem macOS smooths a slanted line, so a pixel under it is a red mixed with the
+rem white around it: painted is then red at full and white no more.
+p0 = bitmap_pixel(pb@, 0, 0)
+p7 = bitmap_pixel(pb@, 7, 7)
+if os_name$() = "macOS" then
+  if p0 mod 256 = 255 and p0 < 16777215 then p0 = 255
+  if p7 mod 256 = 255 and p7 < 16777215 then p7 = 255
+end if
+assert_eq(p0, 255, "and the first end really is painted")
+assert_eq(p7, 255, "and so is the middle of the segment")
 
 test_case("canvas/a three-point polyline draws BOTH segments")
 canvas_brushcolor@(pb@, 16777215)

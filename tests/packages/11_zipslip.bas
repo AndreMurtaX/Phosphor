@@ -244,6 +244,31 @@ assert_eq(caught%, 1, "unzip_extract refuses it rather than creating the link")
 assert_eq(zip_error(), 1, "and records the refusal")
 assert_false(file_exists(dest$ + "/link"), "and nothing was created under its name")
 
+test_case("zip/an archive made on a Mac is read as the UNIX archive it is")
+rem 4884 = (19 << 8) | 20: made by OS 19, macOS, which is what paszlib itself
+rem writes there and does not recognise when it reads. The link above went
+rem unnoticed under that number, and an ordinary file came out with permissions
+rem 000 on Linux and macOS: there, and not openable by the one who extracted it.
+rem 2175008768 = 0x81A40000: mode 0100644, a regular file its owner can read.
+ok% = file_writealltext(sym$, storedattr$("link", "link", "no_such_target", 4884, 2717581312))
+caught% = 0
+on error goto maclinked
+n% = unzip_extract(sym$, dest$)
+goto after_maclinked
+maclinked:
+caught% = 1
+resume next
+after_maclinked:
+on error goto 0
+assert_eq(caught%, 1, "a link is a link under OS 19 too, and is refused")
+assert_false(file_exists(dest$ + "/link"), "and nothing was created under its name")
+gone% = file_delete(dest$ + "/mac.txt")
+ok% = file_writealltext(sym$, storedattr$("mac.txt", "mac.txt", "from a Mac", 4884, 2175008768))
+assert_eq(unzip_extract(sym$, dest$), 1, "an ordinary file is extracted")
+got$ = file_readalltext$(dest$ + "/mac.txt")
+assert_eq(got$, "from a Mac", "and can be read back")
+gone% = file_delete(dest$ + "/mac.txt")
+
 test_case("zip/an archive that VANISHES is ANSWERED, not accused")
 rem The guard re-opens the archive to read its local file headers, so an
 rem archive deleted, renamed or locked between zip_open@ and the extraction

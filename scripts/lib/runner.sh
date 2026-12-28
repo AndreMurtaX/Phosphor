@@ -37,6 +37,21 @@
 
 runner_prove=0
 
+# THE END OF A RUN HAS TO BE REACHED. bash 3.2 -- the one macOS ships -- gives a
+# script that dies of an unset variable under `set -u` the exit code of its EXIT
+# trap, so a cleanup that worked made a run that stopped at its fourth check exit
+# 0 (measured 2026-12-28; without a trap it is 1). Each runner sets runner_done=1
+# on the line before it means to exit 0, and its trap ends in
+# `runner_ended $code`, which turns any other exit 0 into a failure.
+runner_done=0
+runner_ended() {   # $1 = the exit code the trap found
+  if [ "$1" -eq 0 ] && [ "$runner_done" -ne 1 ]; then
+    echo "RUN CUT SHORT: the runner stopped before its last line" >&2
+    exit 1
+  fi
+  exit "$1"
+}
+
 # ---------------------------------------------------------------------------
 # strict_build -- a -vewn build must be CLEAN, and the log is the only witness.
 #
@@ -60,12 +75,25 @@ runner_prove=0
 # progress lines and nothing else is filtered: widening this past those two is how
 # a real note gets hidden inside a noisy build, which is the exact shape being
 # repaired here.
+#
+# ONE NOTE IS NOT OURS, AND IT IS NAMED RATHER THAN SWITCHED OFF. FPC 3.2.4, the
+# macOS compiler, declares its own Move, FillChar and Compare* `inline` and then
+# reports at every call that it did not inline them. Nothing in a caller can
+# change that. `-vm6058` would silence the same note about a routine of this
+# project, so the filter below lists the RTL routines instead.
+rtl_inline='Call to subroutine "(procedure|function) (Move|FillChar|FillWord|FillDWord|FillByte|CompareByte|CompareChar|IndexByte|IndexChar)\(.*marked as inline is not inlined'
+# And two of Apple's linker, about files FPC writes and nothing here names: the C
+# library asked for twice, and FPC's resource object carrying no platform tag.
+ld_known='^ld: warning: (ignoring duplicate libraries: |no platform load command found in .*\.or.,)'
+build_issues() {   # $1 = the log; prints what makes the build unclean
+  grep -iE 'warning|note:|error|fatal' "$1" | grep -viE 'Compiling|Linking|Assembling' | grep -vE "$rtl_inline" | grep -vE "$ld_known"
+}
 strict_build() {   # $1 = label; $2.. = the fpc command
   local label="$1"; shift
   local log; log="$(mktemp)"
   "$@" >"$log" 2>&1
   local code=$?
-  local issues; issues="$(grep -iE 'warning|note:|error|fatal' "$log" | grep -viE 'Compiling|Linking')"
+  local issues; issues="$(build_issues "$log")"
   rm -f "$log"
   if [ -n "$issues" ]; then
     echo "$label build NOT clean:"

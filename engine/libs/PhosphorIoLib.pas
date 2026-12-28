@@ -19,7 +19,7 @@ interface
 
 uses
   SysUtils, Classes,
-  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles, PhosphorSandbox,
+  PhosphorFiles, PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles, PhosphorSandbox,
   PhosphorBudget;
 
 type
@@ -280,7 +280,7 @@ end;
   question, before a byte is committed (round 10; see CopyFileBytes). }
 function ReadAllBytesTimes(const APath: String; out AContent: String;
                            ATimes: Int64): Boolean;
-var fs: TFileStream; len: Int64;
+var fs: TStream; len: Int64;
 begin
   AContent := '';
   Result := False;
@@ -288,7 +288,7 @@ begin
   if not FileExists(APath) then Exit;   // true for a FIFO, which is why the next line is there
   if IoSpecialKind(APath) <> '' then Exit;
   try
-    fs := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+    fs := OpenToRead(APath);
     try
       len := fs.Size;
       if (len > 0) and (ATimes > 1) and (len > High(Int64) div ATimes) then
@@ -864,6 +864,41 @@ begin
   Result := ValInt(Ord(CopyTree(Args[0].Str, Args[1].Str)));
   if WalkRefused('dir_copy', Err) then Result := ValInt(0);
 end;
+{$IFDEF DARWIN}
+{ From libc, which every macOS program is linked to; the engine boundary keeps the
+  Unix units out. realpath answers the case the disk holds, and lstat's record
+  opens with what is read here: device, mode, link count, inode. }
+function IoRealPath(APath, ABuf: PChar): PChar; cdecl; external 'c' name 'realpath';
+{$IFDEF CPUX86_64}
+function IoLStat(APath: PChar; ABuf: Pointer): LongInt; cdecl; external 'c' name 'lstat$INODE64';
+{$ELSE}
+function IoLStat(APath: PChar; ABuf: Pointer): LongInt; cdecl; external 'c' name 'lstat';
+{$ENDIF}
+
+type
+  TIoStatHead = packed record
+    Dev: LongInt;
+    Mode, Links: Word;
+    Ino: QWord;
+    Rest: array[0..239] of Byte;   // the whole record is 144 bytes
+  end;
+
+{ Are these two names ONE directory entry? A macOS volume usually ignores case
+  (and accents' composition), and SameFileName compares bytes there, so
+  `file_move("a.txt", "A.txt")` found its own source and called it taken. A file
+  with other hard links is not vouched for: two of ITS names are two entries. }
+function OneEntry(const A, B: String): Boolean;
+var
+  sa, sb: TIoStatHead;
+begin
+  FillChar(sa, SizeOf(sa), 0);
+  FillChar(sb, SizeOf(sb), 0);
+  if (IoLStat(PChar(A), @sa) <> 0) or (IoLStat(PChar(B), @sb) <> 0) then Exit(False);
+  Result := (sa.Dev = sb.Dev) and (sa.Ino = sb.Ino) and
+            ((sa.Links = 1) or ((sa.Mode and $F000) = $4000));
+end;
+{$ENDIF}
+
 { IS THE TARGET OF A MOVE ALREADY TAKEN? docs/libraries/io.md promises file_move
   and dir_move answer 0 "when the target already exists", and until 2026-10-05
   that was true on Windows ONLY, by accident of the RTL: RenameFile is MoveFileW
@@ -903,6 +938,9 @@ begin
     answered as taken, which makes the move answer 0 -- the refusal it owed. }
   if not IoGate(ADst, puWrite) then Exit(True);
   if SameFileName(ExpandFileName(ASrc), ExpandFileName(ADst)) then Exit(False);
+  {$IFDEF DARWIN}
+  if IoGate(ASrc, puRead) and OneEntry(ASrc, ADst) then Exit(False);
+  {$ENDIF}
   Result := FileExists(ADst, False) or DirectoryExists(ADst, False);
 end;
 
@@ -1822,6 +1860,23 @@ var
   target: RawByteString;   // the signature FileGetSymLinkTarget takes by var
   hops, a, p: LongInt;
   isLast: Boolean;
+
+  { The same path in the case the disk holds, where the system can say (macOS);
+    as walked, elsewhere. No link is left in it by now, so nothing is followed. }
+  function AsHeld(const AWalked: String): String;
+  {$IFDEF DARWIN}
+  var buf: array[0..4095] of Char;     // PATH_MAX is 1024
+  begin
+    FillChar(buf, SizeOf(buf), 0);
+    if IoRealPath(PChar(AWalked), @buf[0]) = nil then Exit(AWalked);
+    Result := StrPas(@buf[0]);
+  end;
+  {$ELSE}
+  begin
+    Result := AWalked;
+  end;
+  {$ENDIF}
+
 begin
   Result := '';
   if not (IoGateAt(APath, puRead, BudgetMilliOs) or GateRefused('path_canonical$', AErr)) then Exit;
@@ -1871,7 +1926,11 @@ begin
     begin
       // Missing: an answer only for the last component, with no '/' after
       // it (which would ask for a folder that is not there).
-      if isLast and (p = 0) and (GetLastOSError() = KIND_ENOENT) then Exit(cand);
+      if isLast and (p = 0) and (GetLastOSError() = KIND_ENOENT) then
+      begin
+        cur := AsHeld(cur);
+        if cur = '/' then Exit('/' + comp) else Exit(cur + '/' + comp);
+      end;
       Exit('');
     end;
     if (a and KIND_LINK_ATTR) <> 0 then
@@ -1894,7 +1953,7 @@ begin
     if (not isLast) and ((a and faDirectory) = 0) then Exit('');
     cur := cand;
   end;
-  Result := cur;
+  Result := AsHeld(cur);
 end;
 {$ENDIF}
 

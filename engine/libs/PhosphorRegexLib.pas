@@ -39,7 +39,9 @@ unit PhosphorRegexLib;
 interface
 
 uses
-  SysUtils, Classes, RegExpr,
+  SysUtils, Classes,
+  // FPC's unit, or a copy with its {n,m} repaired where it needs that
+  {$IFDEF FPC_REQUIRES_PROPER_ALIGNMENT}PhosphorRegExpr,{$ELSE}RegExpr,{$ENDIF}
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles, PhosphorStrListLib,
   PhosphorBudget;
 
@@ -122,8 +124,9 @@ implementation
 
 const
   { MatchPrim's frame is 240 bytes on x86_64-win64 and 208 on x86_64-linux
-    (FPC 3.2.2, measured by painting the stack); FillFirstCharSet's is 112. One
-    figure above both serves every recursion counted below. }
+    (FPC 3.2.2, measured by painting the stack); FillFirstCharSet's is 112. On
+    aarch64-darwin (FPC 3.2.4, read off the prologues) they are 208 and 176. One
+    figure above them all serves every recursion counted below. }
   RxFrameBytes = 256;
   { Left untouched for what runs around the recursion: Exec's own frames,
     regrepeat, the exception machinery, a signal handler, Windows' guard pages. }

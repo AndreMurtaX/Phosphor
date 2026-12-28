@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Phosphor console host on Linux (or any Unix) with FPC.
+# Builds the Phosphor console host on Linux and macOS with FPC.
 # The Unix counterpart of scripts/build.ps1: same boundary check, same
 # trust-the-artifact discipline. The engine and host sources are portable; the
 # console host guards the Windows console API with {$IFDEF WINDOWS} and falls
@@ -25,15 +25,17 @@ echo "boundary check: engine stays host-agnostic"
 
 # --- compile -----------------------------------------------------------------
 bin="$root/bin"
-cpu="$("$FPC" -iTP)"           # e.g. x86_64
-units="$bin/units/${cpu}-linux"
+. "$here/lib/runner.sh"
+. "$here/lib/platform.sh"
+platform_target
+units="$bin/units/$target"
 exe="$bin/phosphor"
 
 echo "compiler: $FPC"
 # The LCL comes in because phosphor IS the GUI host now -- one binary that brings
 # the widgetset up when a session is reachable and stays a console interpreter
 # when there is not. NOTE the units it will name in its own uses clause: Gtk2Int
-# and InterfaceBase, never `Interfaces` -- that unit's initialization calls
+# (CocoaInt on macOS) and InterfaceBase, never `Interfaces` -- that unit's initialization calls
 # CreateWidgetset, which opens the X display before main and is exactly what made
 # an LCL-linked binary unusable headless. The engine still sees none of it; the
 # boundary check above fails the build if a unit under engine/ reaches the LCL.
@@ -43,30 +45,8 @@ echo "compiler: $FPC"
 # replacement that was never going to be attempted -- silently, with an error
 # about units and no hint that anything had been removed. Same ordering defect as
 # the PowerShell twin, fixed in the same change.
-#
-# $LAZARUSDIR FIRST, because someone who built Lazarus with fpcupdeluxe or by hand
-# has it nowhere on this list and knows where it is. The list after it covers the
-# distribution packages and the two common manual locations, and the failure names
-# every root it looked in rather than only the package to install: a search that
-# reports what it searched is one the reader can correct.
-lcl=""
-roots=""
-[ -n "${LAZARUSDIR:-}" ] && roots="$LAZARUSDIR/lcl/units/${cpu}-linux"
-roots="$roots /usr/share/lazarus/*/lcl/units/${cpu}-linux"
-roots="$roots /usr/lib/lazarus/*/lcl/units/${cpu}-linux"
-roots="$roots /opt/lazarus/lcl/units/${cpu}-linux"
-roots="$roots $HOME/lazarus/lcl/units/${cpu}-linux"
-roots="$roots $HOME/fpcupdeluxe/lazarus/lcl/units/${cpu}-linux"
-for d in $roots; do
-  [ -d "$d/gtk2" ] && { lcl="$d"; break; }
-done
-if [ -z "$lcl" ]; then
-  echo "LCL gtk2 units not found (install Lazarus as docs/building.md describes, or set \$LAZARUSDIR)"
-  echo "looked in:"
-  for d in $roots; do echo "  $d"; done
-  exit 1
-fi
-lazroot="${lcl%/lcl/units/*}"
+# Where it looks, and why $LAZARUSDIR comes first: lib/platform.sh.
+platform_lcl || exit 1
 
 mkdir -p "$units"
 # The scratch file is claimed HERE, above the delete, for the same reason the LCL
@@ -79,10 +59,7 @@ mkdir -p "$units"
 buildlog="$(mktemp)"
 rm -f "$exe"
 
-"$FPC" -Mobjfpc -Scghi -O2 -vewn -Tlinux -dLCL -dLCLgtk2 \
-  -Fu"$lcl/gtk2" -Fu"$lcl" \
-  -Fu"$lazroot/components/lazutils/lib/${cpu}-linux" \
-  -Fu"$lazroot/packager/units/${cpu}-linux" \
+"$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" "${lclflags[@]}" \
   -Fu"$root/engine" -Fu"$root/engine/libs" \
   -Fu"$root/host/gui/libs" -Fu"$root/host/packages" \
   -FU"$units" -FE"$bin" -o"$exe" \
@@ -107,7 +84,7 @@ fi
 # non-zero would abort the script (via set -e) on the very success it is meant
 # to confirm -- exit 1 on a clean build. With the guard, 'issues' captures the
 # (possibly empty) matches and the '[ -z ]' below is what decides clean vs dirty.
-issues="$(grep -iE 'warning|note:|error|fatal' "$buildlog" | grep -viE 'Compiling|Linking' || true)"
+issues="$(build_issues "$buildlog" || true)"
 rm -f "$buildlog"
 [ -z "$issues" ] || { echo "build NOT clean (warnings/notes above)"; exit 1; }
 

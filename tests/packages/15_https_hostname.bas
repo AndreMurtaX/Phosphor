@@ -83,7 +83,9 @@ rem package; where it does, the version must be 3. Elsewhere there is no
 rem expectation to derive, so the comparison is with itself -- one
 rem assertion on every platform keeps the golden's count the same.
 test_case("hostname/the OpenSSL that was loaded")
+rem macOS carries LibreSSL, OpenSSL's fork, and that is what loads there.
 ver$ = server_openssl_version$()
-assert_eq(left$(ver$, 8), "OpenSSL ", "the loaded library reports a version")
+if os_name$() = "macOS" then lib$ = "LibreSSL" else lib$ = "OpenSSL "
+assert_eq(left$(ver$, 8), lib$, "the loaded library reports a version")
 if server_openssl3_pair() = 1 then want$ = "OpenSSL 3" else want$ = left$(ver$, 9)
 assert_eq(left$(ver$, 9), want$, "and on Windows with both OpenSSL 3 DLLs present, it is 3")

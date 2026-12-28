@@ -2217,8 +2217,11 @@ begin
     Assigned(sqlite3_column_count) and Assigned(sqlite3_column_type) and
     Assigned(sqlite3_column_name) and Assigned(sqlite3_column_text) and
     Assigned(sqlite3_column_bytes) and Assigned(sqlite3_column_double) and
-    Assigned(sqlite3_column_int64) and Assigned(sqlite3_progress_handler) and
-    Assigned(sqlite3_enable_load_extension);
+    Assigned(sqlite3_column_int64) and Assigned(sqlite3_progress_handler)
+    { Asked for as the mark of a library that can refuse extensions, and never
+      called. Apple builds its SQLite with no extension loading in it at all, so
+      there the name is missing for the best of reasons. }
+    {$IFNDEF DARWIN} and Assigned(sqlite3_enable_load_extension){$ENDIF};
 end;
 
 initialization

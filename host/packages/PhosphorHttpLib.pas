@@ -189,7 +189,7 @@ function HttpWireUrl(const AUrl: String; out AWire: String): Boolean;
 implementation
 
 uses
-  {$IFDEF UNIX}BaseUnix, cnetdb{$ENDIF}
+  {$IFDEF UNIX}BaseUnix{$IFNDEF DARWIN}, cnetdb{$ENDIF}{$ENDIF}
   {$IFDEF WINDOWS}winsock2{$ENDIF};
 
 var
@@ -546,12 +546,15 @@ end;
 
 { Make AStream a TInet6Socket and leave ALink for its Connect. Refuses -- rather
   than re-class an object of another shape -- unless AStream is exactly a
-  TInetSocket and the subclass is exactly its size. }
+  TInetSocket and the subclass is exactly its size.
+  THE SECOND ARGUMENT of every seConnectFailed here is the error's description,
+  which FPC 3.2.4's message has a %s for; 3.2.2's does not, and ignores it. With
+  one argument 3.2.4 raises EConvertError instead, which reads as "reached". }
 procedure Reclass6(AStream: TSocketStream; ALink: T6Link);
 begin
   if (AStream.ClassType <> TInetSocket) or
      (TInet6Socket.InstanceSize <> TInetSocket.InstanceSize) then
-    raise ESocketError.Create(seConnectFailed, ['[' + ALink.Ip + ']']);
+    raise ESocketError.Create(seConnectFailed, ['[' + ALink.Ip + ']', '']);
   PPointer(AStream)^ := Pointer(TInet6Socket);
   gPending6 := ALink;
 end;
@@ -578,15 +581,15 @@ var
 begin
   link := gPending6;
   gPending6 := nil;
-  if link = nil then raise ESocketError.Create(seConnectFailed, [Host]);
+  if link = nil then raise ESocketError.Create(seConnectFailed, [Host, '']);
   FillChar(a, SizeOf(a), 0);
   { The last place an unreadable address could become `::` -- see ParseIPv6.
     FetchHop already refuses one; this is the dial itself refusing too. }
   if (not ParseIPv6(link.Ip, a.sin6_addr)) or IsUnspecifiedAddr(link.Ip) then
-    raise ESocketError.Create(seConnectFailed, ['[' + link.Ip + ']']);
+    raise ESocketError.Create(seConnectFailed, ['[' + link.Ip + ']', '']);
   link.Fd := fpSocket(AF_INET6, SOCK_STREAM, 0);
   {$IFDEF WINDOWS}if link.Fd = INVALID_SOCKET then{$ELSE}if link.Fd < 0 then{$ENDIF}
-    raise ESocketError.Create(seConnectFailed, ['[' + link.Ip + ']']);
+    raise ESocketError.Create(seConnectFailed, ['[' + link.Ip + ']', '']);
   link.FdOpen := True;
   a.sin6_family := AF_INET6;
   a.sin6_port := htons(Port);
@@ -632,7 +635,7 @@ begin
     if tor = ctrTimeout then
       raise ESocketError.Create(seConnectTimeOut, [Format('[%s]:%d', [link.Ip, Port])])
     else
-      raise ESocketError.Create(seConnectFailed, [Format('[%s]:%d', [link.Ip, Port])]);
+      raise ESocketError.Create(seConnectFailed, [Format('[%s]:%d', [link.Ip, Port]), '']);
   end;
 end;
 
@@ -1207,7 +1210,27 @@ var
   gFreeAddrInfo: TFreeAddrInfo = nil;
 {$ENDIF}
 
-{ THE SYSTEM'S RESOLVER, on both OSes. Unix used netdb's ResolveName6, which
+{$IFDEF DARWIN}
+{ FPC builds cnetdb for every Unix but this one. These are the names of it used
+  below, laid out as Apple's netdb.h has them: ai_canonname comes BEFORE ai_addr,
+  the other way round from glibc. }
+type
+  PAddrInfo = ^TAddrInfo;
+  TAddrInfo = record
+    ai_flags, ai_family, ai_socktype, ai_protocol: cint;
+    ai_addrlen: cuint32;
+    ai_canonname: PAnsiChar;
+    ai_addr: Pointer;
+    ai_next: PAddrInfo;
+  end;
+  PPAddrInfo = ^PAddrInfo;
+
+function getaddrinfo(node, service: PAnsiChar; hints: PAddrInfo;
+  res: PPAddrInfo): cint; cdecl; external 'c' name 'getaddrinfo';
+procedure freeaddrinfo(ai: PAddrInfo); cdecl; external 'c' name 'freeaddrinfo';
+{$ENDIF}
+
+{ THE SYSTEM'S RESOLVER, on every OS. Unix used netdb's ResolveName6, which
   sends a DNS query to the first server in /etc/resolv.conf and does nothing
   else: no /etc/hosts, no nsswitch. It answered `ip6-localhost` only where that
   server was systemd-resolved, which serves the hosts file over DNS -- so on WSL,
@@ -1219,8 +1242,8 @@ var
 function HttpResolveAAAA(const AHost: String): TStringDynArray;
 var
   {$IFDEF UNIX}
-  uhints: cnetdb.TAddrInfo;
-  ures, up: cnetdb.PAddrInfo;
+  uhints: TAddrInfo;
+  ures, up: PAddrInfo;
   uh: AnsiString;
   {$ENDIF}
   {$IFDEF WINDOWS}
@@ -1238,7 +1261,7 @@ begin
   uhints.ai_socktype := SOCK_STREAM;
   uh := AnsiString(AHost);
   ures := nil;
-  if cnetdb.getaddrinfo(PAnsiChar(uh), nil, @uhints, @ures) <> 0 then Exit;
+  if getaddrinfo(PAnsiChar(uh), nil, @uhints, @ures) <> 0 then Exit;
   try
     up := ures;
     while up <> nil do
@@ -1251,7 +1274,7 @@ begin
       up := up^.ai_next;
     end;
   finally
-    cnetdb.freeaddrinfo(ures);
+    freeaddrinfo(ures);
   end;
   {$ENDIF}
   {$IFDEF WINDOWS}

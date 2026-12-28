@@ -61,7 +61,7 @@ uses
   // links the same code and leaves the call to us, to make when a session is
   // actually there. This is the whole reason one binary can do both jobs.
   Forms, Clipbrd, LCLType, InterfaceBase,
-  {$IFDEF WINDOWS}Win32Int,{$ELSE}Gtk2Int,{$ENDIF}
+  {$IFDEF WINDOWS}Win32Int,{$ELSE}{$IFDEF DARWIN}CocoaInt, CocoaWSFactory, PhosphorMacho, PhosphorCocoa,{$ELSE}Gtk2Int,{$ENDIF}{$ENDIF}
   SysUtils, Classes, PhosphorEngine, PhosphorValue, PhosphorErrors, PhosphorCompiler, PhosphorOpcodes,
   { PhosphorHandles for ONE NUMBER: LiveHandleCount, read either side of an
     `evaluate` so the answer is refused if the evaluation created or freed a
@@ -1246,7 +1246,10 @@ end;
   Windows: always. The win32 widgetset draws through USER32 and needs no display
   server, so a console binary can bring it up and nothing is lost when it does.
 
-  Unix: only with a session to connect to. gtk2's CreateWidgetset opens the X
+  macOS: only with a window server to talk to, and the system is asked for it.
+  See MacSessionReachable.
+
+  Other Unix: only with a session to connect to. gtk2's CreateWidgetset opens the X
   display and there is no way to ask it to fail politely, so the question has to
   be answered BEFORE the call rather than after it. }
 function GuiPossible: Boolean;
@@ -1254,8 +1257,12 @@ begin
   {$IFDEF WINDOWS}
   Result := True;
   {$ELSE}
+  {$IFDEF DARWIN}
+  Result := MacSessionReachable();
+  {$ELSE}
   Result := (GetEnvironmentVariable('DISPLAY') <> '') or
             (GetEnvironmentVariable('WAYLAND_DISPLAY') <> '');
+  {$ENDIF}
   {$ENDIF}
 end;
 
@@ -1359,9 +1366,16 @@ begin
   {$IFDEF WINDOWS}
   CreateWidgetset(TWin32WidgetSet);
   {$ELSE}
+  {$IFDEF DARWIN}
+  CreateWidgetset(TCocoaWidgetSet);
+  {$ELSE}
   CreateWidgetset(TGtk2WidgetSet);
   {$ENDIF}
+  {$ENDIF}
   Application.Initialize;
+  {$IFDEF DARWIN}
+  MacActivateOnFirstWindow();
+  {$ENDIF}
   GGuiUp := True;
 end;
 
@@ -5163,6 +5177,11 @@ var
     itself must say WHY rather than call its payload corrupt (round-6 review). }
   GSelfNameBad: Boolean = False;
 
+{$IFDEF DARWIN}
+function MacExecutablePath(ABuf: PChar; var ASize: LongWord): LongInt; cdecl; external 'c' name '_NSGetExecutablePath';
+function MacRealPath(APath, ABuf: PChar): PChar; cdecl; external 'c' name 'realpath';
+{$ENDIF}
+
 function SelfExePath: String;
 {$IFDEF WINDOWS}
 var buf: array[0..1023] of WideChar; n: DWORD; ws: WideString;
@@ -5177,9 +5196,22 @@ begin
   GSelfNameBad := HasUnpairedSurrogate(ws);
 end;
 {$ELSE}
+{$IFDEF DARWIN}
+{ macOS has no /proc. The loader knows the path it started -- as it was spelled,
+  links and all, so it is resolved: the payload is behind the real file. }
+var buf, whole: array[0..4095] of Char; size: LongWord;
+begin
+  Result := '';
+  size := SizeOf(buf);
+  FillChar(whole, SizeOf(whole), 0);
+  if MacExecutablePath(@buf[0], size) <> 0 then Exit;
+  if MacRealPath(@buf[0], @whole[0]) <> nil then Result := StrPas(@whole[0]);
+end;
+{$ELSE}
 begin
   Result := fpReadLink('/proc/self/exe');
 end;
+{$ENDIF}
 {$ENDIF}
 
 function PayloadChecksum(const ABytes; ACount: Int64): LongWord;
@@ -5390,6 +5422,15 @@ begin
         trip over one. On Unix it cannot: the executable bit is set in the
         statement immediately before the move, so a temporary that never reached
         the move never had it (measured: exit 126, permission denied). }
+      {$IFDEF DARWIN}
+      { Inside the image, not behind it, or macOS will not run the result: see
+        PhosphorMacho. markAt still holds: nothing before the signature moved. }
+      if not MachoMakeRoom(stub, payload.Size + PACK_TRAILER_V2, pbcErr) then
+      begin
+        Writeln(StdErr, 'phosphor: cannot put a program into this binary: ', pbcErr);
+        Exit(2);
+      end;
+      {$ENDIF}
       tmpOut := AOutExe + '.packing-' + IntToStr(GetProcessID);
       try
         dst := TFileStream.Create(tmpOut, fmCreate);
@@ -5459,6 +5500,14 @@ begin
       Exit(2);
     end;
     {$ENDIF}
+    {$IFDEF DARWIN}
+    if not MachoSign(tmpOut, ExtractFileName(AOutExe), False, pbcErr) then
+    begin
+      Writeln(StdErr, 'phosphor: cannot sign ', AOutExe, ', and macOS runs nothing unsigned: ', pbcErr);
+      DeleteFile(tmpOut);
+      Exit(2);
+    end;
+    {$ENDIF}
     {$IFDEF UNIX} FpChmod(tmpOut, &755); {$ENDIF}   // runnable, just before it is visible
     if not ReplaceFileWith(tmpOut, AOutExe) then
     begin
@@ -5484,6 +5533,43 @@ begin
   end;
   Result := 0;
 end;
+
+{$IFDEF DARWIN}
+{ pack to a name ending in .app: the application goes inside a folder of that name
+  (see MacMakeBundle), and the folder is signed as a whole. }
+function PackBundle(const AInPbc, AOut: String; AFlags: LongWord): Integer;
+var
+  exe, why, root: String;
+  isNew: Boolean;
+begin
+  root := ExcludeTrailingPathDelimiter(AOut);
+  isNew := not DirectoryExists(root);
+  if not MacMakeBundle(AOut, exe, why) then
+  begin
+    Writeln(StdErr, 'phosphor: cannot write to ', AOut, ': ', why);
+    Exit(2);
+  end;
+  Result := PackFile(AInPbc, exe, AFlags);
+  if Result <> 0 then
+  begin
+    { A refusal leaves no hollow application behind. Only what this call made, and
+      RemoveDir is rmdir: it cannot take a folder that holds anything. }
+    if isNew then
+    begin
+      DeleteFile(root + '/Contents/Info.plist');
+      RemoveDir(root + '/Contents/MacOS');
+      RemoveDir(root + '/Contents');
+      RemoveDir(root);
+    end;
+    Exit;
+  end;
+  if not MachoSign(AOut, ExtractFileName(exe), True, why) then
+  begin
+    Writeln(StdErr, 'phosphor: cannot sign ', AOut, ': ', why);
+    Exit(2);
+  end;
+end;
+{$ENDIF}
 
 type
   { What the tail of THIS executable says about itself. Three answers, where
@@ -5540,6 +5626,10 @@ begin
   end;
   try
     total := fs.Size;
+    {$IFDEF DARWIN}
+    // The signature is behind the trailer, and may be replaced by a longer one.
+    total := total - MachoSignatureSize(fs);
+    {$ENDIF}
     { THE LENGTH THE PACKER RECORDED, checked before one byte of the tail is
       trusted. This is the whole truncation case: an interrupted copy, a partial
       write or an antivirus that cut the file short leaves a file that is exactly
@@ -5879,7 +5969,7 @@ begin
     Writeln(StdErr, 'stderr is console: ', host.StderrIsConsole());
     Writeln(StdErr, 'stderr from the main thread: café');
     Flush(StdErr);
-    tid := 0;
+    tid := TThreadID(0);
     th := BeginThread(nil, DefaultStackSize, @DiagThreadLine, nil, 0, tid);
     { A LOADED MACHINE IS NOT AN ENCODING DEFECT. Block W of scripts/test.ps1
       failed once in four runs while a whole battery and several builds shared
@@ -6296,6 +6386,9 @@ begin
     if OutputNamesInput('pack', packOut, packIn, 'the program it packs') or
        OutputNamesInput('pack', packOut, SelfExePath(), 'this binary itself, which it copies as the stub') then
       Halt(2);
+    {$IFDEF DARWIN}
+    if MacIsBundleName(packOut) then Halt(PackBundle(packIn, packOut, packFlags));
+    {$ENDIF}
     Halt(PackFile(packIn, packOut, packFlags));
   end;
 

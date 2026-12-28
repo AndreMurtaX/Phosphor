@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # script must not be able to read outside it either.
 PRIMITIVES = [
     'DeleteFile', 'RemoveDir', 'CreateDir', 'ForceDirectories', 'RenameFile',
-    'SetCurrentDir', 'FindFirst', 'TFileStream.Create', 'FileExists',
+    'SetCurrentDir', 'FindFirst', 'TFileStream.Create', 'OpenToRead', 'FileExists',
     'DirectoryExists', 'FileAge', 'FileSetDate', 'AssignFile', 'LoadFromFile',
     'SaveToFile', 'FileCreate', 'FileOpen',
     'GetTempFileName', 'GetTempDir', 'GetUserDir',
@@ -123,15 +123,17 @@ ALLOWED = {
     'PhosphorIoLib.pas:IoSpecialKind': 'asked by a door AFTER its own gate, about the same path '
         '(a zip entry or a SQLite journal: beside the folder or the database it gated), just '
         'before its open; it opens a handle with no access rights and reads nothing',
+    'PhosphorFiles.pas:OpenToRead': 'the primitive itself: its callers are the ones asked, by its name in PRIMITIVES',
     'PhosphorSandbox.pas:IsDirectoryEntry': 'part of the gate: asks what an entry is so the gate can judge it',
     'PhosphorSandbox.pas:IsLinkEntry': 'part of the gate: asks what an entry is so the gate can judge it',
     # The gate itself: these three ARE the check, so they cannot ask it.
-    'PhosphorSandbox.pas:FollowLinks': 'resolves the path the gate then judges',
+    'PhosphorSandbox.pas:LinkTarget': 'resolves the path the gate then judges',
     'PhosphorSandbox.pas:SetSandboxRoot': 'installs the root; host-only, no script reaches it',
     'PhosphorSandbox.pas:SandboxScratchPath': 'creates the scratch dir INSIDE the root',
     # Reads of a fixed OS-owned path, with no script-supplied component: a script
     # cannot steer these anywhere, so a root would bound nothing.
     'PhosphorPlatformLib.pas:ReadFirstLine': 'reads /etc/os-release and friends; the path is a constant in this unit',
+    'PhosphorPlatformLib.pas:ReadProductVersion': 'macOS only: reads SystemVersion.plist, a constant path in this unit',
     'PhosphorHttpLib.pas:LocateCABundle': 'probes the platform CA bundle list, a constant array',
     'PhosphorHttpLib.pas:initialization': 'installs the bundle LocateCABundle found in its constant '
         'list; no script has run yet',

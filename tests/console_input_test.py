@@ -731,7 +731,10 @@ def run_unix(exe, work):
     case('typeahead-del', gk_in, [(0.7, b'xhelo\x7flo\r')], '78 68656c6c6f',
          shows=b'? helo\x08 \x08lo\r\n')
     case('typeahead-kill', gk_in, [(0.7, b'xab\x15hello\r')], '78 68656c6c6f',
-         shows=b'? ab\x08 \x08\x08 \x08hello\r\n')
+         # macOS's line discipline shows the key itself when the program
+         # wrote on the line before it was typed.
+         shows=(b'? ab^Uhello\r\n' if sys.platform == 'darwin' else
+                b'? ab\x08 \x08\x08 \x08hello\r\n'))
     # Part of the line typed ahead, the rest typed during INPUT: still one
     # line under one editor -- the DELs reach back into what was typed ahead.
     case('typeahead-then-live', gk_in, [(0.7, b'xhel'), (0.5, b'\x7f\x7fy\r')], '78 6879',

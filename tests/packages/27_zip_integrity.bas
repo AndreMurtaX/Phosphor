@@ -195,12 +195,14 @@ assert_eq(n3%, 0, "zip_extract answers 0")
 assert_eq(e4, 1, "and records it")
 assert_false(file_exists(d$ + "6/bad.txt"), "and leaves no file")
 
-test_case("zip-int/a STORED entry with a data descriptor fails rather than reading empty")
+test_case("zip-int/a STORED entry with a data descriptor is never read as empty")
 rem General-purpose bit 3: the local header carries CRC and sizes of 0
 rem and a descriptor after the data says the real ones (APPNOTE 4.3.9).
 rem paszlib copies the LOCAL compressed size -- zero bytes -- so this
 rem entry came back as "" with zip_error() 0: an answer, and a wrong one.
 rem Now the zero bytes it copied are checked against the central CRC.
+rem FPC 3.2.4's paszlib takes the sizes from the directory instead and reads
+rem the entry. Both are right; an empty answer called good is not.
 ddz$ = "bin/p9b_zipint/descriptor.zip"
 dd$ = "described later"
 cdd$ = crc4$(dd$)
@@ -210,8 +212,11 @@ cd$ = le32$(33639248) + le16$(20) + le16$(20) + le16$(8) + le16$(0) + le16$(0) +
 ok% = file_writealltext(ddz$, l$ + cd$ + eocd$(1, bytelen(cd$), bytelen(l$)))
 r@ = zip_open@(ddz$)
 assert_eq(zip_entrysize(r@, "dd.txt"), bytelen(dd$), "the directory states the real size")
-assert_eq(zip_read$(r@, "dd.txt"), "", "the read answers nothing")
-assert_eq(zip_error(), 1, "and says it failed, instead of passing off empty as the content")
+got$ = zip_read$(r@, "dd.txt")
+e = zip_error()
+assert_true(got$ = "" or got$ = dd$, "the read answers nothing, or the content: " + got$)
+if got$ = dd$ then want = 0 else want = 1
+assert_eq(e, want, "and says which, instead of passing off empty as the content")
 c% = zip_close(r@)
 
 test_case("zip-int/the DEFLATED mismatch is answered the same way")

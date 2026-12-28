@@ -48,7 +48,7 @@ import re, os, sys, glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCAN = ['engine/*.pas', 'engine/libs/*.pas', 'host/packages/*.pas',
-        'host/gui/libs/*.pas', 'host/console/*.lpr', 'host/gui/*.lpr', 'tests/*.pas']
+        'host/gui/libs/*.pas', 'host/console/*.lpr', 'host/console/*.pas', 'host/gui/*.lpr', 'tests/*.pas']
 
 # `a, b: Type;` in a var block, a class field, or a parameter list
 DECL = re.compile(r'([A-Za-z_][\w]*(?:\s*,\s*[A-Za-z_]\w*)*)\s*:\s*'

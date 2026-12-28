@@ -27,16 +27,18 @@ FPC="${FPC:-$(command -v fpc || true)}"
 boundary_check "$root/engine" || { echo "engine must stay host-agnostic (see docs/architecture.md)"; exit 1; }
 echo "boundary check: engine stays host-agnostic"
 
-bin="$root/bin"; cpu="$("$FPC" -iTP)"; units="$bin/units/${cpu}-linux"
+. "$here/lib/platform.sh"
+platform_target
+bin="$root/bin"; units="$bin/units/$target"
 exe="$bin/phosphortest"
 mkdir -p "$units"; rm -f "$exe"
-strict_build "phosphortest" "$FPC" -Mobjfpc -Scghi -O2 -vewn -Tlinux \
+strict_build "phosphortest" "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" \
   -Fu"$root/engine" -Fu"$root/engine/libs" -Fu"$root/tests" -FU"$units" -FE"$bin" -o"$exe" \
   "$root/host/console/phosphortest.lpr"
 [ -x "$exe" ] || { echo "phosphortest did not build"; exit 1; }
 echo "runner built: $exe"
 
-out="$(mktemp)"; err="$(mktemp)"; trap 'rm -f "$out" "$err"' EXIT
+out="$(mktemp)"; err="$(mktemp)"; trap 'code=$?; rm -f "$out" "$err"; runner_ended $code' EXIT
 
 # EVERY PROGRAM THIS SCRIPT HANDS TO phosphortest RUNS UNDER A BOUND. There was
 # none until 2026-10-07, when a compiler mutation (FLocalIdx.Clear() removed from
@@ -87,13 +89,11 @@ timed_out() {   # $1 label, $2 the bound in seconds
 # back-dated binary stayed newer than all of them and this check declared the guard
 # broken. It had never once run on Linux. Windows passed the same morning by a
 # one-minute margin, which is luck, not a test.
-newest_src=$(
-  { find "$root/engine"       -maxdepth 1 -name '*.pas' -printf '%T@\n'
-    find "$root/engine/libs"  -maxdepth 1 -name '*.pas' -printf '%T@\n'
-    find "$root/tests"        -maxdepth 1 -name '*.pas' -printf '%T@\n'
-    find "$root/host/console" -maxdepth 1 -name '*.lpr' -printf '%T@\n'
-  } | sort -rn | head -1 | cut -d. -f1
-)
+#
+# perl, which the boundary check above already needs, and not `find -printf` and
+# `touch -d @N`: those are GNU's, and macOS has neither.
+newest_src=$(perl -e 'my $n = ""; for (@ARGV) { my $t = (stat $_)[9]; $n = $t if defined $t && ($n eq "" || $t > $n) } print $n' \
+  "$root"/engine/*.pas "$root"/engine/libs/*.pas "$root"/tests/*.pas "$root"/host/console/*.lpr)
 case "$newest_src" in
   ''|*[!0-9]*)
     echo "cannot read the source timestamps the staleness guard compares against;" >&2
@@ -101,7 +101,7 @@ case "$newest_src" in
     exit 1 ;;
 esac
 touch -r "$exe" "$exe.stamp"
-touch -d "@$((newest_src - 60))" "$exe"
+perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or die "utime: $!\n"' "$((newest_src - 60))" "$exe"
 run_bounded "$root/tests/suite/00_harness.bas" "$test_timeout_s"
 stale_rc=$?
 touch -r "$exe.stamp" "$exe"
@@ -234,7 +234,7 @@ if [ "$runner_prove" -eq 1 ]; then
   fi
   rm -f "$hang"
   echo
-  if [ "$allok" -eq 0 ]; then echo "SUITE OK"; exit 0; else echo "SUITE FAILED"; exit 1; fi
+  if [ "$allok" -eq 0 ]; then echo "SUITE OK"; runner_done=1; exit 0; else echo "SUITE FAILED"; exit 1; fi
 fi
 
 # THE MANIFEST MUST COVER THE DIRECTORY, BOTH WAYS. Nothing used to check this. A
@@ -350,7 +350,7 @@ for pair in "probe_value:tests/probe_value.lpr" "probe_handles:tests/probe_handl
   # The same rule the gates below state: not running is not passing.
   [ -f "$root/$src" ] || { echo "FAIL  probe: $name  source $src is missing"; allok=1; continue; }
   pexe="$bin/$name"; rm -f "$pexe"
-  strict_build "probe $name" "$FPC" -Mobjfpc -Scghi -O2 -vewn -Tlinux \
+  strict_build "probe $name" "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" \
     -Fu"$root/engine" -Fu"$root/engine/libs" -Fu"$root/host/packages" \
     -Fu"$root/lazarus/demo" \
     -FU"$units" -FE"$bin" -o"$pexe" \
@@ -493,4 +493,5 @@ fi
 
 echo
 if [ "$allok" -eq 0 ]; then echo "SUITE OK"; else echo "SUITE FAILED"; fi
+runner_done=1
 exit "$allok"

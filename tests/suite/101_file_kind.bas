@@ -54,11 +54,14 @@ assert_eq(path_canonical$(""), "", "nor has the empty name")
 
 test_case("the names a system reads its own way")
 rem Case: NTFS ignores it and the canonical name has the case the folder
-rem holds; on Linux A.DB is another name, not there.
-if win? = true then
-  assert_eq(path_canonical$(root$ + "/A.DB"), c$, "Windows: another case is the same file, named as the folder holds it")
+rem holds; on Linux A.DB is another name, not there. A macOS disk is usually of
+rem the first kind and can be made of the second, so there the disk is asked.
+held? = win?
+if os_name$() = "macOS" then held? = file_exists(root$ + "/A.DB") = 1
+if held? = true then
+  assert_eq(path_canonical$(root$ + "/A.DB"), c$, "another case is the same file, named as the folder holds it")
 else
-  assert_eq(path_canonical$(root$ + "/A.DB"), d$ + sep$ + "A.DB", "Linux: another case is another name")
+  assert_eq(path_canonical$(root$ + "/A.DB"), d$ + sep$ + "A.DB", "another case is another name")
 end if
 rem A trailing dot: Win32 drops it, POSIX keeps it.
 if win? = true then

@@ -158,11 +158,12 @@ type
     procedure Started(Sender: TObject; const AFileName: String);
     procedure OpenIn(Sender: TObject; var AStream: TStream);
     procedure CloseIn(Sender: TObject; var AStream: TStream);
-  protected
-    procedure UnZipOneFile(Item: TFullZipFileEntry); override;
   public
     Spent: Boolean;      // this extraction was stopped by the execution budget
     constructor Create;
+    // public because FPC 3.2.4 declares it so (3.2.2 did not), and an override
+    // may not be less visible than what it overrides
+    procedure UnZipOneFile(Item: TFullZipFileEntry); override;
     procedure UnZipAllFiles; override;
     function ChargeCopy(N: Int64): Boolean;
     procedure ExtractOnly(const AName: RawByteString);
@@ -351,6 +352,12 @@ begin
   FInput := TGuardedInput.Create(
     TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite), Self);
   AStream := FInput;
+  { What this stream holds is what will be judged and extracted, so nothing read
+    from an earlier one may stand in for it. FPC 3.2.2 re-reads the directory on
+    every extraction; the 3.2.4-rc2 on the Mac does it only when the list is
+    empty (its .o says so, not the source beside it), and an archive rewritten
+    after zip_open@ was then extracted by its old list. }
+  Entries.Clear;
 end;
 
 procedure TMeteredUnZipper.CloseIn(Sender: TObject; var AStream: TStream);
@@ -1055,6 +1062,19 @@ begin
     links above. True = refused. }
   Result := False;
   AWhy := '';
+  { "MADE BY" 19 IS A UNIX TOO. paszlib's TZipper writes 19 (macOS) on a Mac, and
+    its reader knows only 3: it leaves the mode in the high half where the
+    attributes were, so IsLink answers False for a link, and extraction sets the
+    permissions to the low half -- 000, a file its owner cannot open, on Linux as
+    on the Mac that made it. Restated as the 3 it means, before anything asks.
+    Both ways to the disk come through here with the entries they will extract
+    (Examine fills them, and UnZipAllFiles refills them before JudgeArchive). }
+  for i := 0 to AEntries.Count - 1 do
+    if AEntries[i].OS = OS_OSX then
+    begin
+      AEntries[i].Attributes := AEntries[i].Attributes shr 16;
+      AEntries[i].OS := OS_UNIX;
+    end;
   for i := 0 to AEntries.Count - 1 do
     if AEntries[i].IsLink then
     begin

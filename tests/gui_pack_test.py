@@ -26,7 +26,8 @@ its own; a handler that faults (documented in docs/libraries/gui-timer.md: the
 tick returns and gui_error() answers 2; the program carries on); and closing the
 window, with and without `--no-console`. Linux, under a display (the runner uses
 xvfb-run): piped, `--no-console` (a no-op there, accepted), and the fault; the
-window is found with xwininfo and its owner with xprop's _NET_WM_PID. Closing a
+window is found with xwininfo and its owner with xprop's _NET_WM_PID. macOS:
+the same three, the window found in the window server's list. Closing a
 window from outside needs a tool the Linux machine does not have, so that case
 is Windows-only and is said so in the output.
 
@@ -102,6 +103,39 @@ if WIN:
         r = subprocess.run([sys.executable, '-c', code], capture_output=True,
                            timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
         return r.returncode == 0
+elif sys.platform == 'darwin':
+    # The window server's own list. It gives a window's owner to anyone and its
+    # TITLE only to a program allowed to record the screen, so the title is
+    # compared when it is there and the pid settles it otherwise: this process
+    # opens one window. Layer 0 is where ordinary windows are.
+    import ctypes
+    import plistlib
+    _cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
+    _cf = ctypes.CDLL('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')
+    _cg.CGWindowListCopyWindowInfo.restype = ctypes.c_void_p
+    _cg.CGWindowListCopyWindowInfo.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
+    _cf.CFPropertyListCreateData.restype = ctypes.c_void_p
+    _cf.CFPropertyListCreateData.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long,
+                                             ctypes.c_ulong, ctypes.c_void_p]
+    _cf.CFDataGetLength.restype = ctypes.c_long
+    _cf.CFDataGetLength.argtypes = [ctypes.c_void_p]
+    _cf.CFDataGetBytePtr.restype = ctypes.c_void_p
+    _cf.CFDataGetBytePtr.argtypes = [ctypes.c_void_p]
+    _cf.CFRelease.argtypes = [ctypes.c_void_p]
+
+    def visible_windows(pid, title):
+        lst = _cg.CGWindowListCopyWindowInfo(1, 0)     # on screen only
+        if not lst:
+            return []
+        data = _cf.CFPropertyListCreateData(None, lst, 200, 0, None)   # 200: binary
+        _cf.CFRelease(lst)
+        if not data:
+            return []
+        raw = ctypes.string_at(_cf.CFDataGetBytePtr(data), _cf.CFDataGetLength(data))
+        _cf.CFRelease(data)
+        return [w['kCGWindowNumber'] for w in plistlib.loads(raw)
+                if w.get('kCGWindowOwnerPID') == pid and w.get('kCGWindowLayer') == 0
+                and w.get('kCGWindowName', title) == title]
 else:
     def visible_windows(pid, title):
         try:
@@ -184,10 +218,16 @@ def program(name, title, mode):
 def build(bas, flags):
     pbc = bas[:-4] + '.pbc'
     app = bas[:-4] + ('.exe' if WIN else '.app')
+    MAC = sys.platform == 'darwin'
     for argv in ([EXE, 'compile', bas, pbc], [EXE, 'pack'] + flags + [pbc, app]):
         r = subprocess.run(argv, capture_output=True, timeout=60)
         if r.returncode != 0:
             return None, '%s exit %d: %r' % (argv[1], r.returncode, r.stderr[:200])
+    if MAC:
+        # On macOS a name ending in .app is a folder, and pack makes it one.
+        if subprocess.run(['codesign', '--verify', '--strict', app]).returncode != 0:
+            return None, 'the bundle does not verify'
+        app = os.path.join(app, 'Contents', 'MacOS', os.path.basename(app)[:-4])
     return app, ''
 
 
@@ -245,6 +285,8 @@ def case(name, flags, own_console=False, mode='quit'):
         want_err = ('phosphor: %d: division by zero -- in the event handler on_tick; '
                     'the program carries on' % fault_line).encode()
         lines = [l for l in stderr.replace(b'\r\n', b'\n').split(b'\n') if l]
+        if sys.platform == 'darwin':     # AppKit writes there too
+            lines = [l for l in lines if l.startswith(b'phosphor')]
         check('the fault is reported on stderr: line, message and handler',
               want_err in lines, stderr[:200])
         check('and reported ONCE, though it happened five times',
@@ -256,14 +298,15 @@ def case(name, flags, own_console=False, mode='quit'):
         check('its output arrives, in order, around the loop', stdout == want, stdout)
 
 
-if not WIN and not os.environ.get('DISPLAY'):
+X11 = not WIN and sys.platform != 'darwin'
+if X11 and not os.environ.get('DISPLAY'):
     print('SETUP no display: run this under xvfb-run, as scripts/test.sh does')
     sys.exit(2)
 # The window is seen through xwininfo and xprop (x11-utils). Without them
 # visible_windows() answers "no window", and the first run on a machine that
 # lacked them (WSL, 2026-10-09) reported six product failures -- windows that
 # never opened -- for what was a missing tool. Say which, and stop.
-if not WIN:
+if X11:
     missing = [t for t in ('xwininfo', 'xprop') if shutil.which(t) is None]
     if missing:
         print('SETUP %s not found: install x11-utils' % ' and '.join(missing))

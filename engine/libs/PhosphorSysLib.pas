@@ -473,8 +473,13 @@ end;
 
 {$IFNDEF WINDOWS}
 { The RTL's getcwd, by the name BaseUnix itself binds it to (rtl/unix/
-  bunxh.inc) -- the engine uses no Unix unit. }
+  bunxh.inc) -- the engine uses no Unix unit. On macOS the RTL makes no system
+  calls of its own: it binds libc, so this does too. }
+{$IFDEF DARWIN}
+function SysGetcwd(APath: PChar; ASize: SizeUInt): PChar; cdecl; external 'c' name 'getcwd';
+{$ELSE}
 function SysGetcwd(APath: PChar; ASize: SizeUInt): PChar; external name 'FPC_SYSC_GETCWD';
+{$ENDIF}
 
 function UnixCwd: String;
 var buf: array[0..4095] of Char; r: PChar;

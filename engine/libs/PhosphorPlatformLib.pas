@@ -57,6 +57,7 @@ begin Err := NoError(); Result := ValStr({$I %FPCTARGETCPU%}); end;
 var
   GMaj, GMin, GBld: Integer;
 
+{$IFNDEF WINDOWS}
 {$IFDEF LINUX}
 function ReadFirstLine(const APath: String): String;
 var f: Text;
@@ -70,6 +71,31 @@ begin
     CloseFile(f);
   end;
 end;
+{$ENDIF}
+{$IFDEF DARWIN}
+{ The version text of the plist every macOS carries: the <string> on the line
+  after <key>ProductVersion</key>. '' when it cannot be read. }
+function ReadProductVersion(const APath: String): String;
+var f: Text; line: String; found: Boolean;
+begin
+  Result := '';
+  AssignFile(f, APath);
+  {$push}{$I-} Reset(f); {$pop}
+  if IOResult <> 0 then Exit;
+  found := False;
+  while not Eof(f) do
+  begin
+    ReadLn(f, line);
+    if found then
+    begin
+      Result := line;
+      Break;
+    end;
+    found := Pos('<key>ProductVersion</key>', line) > 0;
+  end;
+  CloseFile(f);
+end;
+{$ENDIF}
 function NthNumber(const S: String; AIdx: Integer): Integer;
 var i, cnt: Integer; cur: String;
 begin
@@ -86,7 +112,7 @@ end;
 {$ENDIF}
 
 procedure InitOsVersion;
-{$IFDEF LINUX} var rel: String; {$ENDIF}
+{$IFNDEF WINDOWS} var rel: String; {$ENDIF}
 begin
   {$IFDEF WINDOWS}
     GMaj := Win32MajorVersion; GMin := Win32MinorVersion; GBld := Win32BuildNumber;
@@ -95,7 +121,11 @@ begin
       rel := ReadFirstLine('/proc/sys/kernel/osrelease');   // e.g. "6.8.0-51-generic"
       GMaj := NthNumber(rel, 1); GMin := NthNumber(rel, 2); GBld := NthNumber(rel, 3);
     {$ELSE}
-      GMaj := 1; GMin := 0; GBld := 0;   // conservative default (e.g. a future macOS)
+      rel := '';
+      {$IFDEF DARWIN}
+      rel := ReadProductVersion('/System/Library/CoreServices/SystemVersion.plist');   // e.g. "27.3.1"
+      {$ENDIF}
+      GMaj := NthNumber(rel, 1); GMin := NthNumber(rel, 2); GBld := NthNumber(rel, 3);
     {$ENDIF}
   {$ENDIF}
   if GMaj < 1 then GMaj := 1;   // every supported platform reports at least 1

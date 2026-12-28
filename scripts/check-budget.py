@@ -311,10 +311,23 @@ ALLOWED = {
     'PhosphorBase64Lib.pas:f_b64_urldecode':
         'the append loop is `while (Length(s) mod 4) <> 0 do s := s + \'=\'`: at '
         'most three iterations of padding, whatever the input',
+    # `phosphor pack` on macOS: a verb of the command line, before any program runs.
+    'PhosphorMacho.pas:MachoMakeRoom':
+        'the load commands of this binary, a few dozen, in `phosphor pack`',
+    'PhosphorMacho.pas:MachoSignatureSize':
+        'the load commands of this binary, a few dozen, read once at start-up; '
+        'a damaged count stops at the end of the header it was read from',
+    'PhosphorMacho.pas:XmlText':
+        'the bundle name given to `phosphor pack` on the command line',
+    'PhosphorMacho.pas:IdentifierOf':
+        'the bundle name given to `phosphor pack` on the command line',
+    'PhosphorPlatformLib.pas:ReadProductVersion':
+        'macOS only: the lines of SystemVersion.plist, a small file of the system '
+        'at a constant path; no script string reaches it',
     'PhosphorPlatformLib.pas:NthNumber':
-        'Linux only, and its one caller reads /proc/sys/kernel/osrelease -- a '
-        'kernel version line, never a script string; the digits it appends are a '
-        'handful',
+        'Linux and macOS, and its one caller hands it the system\'s own version '
+        'text (/proc/sys/kernel/osrelease, SystemVersion.plist), never a script '
+        'string; the digits it appends are a handful',
 
     # ---- allocations bounded by data the caller already holds -----------------
     # CpStarts was here. The codepoint table moved to engine/PhosphorValue.pas
@@ -1262,7 +1275,7 @@ LINEAR_CALLS = {
     'SandboxAllows': 0, 'FileExists': 0, 'DirectoryExists': 0,
     'ForceDirectories': 0, 'DeleteFile': 0, 'RemoveDir': 0, 'CreateDir': 0,
     'SetCurrentDir': 0, 'RenameFile': None, 'FileAge': 0, 'FileSetDate': 0,
-    'TFileStream.Create': 0, 'LoadFromFile': 0, 'SaveToFile': 0,
+    'TFileStream.Create': 0, 'OpenToRead': 0, 'LoadFromFile': 0, 'SaveToFile': 0,
     'sqlite3_open': 0, 'sqlite3_prepare_v2': 1, 'sqlite3_exec': 1,
 }
 LIN_CALL = re.compile(r'\b(' + '|'.join(sorted(LINEAR_CALLS, key=len, reverse=True)) +

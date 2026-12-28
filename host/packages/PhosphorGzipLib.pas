@@ -36,7 +36,7 @@ interface
 
 uses
   SysUtils, Classes, zstream,
-  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSandbox, PhosphorBudget,
+  PhosphorFiles, PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSandbox, PhosphorBudget,
   PhosphorIoLib;
 
 procedure RegisterGzipFuncs(Reg: TPhosphorRegistry);
@@ -222,7 +222,7 @@ end;
   written into the caller's error, as AWho's. }
 function LoadFileStr(const AWho, APath: String; out S: RawByteString;
                      var Err: TPhosphorError): Boolean;
-var fs: TFileStream; len: Int64;
+var fs: TStream; len: Int64;
 begin
   Result := False;
   S := '';
@@ -230,7 +230,7 @@ begin
   if not SandboxAllows(APath, puRead) then Exit;
   if IoSpecialKind(APath) <> '' then Exit;   // a FIFO's open blocks (round 11)
   try
-    fs := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+    fs := OpenToRead(APath);
     try
       len := fs.Size;
       // The read is a copy of the file: charged at that rate, before it is made.

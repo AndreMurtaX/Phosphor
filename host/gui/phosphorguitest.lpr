@@ -26,7 +26,8 @@ program phosphorguitest;
 
 uses
   {$ifdef unix} BaseUnix, {$endif}   // fpExit, for the watchdog's immediate exit
-  Interfaces,   // the LCL widgetset (win32 / gtk2), selected at build time
+  Interfaces,   // the LCL widgetset (win32 / gtk2 / cocoa), selected at build time
+  {$ifdef darwin} PhosphorCocoa, {$endif}   // a window of ours must take the focus
   Forms, Clipbrd, LCLType, ExtCtrls, StdCtrls, ComCtrls, Controls, Dialogs, System.UITypes,
   SysUtils, Classes,
   PhosphorEngine, PhosphorValue, PhosphorErrors, PhosphorTestLib, PhosphorVM,
@@ -710,6 +711,7 @@ begin
   // difference between a suite that reports a bad afternoon and one that eats it.
   Application.OnException := @TGuiTestCrash.Report;
   Application.Initialize;   // bring up the widgetset before any form is built
+  {$ifdef darwin} MacActivateOnFirstWindow(); {$endif}
 
   eng := TPhosphorEngine.Create();
   // A TEST RUNNER IS ALWAYS SANDBOXED, with no flag to turn it off. The suite

@@ -17,7 +17,7 @@ interface
 
 uses
   SysUtils, Classes, Math, PhosphorValue, PhosphorErrors, PhosphorOpcodes, PhosphorRegistry,
-  PhosphorFast, PhosphorNameIndex,
+  PhosphorFast, PhosphorNameIndex, PhosphorFiles,
   { FOR ONE CALL, AND IT IS THE SECOND WALL CLOCK. The VM does not ask the budget
     for anything -- RULE 1 is asked at the library seam, two units away, which is
     why this unit is not otherwise here. What it does need is BudgetParked: the
@@ -207,7 +207,7 @@ type
   TFileChannel = record
     Open: Boolean;
     Mode: TChannelMode;
-    Stream: TFileStream;
+    Stream: TStream;
     Buf: RawByteString;    // INPUT/BINARY: the read-ahead window, byte-exact
     Pos: Integer;          // 1-based cursor into Buf
     BufStart: Int64;       // file offset of Buf[1]
@@ -847,6 +847,7 @@ function IsStateFault(E: Exception): Boolean;
 begin
   if E = nil then Exit(False);
   if (E is EIntError) or (E is EMathError) then Exit(False);   // value errors
+  if IsFpuTrap(E) then Exit(False);                            // the same, on a Mac
   Result := (E is EExternal) or (E is EInvalidPointer);
 end;
 
@@ -1534,7 +1535,7 @@ begin
             Exit(MakeError(peRuntime, 'cannot open "' + APath + '" for input: no such file'));
           // Streamed, not slurped: the file stays open and is read a window at a
           // time, so a file larger than memory is still readable.
-          FChannels[ANum].Stream := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+          FChannels[ANum].Stream := OpenToRead(APath);
         end;
       cmOutput:
         // fmCreate ALONE takes an exclusive share on Windows and nothing at all on
@@ -4383,7 +4384,7 @@ begin
                 FFaulted := True;
                 Exit(False);
               end;
-              e := MakeError(peRuntime, ex.Message);
+              e := MakeError(peRuntime, FaultText(ex));
             end;
           end;
           { The memory ceiling, asked after every library call (see the comment

@@ -21,7 +21,7 @@ interface
 
 uses
   SysUtils, Classes,
-  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSandbox, PhosphorBudget;
+  PhosphorFiles, PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSandbox, PhosphorBudget;
 
 type
   TWebExchange = class
@@ -313,7 +313,7 @@ end;
 
 function f_file(const Args: array of TValue; out Err: TPhosphorError): TValue;
 var
-  fs: TFileStream;
+  fs: TStream;
   data: String;
 begin
   Err := NoError();
@@ -322,7 +322,7 @@ begin
   if not FileExists(Args[0].Str) then Exit;
   data := '';
   try
-    fs := TFileStream.Create(Args[0].Str, fmOpenRead or fmShareDenyNone);
+    fs := OpenToRead(Args[0].Str);
     try
       if not BudgetLinearOk('web_file', fs.Size, BudgetMilliOs, Err) then Exit;
       SetLength(data, fs.Size);

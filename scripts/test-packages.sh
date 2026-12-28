@@ -22,10 +22,12 @@ FPC="${FPC:-$(command -v fpc || true)}"
 [ -n "$FPC" ] || { echo "fpc not found on PATH (set FPC=/path/to/fpc)"; exit 1; }
 
 
-bin="$root/bin"; cpu="$("$FPC" -iTP)"; units="$bin/pkg-units/${cpu}-linux"
+. "$here/lib/platform.sh"
+platform_target
+bin="$root/bin"; units="$bin/pkg-units/$target"
 exe="$bin/phosphorpkgtest"
 mkdir -p "$units"; rm -f "$exe"
-strict_build phosphorpkgtest "$FPC" -Mobjfpc -Scghi -O2 -vewn -Tlinux \
+strict_build phosphorpkgtest "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" \
   -Fu"$root/engine" -Fu"$root/engine/libs" -Fu"$root/tests" -Fu"$root/host/packages" \
   -FU"$units" -FE"$bin" -o"$exe" \
   "$root/host/packages/phosphorpkgtest.lpr"
@@ -34,9 +36,9 @@ echo "package runner built: $exe"
 
 # The http package is exercised against a real local server, so it has its own runner
 # (phosphorhttptest) that stands the server up. Plain HTTP needs no external library.
-httpunits="$bin/http-units/${cpu}-linux"; httpexe="$bin/phosphorhttptest"
+httpunits="$bin/http-units/$target"; httpexe="$bin/phosphorhttptest"
 mkdir -p "$httpunits"; rm -f "$httpexe"
-strict_build phosphorhttptest "$FPC" -Mobjfpc -Scghi -O2 -vewn -Tlinux \
+strict_build phosphorhttptest "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" \
   -Fu"$root/engine" -Fu"$root/engine/libs" -Fu"$root/tests" -Fu"$root/host/packages" \
   -FU"$httpunits" -FE"$bin" -o"$httpexe" \
   "$root/host/packages/phosphorhttptest.lpr"
@@ -45,7 +47,7 @@ echo "http runner built:    $httpexe"; echo
 
 pkg="$root/tests/packages"
 manifest="$(grep -vE '^[[:space:]]*#' "$pkg/manifest.txt" | tr '\n' ' ')"
-out="$(mktemp)"; err="$(mktemp)"; trap 'rm -f "$out" "$err"' EXIT
+out="$(mktemp)"; err="$(mktemp)"; trap 'code=$?; rm -f "$out" "$err"; runner_ended $code' EXIT
 allok=0
 
 # A package needing an external runtime library is skipped where it is absent --
@@ -100,4 +102,5 @@ fi
 
 echo
 if [ "$allok" -eq 0 ]; then echo "PACKAGES OK"; else echo "PACKAGES FAILED"; fi
+runner_done=1
 exit "$allok"

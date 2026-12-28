@@ -32,7 +32,7 @@ interface
 
 uses
   SysUtils, Classes,
-  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles, PhosphorIoLib,
+  PhosphorFiles, PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles, PhosphorIoLib,
   PhosphorSandbox, PhosphorBudget;
 
 type
@@ -824,7 +824,7 @@ end;
 
 function LoadTextFromFile(const AFn, APath: String; out AText: String;
                           var Err: TPhosphorError): Boolean;
-var fs: TFileStream; len: Int64;
+var fs: TStream; len: Int64;
 begin
   AText := ''; Result := False;
   // A path the budget priced out is the door's peLimit (round 9), written here
@@ -833,7 +833,7 @@ begin
   if not FileExists(APath) then Exit;
   if IoSpecialKind(APath) <> '' then Exit;   // a FIFO's open blocks (round 11)
   try
-    fs := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+    fs := OpenToRead(APath);
     try
       len := fs.Size;
       { ASKED BEFORE THE ALLOCATION, as ReadAllBytes asks: the door charged the

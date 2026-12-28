@@ -108,3 +108,4 @@
 108_for_step_expression
 109_regex_replace
 110_include
+111_regex_counts

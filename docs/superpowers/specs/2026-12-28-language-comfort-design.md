@@ -1,7 +1,7 @@
 # Stage 0: a more comfortable language — design
 
-Status: **draft, awaiting the owner's approval of the syntax.** The stage itself was
-approved on 2026-12-28, as the first step of
+Status: **approved by the owner on 2026-12-28**, the dot on condition that it can never
+be confused with a number (see "The dot and numbers"). The first step of
 [charts, images and games](2026-12-28-charts-and-games-design.md).
 
 ## Intent
@@ -56,6 +56,19 @@ println e@.name$; " at "; e@.x
   handle that is not a record, is a catchable run-time error naming both.
 
 The handle keeps its `@`, so it is `e@.x` and not `e.x`: `e` and `e@` are two variables.
+
+### The dot and numbers
+
+The owner asked whether `->` or `=>` would be safer. The dot is safe because the two
+uses never meet:
+
+- In a number, the dot comes after a digit and before a digit: `10.2`. `.5`, `10.` and
+  `1.e5` are not numbers in Phosphor, and stay errors.
+- In a field, the dot comes after `@`, `]` or `)` and before a letter or `_`. A field's
+  name never starts with a digit.
+
+So `e@.5` and `10.x` are errors, `a@[1].x` is element 1's field, and
+`e@.x + 10.2` has one of each. These cases are tests, both ways.
 
 ## 2. Arrays that grow
 

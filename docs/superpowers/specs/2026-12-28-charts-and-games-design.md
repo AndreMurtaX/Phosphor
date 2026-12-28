@@ -1,7 +1,7 @@
 # Charts, images and 2D games — design
 
-Status: **draft, awaiting the owner's approval.** The owner chose SDL3 and the order
-of the stages on 2026-12-28; the names and rules below are proposals.
+Status: **approved by the owner on 2026-12-28**, with a stage 0 before it:
+[a more comfortable language](2026-12-28-language-comfort-design.md).
 
 ## Intent
 
@@ -135,8 +135,8 @@ What each failure means:
 
 ## Stage 3 — window, sprites, input
 
-**The loop belongs to the program.** `game_step` shows what was drawn, waits for the
-next frame, reads the input, and answers 0 once the window has been closed.
+**The loop belongs to the program.** `game_step?` shows what was drawn, waits for the
+next frame, reads the input, and answers `false` once the window has been closed.
 
 ```
 rem  Catch the stars.
@@ -147,14 +147,14 @@ sprite_move@(ship@, 320, 440)
 sprite_move@(star@, 100, 0)
 score = 0
 
-while game_step(g@) <> 0
+while game_step?(g@)
   dt = game_delta(g@)
-  if key_down("left") <> 0 then sprite_moveby@(ship@, -300 * dt, 0)
-  if key_down("right") <> 0 then sprite_moveby@(ship@, 300 * dt, 0)
+  if key_down?("left") then sprite_moveby@(ship@, -300 * dt, 0)
+  if key_down?("right") then sprite_moveby@(ship@, 300 * dt, 0)
   sprite_moveby@(star@, 0, 200 * dt)
   sprite_turn@(star@, 90 * dt)
 
-  if sprite_hits(ship@, star@) <> 0 then
+  if sprite_hits?(ship@, star@) then
     score = score + 1
     sprite_move@(star@, 20 + rnd() * 600, 0)
   endif
@@ -168,9 +168,9 @@ game_close@(g@)
 **Window**
 
 ```
-game_available()                     1 if SDL3 loads, else 0
+game_available?()                     whether SDL3 loads
 game_open@(title$, w, h)             one at a time; a second is an error
-game_step(g@)                        game_close@(g@)
+game_step?(g@)                        game_close@(g@)
 game_delta(g@)                       seconds since the last step, at most 0.1
 game_fps(g@)                         game_width(g@)   game_height(g@)
 game_background@(g@, color)          game_fullscreen@(g@, on)
@@ -184,7 +184,7 @@ moves 2 pixels a step runs at the same speed everywhere. A slower machine gives 
 larger `game_delta`.
 
 **A game is not a form.** `game_open@` is an error while a form is shown, and so are
-showing a form, `app_run()` or `game_step` from a GUI event handler while a game is
+showing a form, `app_run()` or `game_step?` from a GUI event handler while a game is
 open. GUI timers do not tick during a game. Message and file dialogs are the exception.
 
 **Where a game's files are.** A relative name given to a game function starts at the
@@ -208,13 +208,13 @@ sprite_scale@(s@, factor)            sprite_scale(s@)
 sprite_flip@(s@, horizontal, vertical)
 sprite_opacity@(s@, 0..255)          sprite_tint@(s@, color)
 sprite_layer@(s@, n)                 higher is in front; ties by creation order
-sprite_visible@(s@, on)              sprite_visible(s@)
+sprite_visible@(s@, on)              sprite_visible?(s@)
 sprite_width(s@)  sprite_height(s@)  as drawn: scale counts, rotation does not
 sprite_copy@(s@)                     shares the picture
 sprite_free@(s@)
 ```
 
-Every visible sprite is drawn by `game_step`. The order is: background, tile maps,
+Every visible sprite is drawn by `game_step?`. The order is: background, tile maps,
 sprites by layer, then what the `draw_*` calls asked for since the last step, on top
 and not moved by the camera.
 
@@ -223,13 +223,13 @@ and not moved by the camera.
 ```
 sprite_frames@(s@, width, height)    sprite_frame@(s@, n)   sprite_frame(s@)
 sprite_play@(s@, first, last, fps, loop)
-sprite_stop@(s@)                     sprite_playing(s@)
+sprite_stop@(s@)                     sprite_playing?(s@)
 ```
 
 **Collision**
 
 ```
-sprite_hits(a@, b@)                  1 if they overlap, rotation and scale counted
+sprite_hits?(a@, b@)                  rotation and scale counted
 sprite_hitbox@(s@, w, h)             smaller than the picture, same centre
 sprite_hitcircle@(s@, radius)
 sprite_tag@(s@, tag$)                sprite_tag$(s@)
@@ -243,12 +243,12 @@ Boxes and circles only. A hidden sprite hits nothing.
 8 × 8 font SDL has built in, ASCII only. With a font, any UTF-8 text:
 `font@(g@, path$, size)` and `draw_text@(g@, font@, x, y, text$, color)`.
 
-**Input**, read by `game_step`. "Hit" means pressed since the previous step.
+**Input**, read by `game_step?`. "Hit" means pressed since the previous step.
 
 ```
-key_down(name$)      key_hit(name$)        "left" "space" "enter" "escape" "a" "f1" …
-mouse_x()  mouse_y()  mouse_down(n)  mouse_hit(n)  mouse_wheel()
-pad_count()  pad_down(p, button$)  pad_hit(p, button$)  pad_axis(p, axis$)  -1 .. 1
+key_down?(name$)      key_hit?(name$)        "left" "space" "enter" "escape" "a" "f1" …
+mouse_x()  mouse_y()  mouse_down?(n)  mouse_hit?(n)  mouse_wheel()
+pad_count()  pad_down?(p, button$)  pad_hit?(p, button$)  pad_axis(p, axis$)  -1 .. 1
 ```
 
 Key names are the key's label in the user's layout. Buttons are named by position
@@ -277,14 +277,14 @@ paths; the document will list what it leaves out, measured on real files.
 tilemap@(g@, path$, tilew, tileh, columns, rows)    path$ is the picture of tiles
 tilemap_set@(m@, col, row, tile)   tilemap_get(m@, col, row)     0 is empty
 tilemap_load@(m@, csv$)            the text of a CSV, as map editors export
-tilemap_solid@(m@, tile, on)       sprite_hitsmap(s@, m@)
+tilemap_solid@(m@, tile, on)       sprite_hitsmap?(s@, m@)
 ```
 
 ## Proof
 
 - **Two ways to test without a person.** `PHOSPHOR_GAME=headless` makes `game_open@`
   draw in memory with SDL's software renderer: no window, no sound device, and each
-  `game_step` advances exactly 1/60 s. Test-only functions in the test host press keys
+  `game_step?` advances exactly 1/60 s. Test-only functions in the test host press keys
   and read pixels back.
 - Pixels are asserted on flat colours away from edges; expected values come from the
   arithmetic, not from a run.

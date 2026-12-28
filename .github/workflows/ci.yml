@@ -42,7 +42,7 @@ jobs:
           cd "$RUNNER_TEMP/debs"
           for f in fpc-laz_3.2.2-210709_amd64.deb fpc-src_3.2.2-210709_amd64.deb \
                    lazarus-project_4.8.0-0_amd64.deb; do
-            curl -fsSL --retry 5 --retry-delay 10 -o "$f" "$base/$f/download"
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$f" "$base/$f/download"
           done
           printf '%s\n' \
             '92000f2b831184e153aab0c910f8ae9240450e5c6d76dc189cf53116ee501d83  fpc-laz_3.2.2-210709_amd64.deb' \
@@ -139,7 +139,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $url = 'https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2064%20bits/Lazarus%204.8/lazarus-4.8-fpc-3.2.2-win64.exe/download'
           $exe = Join-Path $env:RUNNER_TEMP 'lazarus-4.8-fpc-3.2.2-win64.exe'
-          curl.exe -fsSL --retry 5 --retry-delay 10 -o $exe $url
+          curl.exe -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o $exe $url
           $md5 = (Get-FileHash -Algorithm MD5 $exe).Hash.ToLower()
           if ($md5 -ne 'eb7e75999b6370d4ef9bba1ac407d6c9') { throw "lazarus installer MD5 $md5 is not the published one" }
           Start-Process -Wait -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\lazarus'
@@ -152,7 +152,7 @@ jobs:
           $dlls = Join-Path $env:RUNNER_TEMP 'dlls'
           New-Item -ItemType Directory -Force $dlls | Out-Null
           $zip = Join-Path $env:RUNNER_TEMP 'sqlite.zip'
-          curl.exe -fsSL --retry 5 --retry-delay 10 -o $zip 'https://www.sqlite.org/2026/sqlite-dll-win-x64-3540000.zip'
+          curl.exe -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o $zip 'https://www.sqlite.org/2026/sqlite-dll-win-x64-3540000.zip'
           $sha3 = python -c "import hashlib,sys; print(hashlib.sha3_256(open(sys.argv[1],'rb').read()).hexdigest())" $zip
           if ($sha3 -ne 'f5fb500c73a3afd89976386bb8e4fdc8b5b65c052e187fb1ada1f5de034cd45b') { throw "sqlite zip SHA3-256 $sha3 is not the published one" }
           Expand-Archive $zip -DestinationPath $dlls
@@ -281,8 +281,8 @@ jobs:
           base='https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%204.8'
           cd "$RUNNER_TEMP"
           fpc='https://sourceforge.net/projects/freepascal/files/Mac%20OS%20X/3.2.4'
-          curl -fsSL --retry 5 --retry-delay 10 -o fpc-3.2.4.intelarm64-macosx.dmg "$fpc/fpc-3.2.4.intelarm64-macosx.dmg/download"
-          curl -fsSL --retry 5 --retry-delay 10 -o lazarus-darwin-aarch64-4.8.zip "$base/lazarus-darwin-aarch64-4.8.zip/download"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o fpc-3.2.4.intelarm64-macosx.dmg "$fpc/fpc-3.2.4.intelarm64-macosx.dmg/download"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o lazarus-darwin-aarch64-4.8.zip "$base/lazarus-darwin-aarch64-4.8.zip/download"
           [ "$(md5 -q fpc-3.2.4.intelarm64-macosx.dmg)" = 8d4e9902df583a1da153726447c6eac2 ]
           [ "$(md5 -q lazarus-darwin-aarch64-4.8.zip)" = cbae6277b656739f5846d363a9220d6b ]
           hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/fpc" fpc-3.2.4.intelarm64-macosx.dmg
@@ -290,7 +290,13 @@ jobs:
           mkdir lazarus-zip && unzip -q lazarus-darwin-aarch64-4.8.zip -d lazarus-zip
           units="$(find "$RUNNER_TEMP/lazarus-zip" -type d -path '*lcl/units/aarch64-darwin' | head -1)"
           [ -n "$units" ] || { echo "FAIL  no LCL units for aarch64-darwin in the archive"; find lazarus-zip -maxdepth 3; exit 1; }
-          echo "LAZARUSDIR=${units%/lcl/units/aarch64-darwin}" | tee -a "$GITHUB_ENV"
+          # The LCL in the archive was compiled by FPC 3.2.4rc1, and the released
+          # compiler refuses it ("Can't find unit Forms"): compile it again.
+          laz="${units%/lcl/units/aarch64-darwin}"
+          "$laz/lazbuild" --build-all --recursive --ws=cocoa --lazarusdir="$laz" \
+            --pcp="$RUNNER_TEMP/lazarus-pcp" --compiler="$(command -v fpc)" \
+            "$laz/lcl/interfaces/lcl.lpk" > lcl-build.log 2>&1 || { tail -40 lcl-build.log; exit 1; }
+          echo "LAZARUSDIR=$laz" | tee -a "$GITHUB_ENV"
           fpc -iV
 
       - name: build

@@ -141,6 +141,15 @@ If this page and a workflow ever disagree, the workflow is the one that ran.
    fpc -iV                             # 3.2.4
    ```
 
+   Then compile the LCL again, once. The one in the archive was made by that release
+   candidate, and the released compiler refuses it with "Can't find unit Forms":
+
+   ```bash
+   cd "$LAZARUSDIR"
+   ./lazbuild --build-all --recursive --ws=cocoa --lazarusdir="$PWD" \
+     --compiler="$(command -v fpc)" lcl/interfaces/lcl.lpk
+   ```
+
 Nothing else: SQLite and TLS are the system's own, and so is the `bash` the
 scripts run under (3.2). An Intel Mac has not been tried.
 

@@ -16,6 +16,13 @@
   two handles, which was an error.
 - **`for each x in c@`** walks an array, a string list or a dictionary's keys, and the
   body may change what it walks.
+- **Charts**: `chart@` on a form, with line, bar, area, scatter and pie series, and
+  `chart_draw@` to put one on a bitmap without showing a window
+  ([docs/libraries/gui-chart.md](docs/libraries/gui-chart.md)). `examples/sales_chart.bas`
+  is a report that also saves its chart.
+- **Pictures**: `bitmap_load@` (PNG, JPEG, BMP, GIF), `bitmap_save@`, transparency, and
+  `canvas_draw@` at any size and opacity
+  ([docs/libraries/gui-bitmap.md](docs/libraries/gui-bitmap.md)).
 - **macOS, on Apple silicon**: the console, the GUI, every package, `pack` and
   `serve` ([docs/getting-started.md](docs/getting-started.md#on-a-mac)). A packed
   program named `Something.app` is a real application bundle. Built and tested by

@@ -16,5 +16,5 @@ written by somebody else is listed here.
   exception that Free Pascal's run-time library uses. Both are at the head of the
   file.
 
-A built `phosphor` also links the run-time library of Free Pascal and the LCL of
-Lazarus, under that same modified LGPL.
+A built `phosphor` also links the run-time library of Free Pascal, and the LCL and
+TAChart of Lazarus, under that same modified LGPL.

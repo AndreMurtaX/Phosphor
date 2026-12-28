@@ -86,7 +86,7 @@ uses
   PhosphorLabelLib, PhosphorEditLib, PhosphorChoiceLib,
   PhosphorContainerLib, PhosphorRangeLib, PhosphorMenuLib, PhosphorTimerLib,
   PhosphorImageLib, PhosphorGridLib, PhosphorTreeListLib, PhosphorCanvasLib,
-  PhosphorDialogLib, PhosphorMiscLib,
+  PhosphorBitmapLib, PhosphorChartLib, PhosphorDialogLib, PhosphorMiscLib,
   // This host opts into EVERY shipped function package, so a program run, compiled
   // or packed by `phosphor` can reach the whole library surface (~700 built-ins).
   // The external-dependency packages (sqlite, http) load their libraries lazily,
@@ -1128,6 +1128,8 @@ begin
   RegisterGridFuncs(Reg);
   RegisterTreeListFuncs(Reg);
   RegisterCanvasFuncs(Reg);
+  RegisterBitmapFuncs(Reg);
+  RegisterChartFuncs(Reg);
   RegisterDialogFuncs(Reg);
   RegisterMiscFuncs(Reg);
 end;

@@ -54,7 +54,12 @@ platform_lcl() {      # needs platform_target
   lazroot="${lcl%/lcl/units/*}"
   lclflags=(-dLCL "-dLCL$ws" "-Fu$lcl/$ws" "-Fu$lcl"
     "-Fu$lazroot/components/lazutils/lib/$target"
-    "-Fu$lazroot/packager/units/$target")
+    "-Fu$lazroot/packager/units/$target"
+    # TAChart draws the charts, and names the units of the three after it.
+    "-Fu$lazroot/components/tachart/lib/$target/$ws"
+    "-Fu$lazroot/components/ideintf/units/$target/$ws"
+    "-Fu$lazroot/components/lazcontrols/lib/$target/$ws"
+    "-Fu$lazroot/components/buildintf/units/$target")
   # The LCL's tray icon names Apple's notification classes and leaves the
   # framework to whoever links it (lazbuild gets it from the LCL package).
   [ "$os" = darwin ] && lclflags+=(-k-framework -kUserNotifications)

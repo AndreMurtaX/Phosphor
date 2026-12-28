@@ -31,7 +31,7 @@ interface
 
 uses
   SysUtils, Classes, Controls, ExtCtrls, Graphics,
-  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore;
+  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore, PhosphorBitmapLib;
 
 procedure RegisterCanvasFuncs(Reg: TPhosphorRegistry);
 
@@ -42,53 +42,6 @@ var o: TObject;
 begin
   Result := GuiResolveObj(AId, TBitmap, o);
   if Result then B := TBitmap(o) else B := nil;
-end;
-
-{ ANY surface that has a canvas: an off-screen bitmap@, or a live paintbox@. The
-  drawing primitives used to resolve a TBitmap and nothing else, which is why
-  paintbox@ could not exist -- the whole immediate-mode API was tied to a buffer.
-  One resolver, three kinds of target, the same calls for both.
-
-  RESOLVE ONCE, THEN DISPATCH ON THE CLASS -- the shape PhosphorTreeListLib,
-  PhosphorMenuLib and PhosphorImageLib already use for a handle with several legal
-  kinds. This is not a tidy-up; the probing version broke the defining promise of
-  gui_error(). It asked GuiResolveObj for TBitmap, then TPaintBox, then
-  TCustomControl, writing `GGuiError := 0` between attempts to undo the wrong-class
-  error its own failed probe had just recorded. That blanket zero could not tell
-  the error IT had caused from the one the PROGRAM had recorded earlier, so any
-  successful drawing call on a paint box or a windowed control erased the caller's
-  history -- and the slot is documented sticky: "Nothing clears it but
-  gui_clearerror() -- a later successful call does not" (docs/libraries/gui-core.md),
-  which is what makes "read it once after the whole sequence" a legal shape. Ten
-  handle kinds reached the erasing branch, not the two the report named.
-
-  A resolver that never records a failure it intends to recover from has nothing to
-  erase. The three targets are disjoint -- TBitmap is a TGraphic, TPaintBox a
-  TGraphicControl, TCustomControl a TWinControl -- so one TPersistent resolve and an
-  `is` chain answers exactly what three probes answered, minus the erasure. }
-function Cnv(AId: Int64; out C: TCanvas): Boolean;
-var o: TObject;
-begin
-  C := nil;
-  Result := False;
-  o := nil;
-  // Fabricated, freed, or not a GUI handle at all: recorded by the resolver itself.
-  if not GuiResolveObj(AId, TPersistent, o) then Exit;
-  if o is TBitmap then
-    C := TBitmap(o).Canvas
-  else if o is TPaintBox then
-    C := TPaintBox(o).Canvas
-  // Any windowed control that paints itself: a drawgrid@ handed to its own
-  // OnDrawCell handler, a stringgrid@, anything else with a surface. TCustomControl
-  // publishes Canvas, which is exactly the property this resolver is looking for.
-  else if o is TCustomControl then
-    C := TCustomControl(o).Canvas
-  else
-  begin
-    GGuiError := 1;   // a live handle, but nothing that owns a canvas
-    Exit;
-  end;
-  Result := True;
 end;
 
 { The points of a polygon or polyline, written "x,y x,y x,y". Whitespace between
@@ -143,13 +96,13 @@ begin Result := ArgI32(V); end;
   when its handle is freed -- which is why a program may still make and free as
   many 393 MB bitmaps as it likes, one at a time. }
 function f_bitmap(const A: array of TValue; out E: TPhosphorError): TValue;
-var b: TBitmap; w, h: Integer; need: Int64;
+var b: TPhosphorBitmap; w, h: Integer; need: Int64;
 begin
   Result := ValHandle(0);
   w := I(A[0]); h := I(A[1]);
   need := GuiSurfaceBytes(w, h);
   if not GuiChargeRoom(Format('bitmap %d x %d', [w, h]), need, 0, E) then Exit;
-  b := TBitmap.Create;
+  b := TPhosphorBitmap.Create;
   b.SetSize(w, h);
   // Cannot be refused: the room was just asked for, and nothing has run since.
   GuiChargeSet(b, 'bitmap', need, E);
@@ -164,25 +117,25 @@ var b: TBitmap; begin E := NoError; if Bmp(A[0].Hnd, b) then Result := ValInt(b.
 
 // --- canvas state -----------------------------------------------------------
 function f_pencolor(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.Pen.Color := TColor(I(A[1])); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.Pen.Color := TColor(I(A[1])); Result := A[0]; end;
 function f_penwidth(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.Pen.Width := I(A[1]); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.Pen.Width := I(A[1]); Result := A[0]; end;
 function f_brushcolor(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.Brush.Color := TColor(I(A[1])); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.Brush.Color := TColor(I(A[1])); Result := A[0]; end;
 
 // --- canvas drawing ---------------------------------------------------------
 function f_moveto(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.MoveTo(I(A[1]), I(A[2])); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.MoveTo(I(A[1]), I(A[2])); Result := A[0]; end;
 function f_lineto(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.LineTo(I(A[1]), I(A[2])); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.LineTo(I(A[1]), I(A[2])); Result := A[0]; end;
 function f_rectangle(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.Rectangle(I(A[1]), I(A[2]), I(A[3]), I(A[4])); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.Rectangle(I(A[1]), I(A[2]), I(A[3]), I(A[4])); Result := A[0]; end;
 function f_fillrect(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.FillRect(I(A[1]), I(A[2]), I(A[3]), I(A[4])); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.FillRect(I(A[1]), I(A[2]), I(A[3]), I(A[4])); Result := A[0]; end;
 function f_ellipse(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.Ellipse(I(A[1]), I(A[2]), I(A[3]), I(A[4])); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.Ellipse(I(A[1]), I(A[2]), I(A[3]), I(A[4])); Result := A[0]; end;
 function f_textout(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TCanvas; begin E := NoError; if Cnv(A[0].Hnd, c) then c.TextOut(I(A[1]), I(A[2]), A[3].Str); Result := A[0]; end;
+var c: TCanvas; begin E := NoError; if GuiSurfaceCanvas(A[0].Hnd, c) then c.TextOut(I(A[1]), I(A[2]), A[3].Str); Result := A[0]; end;
 
 // --- show a bitmap in an image control --------------------------------------
 { THE IMAGE HOLDS A SURFACE OF ITS OWN, so it is charged for one (ledger d42).
@@ -207,7 +160,7 @@ begin
   E := NoError; Result := A[0];
   if not (GuiResolve(A[0].Hnd, TImage, c) and Bmp(A[1].Hnd, b)) then Exit;  if not GuiChargeSet(TImage(c), Format('picture %d x %d', [b.Width, b.Height]),
                       GuiSurfaceBytes(b.Width, b.Height), E) then Exit;
-  TImage(c).Picture.Bitmap := b;
+  TImage(c).Picture.Bitmap := BitmapSource(b);
 end;
 
 // --- TShape control ---------------------------------------------------------
@@ -257,25 +210,25 @@ end;
 // --- the primitives the plan named and the canvas did not have --------------
 function f_line(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := A[0];
-  if Cnv(A[0].Hnd, c) then c.Line(I(A[1]), I(A[2]), I(A[3]), I(A[4])); end;
+  if GuiSurfaceCanvas(A[0].Hnd, c) then c.Line(I(A[1]), I(A[2]), I(A[3]), I(A[4])); end;
 function f_roundrect(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := A[0];
-  if Cnv(A[0].Hnd, c) then c.RoundRect(I(A[1]), I(A[2]), I(A[3]), I(A[4]), I(A[5]), I(A[6])); end;
+  if GuiSurfaceCanvas(A[0].Hnd, c) then c.RoundRect(I(A[1]), I(A[2]), I(A[3]), I(A[4]), I(A[5]), I(A[6])); end;
 // Angles in DEGREES, converted to the 1/16ths the LCL takes -- a program should not
 // have to know that unit to draw a quarter circle.
 function f_arc(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := A[0];
-  if Cnv(A[0].Hnd, c) then
+  if GuiSurfaceCanvas(A[0].Hnd, c) then
     c.Arc(I(A[1]), I(A[2]), I(A[3]), I(A[4]), I(A[5]) * 16, I(A[6]) * 16); end;
 function f_pie(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := A[0];
-  if Cnv(A[0].Hnd, c) then
+  if GuiSurfaceCanvas(A[0].Hnd, c) then
     c.RadialPie(I(A[1]), I(A[2]), I(A[3]), I(A[4]), I(A[5]) * 16, I(A[6]) * 16); end;
 function f_polygon(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; pts: array[0..255] of TPoint; n: Integer;
 begin
   E := NoError; Result := A[0];
-  if not Cnv(A[0].Hnd, c) then Exit;
+  if not GuiSurfaceCanvas(A[0].Hnd, c) then Exit;
   if not ParsePoints(A[1].Str, pts, n) then begin GGuiError := 1; Exit; end;
   { n, NOT n - 1. NumPts reaches Windows.Polyline/Polygon as cPoints, the NUMBER
     of points -- read in lcl/interfaces/win32/win32winapi.inc, not assumed -- and
@@ -288,25 +241,25 @@ function f_polyline(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; pts: array[0..255] of TPoint; n: Integer;
 begin
   E := NoError; Result := A[0];
-  if not Cnv(A[0].Hnd, c) then Exit;
+  if not GuiSurfaceCanvas(A[0].Hnd, c) then Exit;
   if not ParsePoints(A[1].Str, pts, n) then begin GGuiError := 1; Exit; end;
   c.Polyline(@pts[0], n);   { a count, not the last index -- see f_polygon }
 end;
 function f_canvas_clear(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := A[0];
-  if Cnv(A[0].Hnd, c) then c.FillRect(c.ClipRect); end;
+  if GuiSurfaceCanvas(A[0].Hnd, c) then c.FillRect(c.ClipRect); end;
 function f_textwidth(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := ValInt(0);
-  if Cnv(A[0].Hnd, c) then Result := ValInt(c.TextWidth(A[1].Str)); end;
+  if GuiSurfaceCanvas(A[0].Hnd, c) then Result := ValInt(c.TextWidth(A[1].Str)); end;
 function f_textheight(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := ValInt(0);
-  if Cnv(A[0].Hnd, c) then Result := ValInt(c.TextHeight(A[1].Str)); end;
+  if GuiSurfaceCanvas(A[0].Hnd, c) then Result := ValInt(c.TextHeight(A[1].Str)); end;
 function f_fontsize(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := A[0];
-  if Cnv(A[0].Hnd, c) then c.Font.Size := I(A[1]); end;
+  if GuiSurfaceCanvas(A[0].Hnd, c) then c.Font.Size := I(A[1]); end;
 function f_fontcolor(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TCanvas; begin E := NoError; Result := A[0];
-  if Cnv(A[0].Hnd, c) then c.Font.Color := TColor(I(A[1])); end;
+  if GuiSurfaceCanvas(A[0].Hnd, c) then c.Font.Color := TColor(I(A[1])); end;
 
 procedure RegisterCanvasFuncs(Reg: TPhosphorRegistry);
 begin

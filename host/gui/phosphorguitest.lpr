@@ -35,7 +35,7 @@ uses
   PhosphorLabelLib, PhosphorEditLib, PhosphorChoiceLib,
   PhosphorContainerLib, PhosphorRangeLib, PhosphorMenuLib, PhosphorTimerLib,
   PhosphorImageLib, PhosphorGridLib, PhosphorTreeListLib, PhosphorCanvasLib,
-  PhosphorDialogLib, PhosphorMiscLib;
+  PhosphorBitmapLib, PhosphorChartLib, PhosphorDialogLib, PhosphorMiscLib;
 
 function ReadSource(const APath: String): String;
 var
@@ -758,6 +758,8 @@ begin
     RegisterGridFuncs(eng.Registry);
     RegisterTreeListFuncs(eng.Registry);
     RegisterCanvasFuncs(eng.Registry);
+    RegisterBitmapFuncs(eng.Registry);
+    RegisterChartFuncs(eng.Registry);
     RegisterDialogFuncs(eng.Registry);
     RegisterMiscFuncs(eng.Registry);
     eng.Registry.Add('gui_test_fire:@$', @f_gui_test_fire);   // test only; see above

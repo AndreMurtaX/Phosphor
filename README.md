@@ -171,7 +171,7 @@ together still do not bound.
 
 **One binary, and it decides at startup.** `phosphor` links the LCL and asks a
 single question when it starts: is a graphical session reachable? If it is, it brings
-the widgetset up and registers the 439 LCL GUI functions alongside everything else; if
+the widgetset up and registers the 456 LCL GUI functions alongside everything else; if
 it is not, it registers none of them and is a plain console interpreter. A GUI program
 therefore needs no flag and no second file, and a `.bas` that never opens a window runs
 identically on a desktop, over a pipe, in CI and on a headless server.
@@ -196,7 +196,7 @@ a standalone GUI application — the stub is this same complete binary.
 **A function name is resolved when the program runs, not when it compiles** — and
 that is what makes a `.pbc` portable. Which functions exist is a *host's* decision:
 `phosphor` registers all 731 names counted above — it links every package — the
-package test runner adds the assertion library, and the GUI runner adds 439 more, as
+package test runner adds the assertion library, and the GUI runner adds 456 more, as
 does `phosphor` itself wherever a graphical session is reachable. No GUI name
 collides with a library name, so that is 1141 in one process. The compiler has no
 registry at all and cannot know which names will exist; the VM asks whichever host
@@ -261,7 +261,7 @@ window; to embed the engine in your own Pascal program, see
   stack and variables in the terminal, the socket protocol an editor attaches to,
   and five things to try with the output each should produce.
 - **[examples/](examples/)** — runnable programs (`crt_demo.bas`, `crt_dashboard.bas`,
-  `gui_demo.bas`, …). The largest is
+  `gui_demo.bas`, `sales_chart.bas`, …). The largest is
   [`contact_manager.bas`](examples/contact_manager.bas): a desktop application for
   suppliers, customers and their contacts, kept in SQLite behind a login with
   hashed passwords, in one file of BASIC — and it tests itself. Its tour, with
@@ -328,7 +328,7 @@ level over. `check-boundary.py` joined on 2026-09-15 and made it ten.
 | `engine/`        | the interpreter library. Host-agnostic, GUI-free.                |
 | `engine/libs/`   | the standard built-in libraries (Str, Num, Array, Dict, Json, …).|
 | `host/console/`  | the `phosphor` CLI: run / compile / pack / REPL.                 |
-| `host/gui/`      | the 17 LCL GUI packages under `libs/`, and `phosphorguitest`, the headless runner for the GUI suite. The GUI *host* is `phosphor` itself. |
+| `host/gui/`      | the 19 LCL GUI packages under `libs/`, and `phosphorguitest`, the headless runner for the GUI suite. The GUI *host* is `phosphor` itself. |
 | `host/embed/`    | an example of embedding the engine.                              |
 | `host/packages/` | opt-in packages: base64, zip, gzip, http, sqlite, crt, web.      |
 | `tests/`         | six corpora: `suite` (the oracle), `negative`, `classic`, `packages`, `gui`, `skeleton`, plus the assert library and the Pascal probes. |

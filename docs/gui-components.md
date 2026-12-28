@@ -389,7 +389,7 @@ first). "Defer" = real but later; "Out" = out of scope with reason.
 Under `host/gui/libs/`, one unit per family, each `RegisterXxxFuncs(engine.Registry)`.
 They MAY use the LCL; the boundary check scans only `engine/`.
 
-**All 17 units below exist, and `host/gui/libs/` holds nothing else.** The *(done)*
+**All 19 units below exist, and `host/gui/libs/` holds nothing else.** The *(done)*
 markers were written when three did; the list is complete as a set of units, and
 every control assigned to one has since been built — see the Verdict column above.
 
@@ -419,6 +419,8 @@ Directory count and unit count are the same number again.
 | `PhosphorTreeListLib` | `treeview@`/`treenode@`, `listview@`/`listitem@` | 3 |
 | `PhosphorImageLib` | `image@`, `imagelist@` | 2 |
 | `PhosphorCanvasLib` | `paintbox@`, `shape@`, `canvas_*` drawing primitives | 4 |
+| `PhosphorBitmapLib` | `bitmap_load@`, `bitmap_save@`, transparency, `canvas_draw@` *(2026-12-28)* | — |
+| `PhosphorChartLib` | `chart@`, `chart_series@`, `series_*`, over TAChart *(2026-12-28)* | — |
 | `PhosphorMenuLib` | `mainmenu@`, `popupmenu@`, `menuitem@`, `toolbar@`, `statusbar@` | 2–3 |
 | `PhosphorDialogLib` | `msgbox`, `inputbox$`, `openfile$`, `savefile$`, `selectdir$`, `colordialog@`, `fontdialog@` | 1–2 |
 | `PhosphorTimerLib` | `timer@`, `idletimer@` | 2 |

@@ -55,6 +55,9 @@
       <Item>
         <PackageName Value="LCL"/>
       </Item>
+      <Item>
+        <PackageName Value="TAChartLazarusPkg"/>
+      </Item>
     </RequiredPackages>
     <Units>
       <Unit>

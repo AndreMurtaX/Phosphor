@@ -39,3 +39,5 @@
 35_free_cost
 36_node_cost
 37_node_watch
+38_bitmap_files
+39_charts

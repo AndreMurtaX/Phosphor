@@ -345,6 +345,7 @@ or set `PHOSPHOR_HOST`.
 | `LCL gtk2 units not found` (Linux) | Lazarus without its LCL, or in a place the script does not search: set `LAZARUSDIR` |
 | `LCL cocoa units not found` (macOS) | the same: set `LAZARUSDIR` to the directory that holds `lcl/` |
 | `LCL win32 units not found` / `fpc.exe not found` (Windows) | Lazarus not in `C:\lazarus`: pass `-Lazarus <dir>` (and `-Fpc <path>` if needed) |
+| `Can't find unit TAGraph` | a Lazarus built by hand without its TAChart package: compile `components/tachart/tachartlazaruspkg.lpk` once with `lazbuild` |
 | `lazbuild.exe not found` (PhosphorIDE) | put Lazarus's `lazbuild` on the `PATH` |
 | a Linux binary that will not start, with no message | `libgtk2.0-0` missing |
 | read-only-file checks failing | running as root |

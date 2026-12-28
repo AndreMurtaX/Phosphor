@@ -49,7 +49,7 @@ Phosphor/
     console/              the first consumer: REPL + file runner.
       phosphor.lpr          program; produces the `phosphor` binary.
       phosphor.lpi          Lazarus project file (opens/builds in the IDE).
-    gui/                  17 LCL packages under libs/, plus phosphorguitest, the
+    gui/                  19 LCL packages under libs/, plus phosphorguitest, the
                           headless runner for the GUI suite. There is no separate
                           GUI host: `phosphor` links the widgetset and opens the
                           display only when a script asks for a window.
@@ -170,7 +170,7 @@ minefield otherwise.
    still never knows it exists. Controls are reached through named helper
    functions plus a generic `TypInfo` bridge for every published property, with
    events bound by name; LCL events are synchronous method pointers on the main
-   thread, so the mobile-era marshalling is simply gone. 17 isolated packages
+   thread, so the mobile-era marshalling is simply gone. 19 isolated packages
    under `host/gui/libs/`, verified byte-exact headless on both OSes. See
    [roadmap-phase2.md](roadmap-phase2.md) and [gui-components.md](gui-components.md).
 3. **Done.** Robust and deployable, all five steps: the catchable language-level

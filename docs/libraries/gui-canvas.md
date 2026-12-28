@@ -190,12 +190,11 @@ Two things worth noticing:
   both the handle and the pixels — worth doing in a loop that builds many. A
   `paintbox@` or `shape@` is owned by its parent form and dies with it; freeing it
   early is `control_free()` too.
-- **Read `gui_error()` immediately.** The slot is shared by the whole GUI, and the
-  canvas resolver clears it while trying each kind of surface in turn, so a stale
-  error from an earlier line can be wiped by a successful drawing call. Call
-  `gui_clearerror()` before the call you care about and read the error right after
-  it.
+- **`gui_error()` keeps the last error** until `gui_clearerror()`: a drawing call that
+  works does not wipe it, so one look after a whole picture is enough.
+- **Files, transparency and `canvas_draw@`** are in [gui-bitmap](gui-bitmap.md). A
+  bitmap that has transparency is not drawn on until `bitmap_flatten@`.
 - **Where the rest of the GUI lives.** Forms, controls, layout, the event model and
-  the other sixteen GUI packages are described in
+  the other eighteen GUI packages are described in
   [gui-components.md](../gui-components.md); `gui_error()` and `gui_clearerror()`
   belong to the shared GUI core, not to this library.

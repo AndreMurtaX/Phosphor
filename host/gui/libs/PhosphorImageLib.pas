@@ -21,7 +21,7 @@ interface
 uses
   SysUtils, Classes, Controls, ExtCtrls, ComCtrls, Graphics,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore, PhosphorSandbox,
-  PhosphorIoLib;
+  PhosphorIoLib, PhosphorBitmapLib;
 
 procedure RegisterImageFuncs(Reg: TPhosphorRegistry);
 
@@ -321,7 +321,7 @@ begin
   if not GuiResolve(A[0].Hnd, TImageList, c) then Exit;
   if not GuiResolveObj(A[1].Hnd, TBitmap, o) then Exit;
   if not ChargeOneEntry(TImageList(c), E) then Exit;
-  TImageList(c).Add(TBitmap(o), nil);
+  TImageList(c).Add(BitmapSource(TBitmap(o)), nil);
   Result := ValInt(TImageList(c).Count);
 end;
 

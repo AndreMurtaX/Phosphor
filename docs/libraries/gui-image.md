@@ -44,7 +44,7 @@ first and check the count.
 | function | what it answers |
 | --- | --- |
 | `image@(parent@) → handle` | a new image control inside `parent@`, sized and placed by the control backbone afterwards. Handle `0` when `parent@` is not a live window control, with `gui_error()` at `1` |
-| `image_load@(img@, path$) → handle` | loads the picture at `path$`. Answers `img@` **always** — even when nothing loaded — so the outcome is read from `gui_error()`: `6` no such file, `7` a file that is present but not decodable. A missing file is detected before the picture is touched, so the image keeps whatever it was showing. A GIF is as large as the screen it declares, and clear where its first picture does not reach |
+| `image_load@(img@, path$) → handle` | loads the picture at `path$`. Answers `img@` **always** — even when nothing loaded — so the outcome is read from `gui_error()`: `6` no such file, `7` a file that is present but not decodable. A missing file is detected before the picture is touched, so the image keeps whatever it was showing. A GIF is as large as the screen it declares, and clear where its first picture does not reach. While it is held it counts for six bytes a pixel of the 1024 MB that all pictures may hold |
 | `image_stretch@(img@, on) → handle` | scale the picture to fill the control's box. Answers `img@` so calls chain; a handle that is not an image changes nothing and records `1` |
 | `image_stretch(img@) → num` | `1` when stretching is on, `0` when it is off — and `0` for a handle that is not an image, which reads the same as a genuine "off" |
 | `image_center@(img@, on) → handle` | center the picture in the box instead of pinning it to the top-left. Same answer and same silence on a bad handle |

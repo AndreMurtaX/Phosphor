@@ -51,7 +51,7 @@ type
     widths, and those of the wider one covered the other's. }
   TBarSeries = class(TASeries.TBarSeries)
   private
-    FHalf, FReach: Double;                // half a bar, half the room
+    FReach: Double;                       // half the room between two values
     FBeside, FPlace: Integer;             // how many share the room, and which it is
   public
     constructor Create(AOwner: TComponent); override;
@@ -73,6 +73,7 @@ type
   private
     procedure NameOf(ASeries: TChartSeries; APointIndex, AXIndex, AYIndex: Integer;
                      var AText: String);
+    function OnTheFirst(AIndex: Integer): Boolean;
   public
     constructor Create(AOwner: TComponent); override;
   end;
@@ -132,7 +133,6 @@ var
 constructor TBarSeries.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  FHalf := BARS_WIDTH / 200;
   FReach := 0.5;
   FBeside := 1;
 end;
@@ -153,8 +153,8 @@ procedure TBarSeries.Draw(ADrawer: IChartDrawer);
 var
   view: TDoubleRect;
   bar: TRect;
-  i, wide, group, edge, shared: Integer;
-  x, y, scale, origin, slackX, slackY, left: Double;
+  i, wide, group, dealt, shared: Integer;
+  x, y, scale, origin, slackX, slackY, room, left: Double;
 
   function RowOf(AY: Double): Integer;
   begin
@@ -169,25 +169,36 @@ begin
     further, since a place has to fit an Integer. }
   slackY := (view.b.Y - view.a.Y) / 10;
   { The bars that stand together are placed in whole pixels, as one: each the same number
-    of them, and none on another's. }
+    of them, and none on another's. Of the room there are BARS_WIDTH percent for them,
+    but a white pixel is kept while there is one, and so is a pixel for each. Where not
+    even that is there, the columns are dealt out in turn: a series has every so many of
+    them, and shows in each the bars that fall nearest to it. }
   origin := FChart.GraphToImage(view.a).X;
-  scale := (FChart.GraphToImage(view.b).X - origin) / (view.b.X - view.a.X);
+  scale := Abs((FChart.GraphToImage(view.b).X - origin) / (view.b.X - view.a.X));
   slackX := FChart.ClipRect.Width / 10 + 10;
-  group := Round(EnsureRange(Abs(FHalf * 2 * FBeside * scale), 1, 1e8));
-  wide := Max(1, group div FBeside);
-  if group >= FBeside then edge := (group - wide * FBeside) div 2 + FPlace * wide
-  else edge := FPlace * group div FBeside;
+  room := EnsureRange(FReach * 2 * scale, 0.0, 1e8);
+  group := Max(FBeside, Min(Round(room * BARS_WIDTH / 100), Floor(room) - 1));
+  wide := group div FBeside;
+  dealt := FChart.ClipRect.Width div FBeside;
+  if (room >= FBeside) or (FBeside = 1) then dealt := 0;
   if wide <= 3 then shared := 0 else shared := 1;           // the edge between two
   for i := 0 to Count - 1 do
   begin
     x := Source[i]^.X;
     y := Source[i]^.Y;
     if IsNan(x) or IsNan(y) or (y = 0) then Continue;
-    left := origin + (x - view.a.X) * scale - Abs(FHalf * FBeside * scale);
-    if (left + edge + wide < FChart.ClipRect.Left - slackX) or
-       (left + edge > FChart.ClipRect.Right + slackX) then Continue;
-    bar.Left := Round(Max(left + edge, FChart.ClipRect.Left - slackX));
-    bar.Right := Round(Min(left + edge + wide, FChart.ClipRect.Right + slackX)) + shared;
+    left := origin + (x - view.a.X) * scale;
+    if dealt > 0 then
+    begin
+      if (left < FChart.ClipRect.Left) or (left > FChart.ClipRect.Right) then Continue;
+      left := FChart.ClipRect.Left + FPlace +
+              Min(dealt - 1, Trunc((left - FChart.ClipRect.Left) / FBeside)) * FBeside;
+    end
+    else left := Int(left - wide * FBeside / 2 + 0.5) + FPlace * wide;    // rounded once
+    if (left + wide < FChart.ClipRect.Left - slackX) or
+       (left > FChart.ClipRect.Right + slackX) then Continue;
+    bar.Left := Round(Max(left, FChart.ClipRect.Left - slackX));
+    bar.Right := Round(Min(left + wide, FChart.ClipRect.Right + slackX)) + shared;
     if y > 0 then begin bar.Top := RowOf(y); bar.Bottom := RowOf(0); end
     else begin bar.Top := RowOf(0); bar.Bottom := RowOf(y); end;
     if bar.Bottom = bar.Top then Dec(bar.Top);
@@ -480,7 +491,25 @@ end;
 procedure TPieSeries.NameOf(ASeries: TChartSeries; APointIndex, AXIndex, AYIndex: Integer;
                             var AText: String);
 begin
-  if Source[APointIndex]^.Y = 0 then AText := '';
+  if OnTheFirst(APointIndex) or (Source[APointIndex]^.Y = 0) then AText := '';
+end;
+
+{ Each name is kept off the one before it by TAChart. The last is also beside the first,
+  which nothing looks at: this does. }
+function TPieSeries.OnTheFirst(AIndex: Integer): Boolean;
+var
+  i: Integer;
+  share, reach: Double;
+begin
+  Result := False;
+  for i := AIndex + 1 to Count - 1 do if Source[i]^.Y <> 0 then Exit;
+  i := 0;
+  while (i < AIndex) and (Source[i]^.Y = 0) do Inc(i);
+  if (i = AIndex) or not (Source.ValuesTotal > 0) then Exit;
+  share := (Source[i]^.Y + Source[AIndex]^.Y) / Source.ValuesTotal;
+  reach := Min(ParentChart.ClipRect.Width, ParentChart.ClipRect.Height) / 2.0;
+  ParentChart.Drawer.Font := Marks.LabelFont;
+  Result := share * Pi * reach < ParentChart.Drawer.TextExtent('Ag').Y;
 end;
 
 // --- what depends on every series ----------------------------------------------
@@ -581,7 +610,6 @@ begin
     if Series[i] is TBarSeries then
     begin
       b := TBarSeries(Series[i]);
-      b.FHalf := room * BARS_WIDTH / 200 / n;
       b.FBeside := n;
       b.FPlace := k;
       b.FReach := room / 2;
@@ -620,6 +648,8 @@ begin
       FNames := names;
       marks.Source := names;
       if names <> nil then marks.Style := smsLabel else marks.Style := smsValue;
+      { Numbers are apart as they are, and room for them would only take some away. }
+      if names <> nil then marks.OnGetShape := @Apart else marks.OnGetShape := nil;
     end;
   finally
     EnableRedrawing();
@@ -703,7 +733,6 @@ begin
   c.Legend.ColumnCount := 0;              // as many as fit
   TChartAxisMarks(TChartBasicAxis(c.LeftAxis).Marks).OverlapPolicy := opHideNeighbour;
   TChartAxisMarks(TChartBasicAxis(c.BottomAxis).Marks).OverlapPolicy := opHideNeighbour;
-  TChartAxisMarks(TChartBasicAxis(c.BottomAxis).Marks).OnGetShape := @c.Apart;
   Result := ValHandle(GuiRegister(c, False));
 end;
 

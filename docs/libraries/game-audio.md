@@ -1,0 +1,66 @@
+# game-audio — the sounds and the music of a game
+
+`host/packages/PhosphorGameAudio.pas` · 11 functions · opt-in host package, linked into
+the shipped host with [game](game.md)
+
+## What it is for
+
+Short sounds that answer what happens in a game, any number of them at once, and one tune
+behind it all.
+
+```basic
+g@ = game_open@("Noise", 320, 200)
+jump@ = sound@(g@, "art/jump.wav")
+music_play@(g@, "art/tune.ogg", true)
+music_volume@(g@, 40)
+
+while game_step?(g@)
+  if key_hit?("space") then sound_play@(jump@)
+endwhile
+game_close@(g@)
+```
+
+It uses SDL3_mixer, whose file the releases of Phosphor carry, `scripts/get-sdl` puts
+beside a `phosphor` you compiled, and `phosphor pack` sends along with a program that calls
+`sound@` or `music_play@`. It is loaded at the first of those.
+
+Files are looked for, and mistakes are told, as in [the rest of a game](game.md):
+`game_error()` is `2` for a file that is not there, `3` for one that is no sound.
+
+## Sounds
+
+| function | what it answers |
+| --- | --- |
+| `sound@(g@, file$) → handle` | a sound: a WAV, OGG, MP3 or FLAC file. `0` when it is missing or cannot be read. It goes with the game |
+| `sound_play@(s@) → handle` | `s@`, which begins to play. If it is playing already, it is heard twice |
+| `sound_play@(s@, volume, side) → handle` | the same, `volume` from 0 to 100, `side` from -100, all on the left, to 100, all on the right |
+| `sound_stop@(s@) → handle` | `s@`, silent, however many times it was playing |
+| `sound_playing?(s@) → bool` | whether it is still heard |
+| `sound_free@(s@) → handle` | `0`. It is gone, and stops |
+
+32 sounds are heard at once. One more takes the place of the one that began first.
+
+## Music
+
+One tune at a time. It is read from memory as it plays, so a long one costs its file's size.
+
+| function | what it answers |
+| --- | --- |
+| `music_play@(g@, file$, again) → handle` | `g@`. The file plays, for ever if `again` is true, or once. Another tune gives way to it; the same one, already playing, goes on. When the file cannot be read, what was playing stays |
+| `music_stop@(g@) → handle` | `g@`, with no music |
+| `music_pause@(g@, on) → handle` | `g@`. The music waits where it is, or goes on |
+| `music_playing?(g@) → bool` | whether it is heard: `false` once it is over, stopped or paused |
+| `music_volume@(g@, n) → handle` | `g@`. How loud the music is, 0 to 100, for this tune and the next ones |
+| `game_volume@(g@, n) → handle` | `g@`. How loud everything is, 0 to 100, music and sounds |
+
+## Notes
+
+- **A machine with no audio still plays the game**, in silence. The first `sound@` or
+  `music_play@` says so in `game_error()`, `4`, and works: sounds last what they would have
+  lasted.
+- **Check `game_error()` after the pictures and before the sounds**, or forget the `4` with
+  `game_clearerror()`: a game should not stop because nobody can hear it.
+- **Sounds play by themselves.** They go on while the program is busy, even between two
+  steps, except on a machine with no audio, where they move with `game_step?`.
+- **Play files you trust.** The readers of SDL3_mixer were written for a game's own files, and
+  their authors say so.

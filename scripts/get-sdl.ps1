@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Puts the SDL libraries a game needs into bin\, beside phosphor.exe: SDL3 and
-  SDL3_ttf, each a fixed version with a known SHA-256, from libsdl-org's releases.
+  Puts the SDL libraries a game needs into bin\, beside phosphor.exe: SDL3,
+  SDL3_ttf and SDL3_mixer, each a fixed version with a known SHA-256, from libsdl-org's releases.
 
 .PARAMETER Downloads
   A folder that has the archives already, instead of the network.
@@ -21,7 +21,9 @@ $parts = @(
     @{ Project = 'SDL';     Name = 'SDL3';     Version = '3.4.22'
        Sha = '274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417' },
     @{ Project = 'SDL_ttf'; Name = 'SDL3_ttf'; Version = '3.2.2'
-       Sha = '13455007029cf487c5aacaa6ff84406be78ffdbed08f933aba3668680ff245f8' })
+       Sha = '13455007029cf487c5aacaa6ff84406be78ffdbed08f933aba3668680ff245f8' },
+    @{ Project = 'SDL_mixer'; Name = 'SDL3_mixer'; Version = '3.2.6'
+       Sha = '7248d1c57d62655b798d05f81bd39a8a8b6ff99ab5df272c16b3e34a42f43d89' })
 foreach ($p in $parts) {
     $file = "$($p.Name)-$($p.Version)-win32-x64.zip"
     $zip = Join-Path $work $file
@@ -41,4 +43,4 @@ foreach ($p in $parts) {
         [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $bin "$($p.Name).dll"), $true)
     } finally { $open.Dispose() }
 }
-Write-Host 'SDL3 3.4.22 and SDL3_ttf 3.2.2 are in' $bin
+Write-Host 'SDL3 3.4.22, SDL3_ttf 3.2.2 and SDL3_mixer 3.2.6 are in' $bin

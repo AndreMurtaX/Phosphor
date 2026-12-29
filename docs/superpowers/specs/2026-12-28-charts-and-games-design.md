@@ -299,9 +299,11 @@ Example shipped: a small complete game (`stars`), its art drawn for it.
 sound@(g@, path$)        sound_play@(s@)   sound_play@(s@, volume, pan)
 sound_stop@(s@)          music_play@(g@, path$, loop)   music_stop@(g@)
 music_pause@(g@, on)     music_volume@(g@, 0..100)      game_volume@(g@, 0..100)
+sound_free@(s@)          sound_playing?(s@)             music_playing?(g@)
 ```
 
-WAV, OGG and MP3. A sound may overlap itself. A machine with no audio device plays
+WAV, OGG, MP3 and FLAC, by the readers inside SDL3_mixer, so that no other library goes
+with a game. `volume` is 0 to 100 and `pan` -100 to 100. A sound may overlap itself. A machine with no audio device plays
 silently and records it in `game_error()`; the game goes on.
 
 ## Stage 5 — SVG and tile maps

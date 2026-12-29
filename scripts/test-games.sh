@@ -28,7 +28,7 @@ strict_build phosphorgametest "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" \
 [ -x "$exe" ] || { echo "phosphorgametest did not build"; exit 1; }
 echo "game runner built: $exe"; echo
 
-export SDL_VIDEO_DRIVER=dummy SDL_RENDER_DRIVER=software
+export SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=dummy SDL_RENDER_DRIVER=software
 out="$(mktemp)"; err="$(mktemp)"; bad=""
 trap 'code=$?; rm -f "$out" "$err" "$bad"; runner_ended $code' EXIT
 
@@ -70,7 +70,7 @@ if [ "$runner_prove" -eq 0 ]; then
     if "$bin/phosphor" compile tests/games/pack/packed.bas "$away/g.pbc" > "$err" 2>&1 < /dev/null &&
        "$bin/phosphor" pack --assets tests/games/pack/art "$away/g.pbc" "$away/$2" >> "$err" 2>&1 < /dev/null; then
       (cd / && timeout -k 5 30 "$away/$3" < /dev/null) > "$out" 2>> "$err"
-      [ "$(cat "$out")" = "$(printf 'game true \npicture 12 by 5 ')" ] && ok=0
+      [ "$(cat "$out")" = "$(printf 'game true \npicture 12 by 5 \nsound true \nfont true ')" ] && ok=0
     fi
     if [ "$ok" -eq 0 ]; then echo "PASS  pack: $1"; else
       echo "FAIL  pack: $1"; sed 's/^/    /' "$out" "$err"; allok=1; fi

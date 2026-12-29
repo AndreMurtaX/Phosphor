@@ -23,7 +23,8 @@ endwhile
 game_close@(g@)
 ```
 
-`examples/stars.bas` is a whole game in about 140 lines.
+Sounds and music have [a page of their own](game-audio.md). `examples/stars.bas` is a whole
+game in about 150 lines.
 
 **A sprite stays, a drawing does not.** What `sprite@` makes is on the screen at every
 step until it is hidden or freed; the program only says where it is. What a `draw_`
@@ -37,7 +38,8 @@ show. A wrong argument **raises** a catchable error at its line.
 
 ## The libraries it needs
 
-A game needs the files of SDL3, and text in a font of yours needs SDL3_ttf too. The
+A game needs the files of SDL3, text in a font of yours needs SDL3_ttf
+too, and sound SDL3_mixer. The
 releases of Phosphor carry them. Next to a `phosphor` you compiled,
 `scripts/get-sdl.ps1` or `scripts/get-sdl.sh` puts them there
 ([building](../building.md)). They are looked for beside the program, and then in the

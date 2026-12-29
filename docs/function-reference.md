@@ -69,13 +69,13 @@ The **engine built-ins are always present** — the nineteen libraries below reg
 themselves when a `TPhosphorEngine` is created, so any host (the console
 `phosphor`, the embedding host, the test runner) has them.
 
-The **eight packages are opt-in**: a host must call each package's register function,
+The **nine packages are opt-in**: a host must call each package's register function,
 and an embedder is free to call none. The shipped `phosphor` console host calls
-**all eight** — its `RegisterAllPackages` (host/console/phosphor.lpr) registers Crt,
-Base64, Zip, Gzip, Http, Sqlite, Web and Game on every path, before it decides anything about a
+**all nine** — its `RegisterAllPackages` (host/console/phosphor.lpr) registers Crt,
+Base64, Zip, Gzip, Http, Sqlite, Web, Game and GameAudio on every path, before it decides anything about a
 display — so from the command line they are all present, and so are they in a
 windowed program, since `phosphor` is the GUI host too. A host you write yourself
-decides for itself. Http, Sqlite and Game additionally need an external runtime (OpenSSL, SQLite, SDL3)
+decides for itself. Http, Sqlite, Game and GameAudio additionally need an external runtime (OpenSSL, SQLite, SDL3)
 and are gated on it — the package still compiles everywhere, and reports
 availability (`sqlite_available()`, `game_available?()`) rather than crashing when the library is
 absent.
@@ -1135,6 +1135,19 @@ A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. N
 | `key_down?(name$) → bool` / `key_hit?(name$) → bool` | held; pressed since the last step |
 | `mouse_x() → num` / `mouse_y() → num` / `mouse_wheel() → num` / `mouse_down?(n) → bool` / `mouse_hit?(n) → bool` | the mouse |
 | `pad_count() → int` / `pad_down?(n, button$) → bool` / `pad_hit?(n, button$) → bool` / `pad_axis(n, axis$) → num` | game controllers |
+
+## GameAudio — sounds and music for a game (11 names / 14 registry entries)
+
+Over SDL3_mixer: WAV, OGG, MP3 and FLAC. See [libraries/game-audio.md](libraries/game-audio.md).
+
+| function | description |
+| --- | --- |
+| `sound@(g@, file$) → handle` / `sound_free@(s@) → handle` | a sound; gone |
+| `sound_play@(s@[, volume, side]) → handle` | play it: 0 to 100, -100 left to 100 right |
+| `sound_stop@(s@) → handle` / `sound_playing?(s@) → bool` | silence it; whether it is heard |
+| `music_play@(g@, file$, again) → handle` / `music_stop@(g@) → handle` | the one tune |
+| `music_pause@(g@, on) → handle` / `music_playing?(g@) → bool` | wait; whether it is heard |
+| `music_volume@(g@, n)` / `game_volume@(g@, n) → handle` | 0 to 100: the music; everything |
 
 ## Gzip — gzip compression (8 names / 10 registry entries)
 

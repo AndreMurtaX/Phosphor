@@ -93,7 +93,7 @@ jobs:
           set -euo pipefail
           d="phosphor-${{ needs.gate.outputs.version }}-linux-x86_64"
           mkdir -p "$d/docs"
-          cp bin/phosphor bin/libSDL3.so.0 bin/libSDL3_ttf.so.0 LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
+          cp bin/phosphor bin/libSDL3.so.0 bin/libSDL3_ttf.so.0 bin/libSDL3_mixer.so.0 LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
              docs/embedding.md docs/debugging.md "$d/docs/"
           cp -r docs/libraries "$d/docs/libraries"
@@ -154,7 +154,7 @@ jobs:
           New-Item -ItemType Directory -Force "$d\docs" | Out-Null
           Copy-Item bin\phosphor.exe, LICENSE, THIRD-PARTY.md, README.md, CHANGELOG.md $d
           Copy-Item (Join-Path $env:RUNNER_TEMP 'sqlite\sqlite3.dll') $d
-          Copy-Item bin\SDL3.dll, bin\SDL3_ttf.dll $d
+          Copy-Item bin\SDL3.dll, bin\SDL3_ttf.dll, bin\SDL3_mixer.dll $d
           Copy-Item docs\getting-started.md, docs\language-reference.md, docs\function-reference.md, docs\embedding.md, docs\debugging.md "$d\docs"
           Copy-Item docs\libraries "$d\docs\libraries" -Recurse
           Copy-Item examples "$d\examples" -Recurse
@@ -213,7 +213,7 @@ jobs:
           mkdir -p "$d/docs"
           cp bin/phosphor LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
           # ditto keeps the links a framework is made of, and its signature.
-          for l in SDL3 SDL3_ttf; do ditto "bin/$l.framework" "$d/$l.framework"; done
+          for l in SDL3 SDL3_ttf SDL3_mixer; do ditto "bin/$l.framework" "$d/$l.framework"; done
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
              docs/embedding.md docs/debugging.md "$d/docs/"
           cp -r docs/libraries "$d/docs/libraries"

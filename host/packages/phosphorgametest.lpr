@@ -18,7 +18,8 @@ program phosphorgametest;
 
 uses
   SysUtils, Classes,
-  PhosphorEngine, PhosphorTestLib, PhosphorSdl, PhosphorGameLib, PhosphorGameTestLib;
+  PhosphorEngine, PhosphorTestLib, PhosphorSdl, PhosphorGameLib, PhosphorGameAudio,
+  PhosphorGameTestLib;
 
 function ReadSource(const APath: String): String;
 var
@@ -48,10 +49,10 @@ var
   why: String;
   i, rc: Integer;
 begin
-  { --sdl-check: can THIS binary load the libraries? 0 = both. }
+  { --sdl-check: can THIS binary load the libraries? 0 = all. }
   if ParamStr(1) = '--sdl-check' then
   begin
-    if SdlLoad(why) and TtfLoad(why) then Halt(0);
+    if SdlLoad(why) and TtfLoad(why) and MixLoad(why) then Halt(0);
     Writeln(StdErr, why);
     Halt(1);
   end;
@@ -66,6 +67,7 @@ begin
   try
     RegisterTestFuncs(eng.Registry);
     RegisterGameFuncs(eng.Registry);
+    RegisterGameAudioFuncs(eng.Registry);
     RegisterGameTestFuncs(eng.Registry);
     ResetTestState();
     rc := eng.Run(ReadSource(ParamStr(1)));

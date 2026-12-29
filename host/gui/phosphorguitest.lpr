@@ -36,7 +36,7 @@ uses
   PhosphorContainerLib, PhosphorRangeLib, PhosphorMenuLib, PhosphorTimerLib,
   PhosphorImageLib, PhosphorGridLib, PhosphorTreeListLib, PhosphorCanvasLib,
   PhosphorBitmapLib, PhosphorChartLib, PhosphorDialogLib, PhosphorMiscLib,
-  PhosphorSdl, PhosphorGameLib, PhosphorGameGui;
+  PhosphorSdl, PhosphorGameLib, PhosphorGameAudio, PhosphorGameGui;
 
 function ReadSource(const APath: String): String;
 var
@@ -772,6 +772,7 @@ begin
     RegisterDialogFuncs(eng.Registry);
     RegisterMiscFuncs(eng.Registry);
     RegisterGameFuncs(eng.Registry);
+    RegisterGameAudioFuncs(eng.Registry);
     RegisterGameGuiFuncs(eng.Registry);
     eng.Registry.Add('gui_test_fire:@$', @f_gui_test_fire);   // test only; see above
     eng.Registry.Add('gui_test_answer:n$', @f_gui_test_answer);      // test only: the modals

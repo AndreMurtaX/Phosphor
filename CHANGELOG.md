@@ -24,6 +24,9 @@
   transparency, layers, animation, who touches whom), text in any font, keyboard, mouse
   and game controllers, drawn by the graphics card through SDL3
   ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game.
+- **Sounds and music in a game**: `sound@`, `sound_play@` with a volume and a side, and
+  `music_play@`, from WAV, OGG, MP3 and FLAC
+  ([docs/libraries/game-audio.md](docs/libraries/game-audio.md)).
 - **`phosphor pack --assets <folder>`** sends a folder along with the program, and a
   packed game takes the SDL libraries it needs. On macOS both go inside the application.
 - **Pictures**: `bitmap_load@` (PNG, JPEG, BMP, GIF), `bitmap_save@`, transparency, and

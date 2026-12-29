@@ -4,8 +4,9 @@ rem
 rem    phosphor examples/stars.bas
 rem
 rem  The arrows, or A and D, move the ship, and so does the left stick
-rem  of a pad. ESC leaves. The pictures are in the folder stars, beside
-rem  this program; docs/libraries/game.md describes every function.
+rem  of a pad. ESC leaves. The pictures and sounds are in the folder
+rem  stars, beside this program; docs/libraries/game.md and
+rem  game-audio.md describe every function.
 rem
 rem  To give it to somebody as an application of its own:
 rem
@@ -39,6 +40,10 @@ if game_error() <> 0 then
   println game_errmsg$()
   end
 endif
+rem After the check above: with no loudspeaker the game is still a game.
+catch@ = sound@(g@, "stars/catch.wav")
+crash@ = sound@(g@, "stars/crash.wav")
+
 sprite_hitcircle@(ship@, 6)
 sprite_frames@(star_model@, 12, 12)          : rem two frames, side by side
 sprite_play@(star_model@, 1, 2, 4, true)     : rem 4 a second, for ever
@@ -102,6 +107,8 @@ sub play(dt) local x, t@, hit@
   if ishandle?(hit@) then
     score += 1
     best = max(best, score)
+    rem It is heard on the side where it was caught.
+    sound_play@(catch@, 70, side_of(hit@))
     for each t@ in falling@
       if t@.pic@ = hit@ then forget(t@)
     next
@@ -109,8 +116,14 @@ sub play(dt) local x, t@, hit@
   if ishandle?(sprite_firsthit@(ship@, "rock")) then
     playing? = false
     sprite_tint@(ship@, 5263615)
+    sound_play@(crash@)
   endif
 endsub
+
+rem -100 at the left edge of the window, 100 at the right one.
+function side_of(s@)
+  return max(-100, min(100, (sprite_x(s@) / WIDE * 2 - 1) * 100))
+endfunction
 
 function steering() local way
   way = pad_axis(1, "leftx")

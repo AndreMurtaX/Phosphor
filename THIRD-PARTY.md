@@ -16,7 +16,7 @@ written by somebody else is listed here.
   exception that Free Pascal's run-time library uses. Both are at the head of the
   file.
 
-## SDL3 and SDL3_ttf
+## SDL3, SDL3_ttf and SDL3_mixer
 
 - **Where:** not in this repository. The releases carry their compiled libraries beside
   `phosphor`, and `phosphor pack` copies them beside a game.
@@ -27,6 +27,9 @@ written by somebody else is listed here.
   nobody claim to have written them. SDL3_ttf holds FreeType (the FreeType License) and
   HarfBuzz (the Old MIT license) in the Windows and macOS builds: *portions of this software
   are copyright The FreeType Project (<https://freetype.org>). All rights reserved.*
+  SDL3_mixer reads its formats with stb_vorbis, dr_mp3 and dr_flac, which are in the public
+  domain. The Windows archive of SDL3_mixer also holds optional libraries for other formats:
+  they are not taken.
 
 A built `phosphor` also links the run-time library of Free Pascal, and the LCL and
 TAChart of Lazarus, under that same modified LGPL.

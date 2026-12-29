@@ -312,6 +312,8 @@ ALLOWED = {
         'the append loop is `while (Length(s) mod 4) <> 0 do s := s + \'=\'`: at '
         'most three iterations of padding, whatever the input',
     # ---- the games, whose steps, sprites and pictures are charged where asked ---
+    'PhosphorGameAudio.pas:Stepped':
+        'one step of the game, 0.1 s of sound at most: 4,800 frames',
     'PhosphorGameLib.pas:Circle':
         'at most 255 points, whatever the radius; the command was charged when it was made',
     'PhosphorGameLib.pas:TGame.ReadInput':
@@ -329,10 +331,6 @@ ALLOWED = {
         'looks once in the path of this executable',
     'phosphor.lpr:GameNeeds':
         'looks once in the names a program calls, in `phosphor pack`',
-    'phosphor.lpr:LibrariesReady':
-        'the two SDL libraries, in `phosphor pack`',
-    'phosphor.lpr:PackCompanions':
-        'the two SDL libraries and the --assets of the command line',
     # ---- a picture file: its bytes and its pixels are charged by who asks -------
     # BitmapOfFile (PhosphorBitmapLib) charges the file's bytes before ReadPicture
     # runs, and TRoomFor.Ask the pixels, which every decoder here asks through

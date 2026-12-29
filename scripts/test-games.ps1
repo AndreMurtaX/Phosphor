@@ -34,6 +34,7 @@ if (-not (Test-Path $exe)) { throw "phosphorgametest did not build (fpc exit $LA
 Write-Host "game runner built: $exe" -ForegroundColor DarkGray
 Write-Host ''
 
+$env:SDL_AUDIO_DRIVER = 'dummy'
 $env:SDL_VIDEO_DRIVER = 'dummy'
 $env:SDL_RENDER_DRIVER = 'software'
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "phosphor-run-$PID"
@@ -87,7 +88,7 @@ if (-not $prove) {
     cmd /c "`"$ph`" pack --assets tests/games/pack/art `"$away\g.pbc`" `"$away\game.exe`" >> `"$err`" 2>&1 < NUL"
     cmd /c "cd /d C:\ && `"$away\game.exe`" > `"$out`" 2>> `"$err`" < NUL"
     $act = [System.IO.File]::ReadAllText($out).Trim()
-    if ($act -ceq "game true `npicture 12 by 5") {
+    if ($act -ceq "game true `npicture 12 by 5 `nsound true `nfont true") {
         Write-Host 'PASS  pack: a game goes with its pictures and SDL' -ForegroundColor Green
     } else {
         Write-Host "FAIL  pack: a game goes with its pictures and SDL: $act" -ForegroundColor Red

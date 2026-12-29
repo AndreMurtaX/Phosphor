@@ -94,6 +94,7 @@ uses
   // whose library is absent reports an error, and the rest keep working.
   PhosphorCrtLib, PhosphorBase64Lib, PhosphorZipLib, PhosphorGzipLib,
   PhosphorHttpLib, PhosphorSqliteLib, PhosphorWebLib, PhosphorServe, PhosphorSdl, PhosphorGameLib,
+  PhosphorGameAudio,
   // the standard files, the same in every thread
   PhosphorStdIO,
   // WideToUtf8 / HasUnpairedSurrogate: UTF-16 from the OS, a bad surrogate kept visible
@@ -1119,6 +1120,7 @@ var
   dir: String;
 begin
   RegisterGameFuncs(Reg);
+  RegisterGameAudioFuncs(Reg);
   SdlFolder := ExtractFilePath(SelfExePath());
   { A game's files are beside the program, wherever it was started from. }
   if GProgramPath = '' then Exit;
@@ -5317,11 +5319,12 @@ end;
 { --- what a packed game takes along -------------------------------------------- }
 
 type
-  TGameNeeds = (gnNone, gnSdl, gnFonts);
+  TGameNeed = (gnSdl, gnFonts, gnSounds);        // in the order of SdlFileNames
+  TGameNeeds = set of TGameNeed;
 
 var
   { What the program just packed needs, for PackCompanions. }
-  GPackedNeeds: TGameNeeds = gnNone;
+  GPackedNeeds: TGameNeeds = [];
 
 { Asked of the names it calls: those that nothing but the game package provides. }
 function GameNeeds(AProg: TProgram): TGameNeeds;
@@ -5329,13 +5332,15 @@ var
   eng: TPhosphorEngine;
   names: String;
 begin
-  Result := gnNone;
+  Result := [];
   eng := TPhosphorEngine.Create();
   try
     RegisterOptInPackages(eng.Registry);
     RegisterGuiPackages(eng.Registry);
     if UnresolvedCalls(AProg, eng.Registry, names) = 0 then Exit;
-    if Pos('font@', names) > 0 then Result := gnFonts else Result := gnSdl;
+    Result := [gnSdl];
+    if Pos('font@', names) > 0 then Include(Result, gnFonts);
+    if (Pos('sound@', names) > 0) or (Pos('music_play@', names) > 0) then Include(Result, gnSounds);
   finally
     eng.Free;
   end;
@@ -5360,16 +5365,24 @@ end;
 function LibrariesReady(ANeeds: TGameNeeds): Boolean;
 var
   names: TStringArray;
+  n: TGameNeed;
   i: Integer;
   why: String;
+  here: Boolean;
 begin
   Result := True;
-  if ANeeds = gnNone then Exit;
   names := SdlFileNames();
-  for i := 0 to Ord(ANeeds = gnFonts) do
+  for n in ANeeds do
   begin
+    i := Ord(n);
     if LibraryHere(names[i]) <> '' then Continue;
-    if (i = 0) and SdlLoad(why) or (i = 1) and TtfLoad(why) then
+    case n of
+      gnSdl: here := SdlLoad(why);
+      gnFonts: here := TtfLoad(why);
+    else
+      here := MixLoad(why);
+    end;
+    if here then
       Writeln(StdErr, 'phosphor: ', names[i], ' is this system''s and is not copied; ',
               'the machine that runs the program needs its own')
     else
@@ -5391,8 +5404,9 @@ var
   ok: Boolean;
 begin
   names := SdlFileNames();
-  for i := 0 to Ord(GPackedNeeds) - 1 do
+  for i := 0 to High(names) do
   begin
+    if not (TGameNeed(i) in GPackedNeeds) then Continue;
     source := LibraryHere(names[i]);
     if source = '' then Continue;
     target := IncludeTrailingPathDelimiter(ALibDir) + names[i];

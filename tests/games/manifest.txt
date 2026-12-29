@@ -6,3 +6,4 @@
 04_hits
 05_draw
 06_fonts
+07_sound

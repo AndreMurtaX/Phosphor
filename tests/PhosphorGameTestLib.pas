@@ -4,7 +4,8 @@
   MIT License. Copyright (c) 2026 Andre Murta.
 
   Keys and buttons pressed by nobody, through SDL's own event queue, so what is tested
-  is the reading of it; and pictures written and read back one pixel at a time.
+  is the reading of it; pictures written and read back one pixel at a time; and an ear
+  for what a game with no loudspeaker would have played.
 ******************************************************************************}
 unit PhosphorGameTestLib;
 
@@ -15,7 +16,8 @@ interface
 
 uses
   SysUtils, Classes, FPImage, FPWritePNG,
-  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSdl, PhosphorPicture;
+  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSdl, PhosphorPicture,
+  PhosphorGameAudio;
 
 procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
 
@@ -28,6 +30,21 @@ begin
   traps := SdlEnter();
   SDL_PushEvent(@AEvent);
   SdlLeave(traps);
+end;
+
+{ test_deaf(on): from the next game on, a machine with no audio, or this one's. }
+function f_deaf(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValInt(Ord(GameAudioDeaf));
+  GameAudioDeaf := A[0].Bl;
+end;
+
+{ test_heard(side): the loudest of the last step, 0..1; side 1 is the left, 2 the right. }
+function f_heard(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  if ArgI32(A[0]) = 1 then Result := ValDouble(GameHeardLeft) else Result := ValDouble(GameHeardRight);
 end;
 
 { test_key(name$, down): SDL's name for the key. }
@@ -170,6 +187,8 @@ end;
 procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
 begin
   Reg.Add('test_key:$?', @f_key);
+  Reg.Add('test_deaf:?', @f_deaf);
+  Reg.Add('test_heard:n', @f_heard);
   Reg.Add('test_mouse:n?nn', @f_mouse);
   Reg.Add('test_wheel:n', @f_wheel);
   Reg.Add('test_window:$', @f_window);

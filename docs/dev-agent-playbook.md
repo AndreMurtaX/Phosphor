@@ -1525,6 +1525,11 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-28 · sound for the games** (stage 4 of the graphics design).
+  **Test sound by listening, in memory.** The path for a machine with no audio mixes into a
+  buffer that each step reads, so it is also the ear of the tests: a square wave of half
+  height comes out at 0.5, at 0.25 with half the volume, and nothing makes a noise.
+
 - **2026-12-28 · 2D games over SDL3** (stage 3 of the graphics design).
   **A library that finds no display may pretend.** SDL falls back to a driver that draws
   nowhere, so `game_open@` answered a game on a machine with no screen. It is refused

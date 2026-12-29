@@ -1,10 +1,10 @@
 {******************************************************************************
-  Phosphor BASIC -- the part of SDL3 and SDL3_ttf that the game package calls
+  Phosphor BASIC -- the part of SDL3, SDL3_ttf and SDL3_mixer that games call
 
   MIT License. Copyright (c) 2026 Andre Murta.
 
-  Declarations only, written from SDL's public headers (SDL 3.4, SDL_ttf 3.2, zlib
-  licence, see THIRD-PARTY.md): the calls we use and no others. Nothing here is
+  Declarations only, written from SDL's public headers (SDL 3.4, SDL_ttf 3.2,
+  SDL_mixer 3.2, zlib licence, see THIRD-PARTY.md): the calls we use and no others. Nothing here is
   linked. SdlLoad looks for the library when a program first asks for a game, beside
   the program first and then where the system keeps libraries, so a host with this
   unit in it starts on a machine that never heard of SDL.
@@ -54,6 +54,9 @@ const
 
   SDL_SCANCODES = 512;
 
+  SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK = LongWord($FFFFFFFF);
+  SDL_AUDIO_F32 = LongWord({$IFDEF ENDIAN_BIG}$9120{$ELSE}$8120{$ENDIF});
+
 type
   PSdlWindow = Pointer;
   PSdlRenderer = Pointer;
@@ -61,6 +64,14 @@ type
   PSdlGamepad = Pointer;
   PSdlIO = Pointer;
   PTtfFont = Pointer;
+  PMixMixer = Pointer;
+  PMixAudio = Pointer;
+  PMixTrack = Pointer;
+
+  TSdlAudioSpec = record format: LongWord; channels, freq: LongInt; end;
+  PSdlAudioSpec = ^TSdlAudioSpec;
+  TMixStereoGains = record left, right: Single; end;
+  PMixStereoGains = ^TMixStereoGains;
 
   TSdlFPoint = record x, y: Single; end;
   TSdlFRect = record x, y, w, h: Single; end;
@@ -164,6 +175,9 @@ var
   SDL_GetGamepadAxis: function(p: PSdlGamepad; axis: LongInt): SmallInt; cdecl;
 
   SDL_IOFromConstMem: function(mem: Pointer; size: SizeUInt): PSdlIO; cdecl;
+  SDL_CreateProperties: function: LongWord; cdecl;
+  SDL_SetNumberProperty: function(props: LongWord; name: PAnsiChar; value: Int64): Boolean; cdecl;
+  SDL_DestroyProperties: procedure(props: LongWord); cdecl;
 
   TTF_Init: function: Boolean; cdecl;
   TTF_Quit: procedure; cdecl;
@@ -173,9 +187,31 @@ var
   // The colour is four bytes, R first, passed as every ABI here passes four bytes.
   TTF_RenderText_Blended: function(f: PTtfFont; s: PAnsiChar; len: SizeUInt; color: LongWord): PSdlSurface; cdecl;
 
+  MIX_Init: function: Boolean; cdecl;
+  MIX_Quit: procedure; cdecl;
+  MIX_CreateMixerDevice: function(device: LongWord; spec: PSdlAudioSpec): PMixMixer; cdecl;
+  MIX_CreateMixer: function(spec: PSdlAudioSpec): PMixMixer; cdecl;
+  MIX_DestroyMixer: procedure(m: PMixMixer); cdecl;
+  MIX_SetMixerGain: function(m: PMixMixer; gain: Single): Boolean; cdecl;
+  MIX_Generate: function(m: PMixMixer; buffer: Pointer; len: LongInt): LongInt; cdecl;
+  MIX_LoadAudio_IO: function(m: PMixMixer; io: PSdlIO; predecode, closeio: Boolean): PMixAudio; cdecl;
+  MIX_DestroyAudio: procedure(a: PMixAudio); cdecl;
+  MIX_CreateTrack: function(m: PMixMixer): PMixTrack; cdecl;
+  MIX_SetTrackAudio: function(t: PMixTrack; a: PMixAudio): Boolean; cdecl;
+  MIX_SetTrackGain: function(t: PMixTrack; gain: Single): Boolean; cdecl;
+  MIX_SetTrackStereo: function(t: PMixTrack; g: PMixStereoGains): Boolean; cdecl;
+  MIX_SetTrackLoops: function(t: PMixTrack; loops: LongInt): Boolean; cdecl;
+  MIX_PlayTrack: function(t: PMixTrack; options: LongWord): Boolean; cdecl;
+  MIX_StopTrack: function(t: PMixTrack; fade: Int64): Boolean; cdecl;
+  MIX_PauseTrack: function(t: PMixTrack): Boolean; cdecl;
+  MIX_ResumeTrack: function(t: PMixTrack): Boolean; cdecl;
+  MIX_TrackPlaying: function(t: PMixTrack): Boolean; cdecl;
+  MIX_TrackPaused: function(t: PMixTrack): Boolean; cdecl;
+
 { Whether the library is here. AWhy says why not, in a sentence for the user. }
 function SdlLoad(out AWhy: String): Boolean;
 function TtfLoad(out AWhy: String): Boolean;
+function MixLoad(out AWhy: String): Boolean;
 
 var
   { Where the program's executable is, ending in a separator, when the host knows it
@@ -201,17 +237,21 @@ const
   {$IFDEF WINDOWS}
   SDL_FILE = 'SDL3.dll';
   TTF_FILE = 'SDL3_ttf.dll';
+  MIX_FILE = 'SDL3_mixer.dll';
   {$ELSE}{$IFDEF DARWIN}
   SDL_FILE = 'SDL3.framework/Versions/A/SDL3';
   TTF_FILE = 'SDL3_ttf.framework/Versions/A/SDL3_ttf';
+  MIX_FILE = 'SDL3_mixer.framework/Versions/A/SDL3_mixer';
   {$ELSE}
   SDL_FILE = 'libSDL3.so.0';
   TTF_FILE = 'libSDL3_ttf.so.0';
+  MIX_FILE = 'libSDL3_mixer.so.0';
   {$ENDIF}{$ENDIF}
 
 var
   GSdl: TLibHandle = NilHandle;
   GTtf: TLibHandle = NilHandle;
+  GMix: TLibHandle = NilHandle;
 
 function SdlEnter: TSdlTraps;
 begin
@@ -234,13 +274,15 @@ end;
 function SdlFileNames: TStringArray;
 begin
   Result := nil;
-  SetLength(Result, 2);
+  SetLength(Result, 3);
   {$IFDEF DARWIN}
   Result[0] := 'SDL3.framework';
   Result[1] := 'SDL3_ttf.framework';
+  Result[2] := 'SDL3_mixer.framework';
   {$ELSE}
   Result[0] := SDL_FILE;
   Result[1] := TTF_FILE;
+  Result[2] := MIX_FILE;
   {$ENDIF}
 end;
 
@@ -346,6 +388,9 @@ begin
   Need(Pointer(SDL_CloseGamepad), 'CloseGamepad');
   Need(Pointer(SDL_GetGamepadAxis), 'GetGamepadAxis');
   Need(Pointer(SDL_IOFromConstMem), 'IOFromConstMem');
+  Need(Pointer(SDL_CreateProperties), 'CreateProperties');
+  Need(Pointer(SDL_SetNumberProperty), 'SetNumberProperty');
+  Need(Pointer(SDL_DestroyProperties), 'DestroyProperties');
   if missing <> '' then
   begin
     AWhy := 'the SDL3 library found here cannot run a game: ' + missing;
@@ -392,6 +437,58 @@ begin
     Exit(False);
   end;
   GTtf := lib;
+  Result := True;
+end;
+
+function MixLoad(out AWhy: String): Boolean;
+var
+  lib: TLibHandle;
+  ok: Boolean;
+
+  procedure Need(out AProc: Pointer; const AName: String);
+  begin
+    AProc := GetProcedureAddress(lib, 'MIX_' + AName);
+    ok := ok and (AProc <> nil);
+  end;
+
+begin
+  AWhy := '';
+  if GMix <> NilHandle then Exit(True);
+  if not SdlLoad(AWhy) then Exit(False);
+  lib := OpenLib(MIX_FILE, {$IFDEF DARWIN}'libSDL3_mixer.dylib'{$ELSE}MIX_FILE{$ENDIF});
+  if lib = NilHandle then
+  begin
+    AWhy := 'a sound needs the SDL3_mixer library, and it is neither beside the program nor on this system';
+    Exit(False);
+  end;
+  ok := True;
+  Need(Pointer(MIX_Init), 'Init');
+  Need(Pointer(MIX_Quit), 'Quit');
+  Need(Pointer(MIX_CreateMixerDevice), 'CreateMixerDevice');
+  Need(Pointer(MIX_CreateMixer), 'CreateMixer');
+  Need(Pointer(MIX_DestroyMixer), 'DestroyMixer');
+  Need(Pointer(MIX_SetMixerGain), 'SetMixerGain');
+  Need(Pointer(MIX_Generate), 'Generate');
+  Need(Pointer(MIX_LoadAudio_IO), 'LoadAudio_IO');
+  Need(Pointer(MIX_DestroyAudio), 'DestroyAudio');
+  Need(Pointer(MIX_CreateTrack), 'CreateTrack');
+  Need(Pointer(MIX_SetTrackAudio), 'SetTrackAudio');
+  Need(Pointer(MIX_SetTrackGain), 'SetTrackGain');
+  Need(Pointer(MIX_SetTrackStereo), 'SetTrackStereo');
+  Need(Pointer(MIX_SetTrackLoops), 'SetTrackLoops');
+  Need(Pointer(MIX_PlayTrack), 'PlayTrack');
+  Need(Pointer(MIX_StopTrack), 'StopTrack');
+  Need(Pointer(MIX_PauseTrack), 'PauseTrack');
+  Need(Pointer(MIX_ResumeTrack), 'ResumeTrack');
+  Need(Pointer(MIX_TrackPlaying), 'TrackPlaying');
+  Need(Pointer(MIX_TrackPaused), 'TrackPaused');
+  if not ok then
+  begin
+    AWhy := 'the SDL3_mixer library found here is not one this program knows';
+    UnloadLibrary(lib);
+    Exit(False);
+  end;
+  GMix := lib;
   Result := True;
 end;
 

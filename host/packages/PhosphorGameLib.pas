@@ -57,6 +57,21 @@ function GamePictureFits(const AWhat: String; AWidth, AHeight: Int64;
                          out E: TPhosphorError): Boolean;
 procedure GameFail(ACode: Integer; const AText: String);
 
+{ For the package that adds sound to a game (PhosphorGameAudio). }
+function GameHandleOk(const AWhat: String; const V: TValue): Boolean;
+function GameArgOn(const V: TValue): Boolean;
+function GamePathOf(const AName: String): String;
+function GameLoadBytes(const AWhat, AName: String; out ABytes: RawByteString;
+                       var E: TPhosphorError): Boolean;
+{ Bytes the game holds, or gives back; LoadBytes refuses what does not fit. }
+procedure GameLedgerAdd(ABytes: Int64);
+
+var
+  { The game is closing: AFree by game_close@, and then once more, when it goes. }
+  GameClosing: procedure(AFree: Boolean) = nil;
+  { A step was shown, so many seconds after the last. Called with SDL's traps set. }
+  GameStepped: procedure(ASeconds: Double) = nil;
+
 procedure RegisterGameFuncs(Reg: TPhosphorRegistry);
 
 implementation
@@ -545,6 +560,7 @@ var
   i: Integer;
   traps: TSdlTraps;
 begin
+  if Assigned(GameClosing) then GameClosing(False);
   traps := SdlEnter();
   try
     for i := 0 to Sprites.Count - 1 do
@@ -1236,6 +1252,12 @@ begin
   end;
   if g.Stepped > 0 then g.Delta := Min((now - g.Stepped) / 1e9, LONGEST_DELTA);
   g.Stepped := now;
+  if Assigned(GameStepped) then
+  begin
+    traps := SdlEnter();
+    GameStepped(g.Delta);
+    SdlLeave(traps);
+  end;
   if g.FpsFrom = 0 then g.FpsFrom := now
   else
   begin
@@ -1263,6 +1285,7 @@ begin
   for i := g.Sprites.Count - 1 downto 0 do
     if (i < g.Sprites.Count) and (g.Sprites[i] <> nil) then FreeHandle(TSprite(g.Sprites[i]).Hnd);
   for i := g.Fonts.Count - 1 downto 0 do FreeHandle(TGameFont(g.Fonts[i]).Hnd);
+  if Assigned(GameClosing) then GameClosing(True);
   FreeHandle(g.Hnd);
 end;
 
@@ -2263,6 +2286,34 @@ begin
     end;
     y := y + h;
   end;
+end;
+
+function GameHandleOk(const AWhat: String; const V: TValue): Boolean;
+var
+  g: TGame;
+begin
+  Result := GameOf(AWhat, V, g);
+end;
+
+function GameArgOn(const V: TValue): Boolean;
+begin
+  Result := ArgOn(V);
+end;
+
+function GamePathOf(const AName: String): String;
+begin
+  Result := PathOf(AName);
+end;
+
+function GameLoadBytes(const AWhat, AName: String; out ABytes: RawByteString;
+                       var E: TPhosphorError): Boolean;
+begin
+  Result := LoadBytes(AWhat, AName, ABytes, E);
+end;
+
+procedure GameLedgerAdd(ABytes: Int64);
+begin
+  GLedger := GLedger + ABytes;
 end;
 
 procedure RegisterGameFuncs(Reg: TPhosphorRegistry);

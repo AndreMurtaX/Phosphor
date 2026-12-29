@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Puts the SDL libraries a game needs into bin/, beside phosphor: SDL3 and
-# SDL3_ttf, each a fixed version with a known SHA-256, from libsdl-org's releases.
+# Puts the SDL libraries a game needs into bin/, beside phosphor: SDL3,
+# SDL3_ttf and SDL3_mixer, each a fixed version with a known SHA-256, from libsdl-org's releases.
 #
 #   bash scripts/get-sdl.sh
 #
@@ -13,6 +13,7 @@ set -euo pipefail
 
 SDL=3.4.22
 TTF=3.2.2
+MIX=3.2.6
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/lib/runner.sh"
 runner_args "get-sdl.sh" noprove "$@"
@@ -45,15 +46,19 @@ if [ "$(uname -s)" = Darwin ]; then
   }
   fetch SDL "SDL3-$SDL.dmg" 9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231
   fetch SDL_ttf "SDL3_ttf-$TTF.dmg" 2c7035eba9e63df137dbe95d2672f4c52e68d76bf6dd7c47a325f29bb6ba3cf7
+  fetch SDL_mixer "SDL3_mixer-$MIX.dmg" 49ca946d40eeb3945653843c6cbaea83072a819269cc1056f708e0b4cf58c36f
   frameworks SDL3 "SDL3-$SDL.dmg"
   frameworks SDL3_ttf "SDL3_ttf-$TTF.dmg"
+  frameworks SDL3_mixer "SDL3_mixer-$MIX.dmg"
 else
   CMAKE="${CMAKE:-$(command -v cmake || true)}"
   [ -n "$CMAKE" ] || { echo "cmake not found on PATH (set CMAKE=/path/to/cmake)" >&2; exit 1; }
   fetch SDL "SDL3-$SDL.tar.gz" 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
   fetch SDL_ttf "SDL3_ttf-$TTF.tar.gz" 63547d58d0185c833213885b635a2c0548201cc8f301e6587c0be1a67e1e045d
+  fetch SDL_mixer "SDL3_mixer-$MIX.tar.gz" 21ae2d101350e0aae075383c01a51aa5a66f18bf87181fd83df1707926b50569
   [ -d "SDL3-$SDL" ] || tar -xzf "SDL3-$SDL.tar.gz"
   [ -d "SDL3_ttf-$TTF" ] || tar -xzf "SDL3_ttf-$TTF.tar.gz"
+  [ -d "SDL3_mixer-$MIX" ] || tar -xzf "SDL3_mixer-$MIX.tar.gz"
   jobs="$(( ($(nproc) + 1) / 2 ))"
   build() {   # $1 = source, $2 = build folder; $3.. = options
     local src="$1" to="$2"; shift 2
@@ -77,6 +82,13 @@ else
   # Emoji in colour would take plutosvg, which no distribution of today carries.
   build "SDL3_ttf-$TTF" build-ttf -DSDL3_DIR="$work/out/lib/cmake/SDL3" \
     -DSDLTTF_VENDORED=OFF -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_SAMPLES=OFF
-  cp -L out/lib/libSDL3.so.0 out/lib/libSDL3_ttf.so.0 "$bin/"
+  # WAV, OGG, MP3 and FLAC by the readers it carries itself, so that it needs no other
+  # library on the machine a game goes to.
+  build "SDL3_mixer-$MIX" build-mix -DSDL3_DIR="$work/out/lib/cmake/SDL3" \
+    -DSDLMIXER_VENDORED=OFF -DSDLMIXER_TESTS=OFF -DSDLMIXER_EXAMPLES=OFF \
+    -DSDLMIXER_FLAC_LIBFLAC=OFF -DSDLMIXER_MP3_MPG123=OFF -DSDLMIXER_VORBIS_VORBISFILE=OFF \
+    -DSDLMIXER_OPUS=OFF -DSDLMIXER_GME=OFF -DSDLMIXER_MOD=OFF -DSDLMIXER_MIDI=OFF \
+    -DSDLMIXER_WAVPACK=OFF
+  cp -L out/lib/libSDL3.so.0 out/lib/libSDL3_ttf.so.0 out/lib/libSDL3_mixer.so.0 "$bin/"
 fi
-echo "SDL3 $SDL and SDL3_ttf $TTF are in $bin"
+echo "SDL3 $SDL, SDL3_ttf $TTF and SDL3_mixer $MIX are in $bin"

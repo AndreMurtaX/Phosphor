@@ -745,6 +745,14 @@ begin
   brush := TBrush.Create;
   font := TFont.Create;
   try
+    {$IFDEF DARWIN}
+    { Its LCL sets how a line ends only for a pen thicker than 1, and it stays so for the
+      thin ones after it. One line nobody sees, outside, with flat ends. }
+    ACanvas.Pen.Assign(pen);
+    ACanvas.Pen.EndCap := pecFlat;
+    ACanvas.Pen.Width := 2;
+    ACanvas.Line(-20, -20, -10, -20);
+    {$ENDIF}
     ACanvas.Pen.Assign(pen);
     ACanvas.Brush.Assign(brush);
     ACanvas.Font.Assign(font);
@@ -775,8 +783,7 @@ begin
   if (b.Width < 1) or (b.Height < 1) then Exit;
   c.Arrange();
   { The bitmap's pen, brush and font are the program's: the chart draws with new ones, and
-    they are put back. TAChart does neither, and on macOS the ends of its lines followed
-    whatever had been drawn there before. }
+    they are put back. TAChart does neither. }
   pen := TPen.Create;
   brush := TBrush.Create;
   font := TFont.Create;

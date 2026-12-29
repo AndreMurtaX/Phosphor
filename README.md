@@ -198,7 +198,7 @@ that is what makes a `.pbc` portable. Which functions exist is a *host's* decisi
 `phosphor` registers all 731 names counted above — it links every package — the
 package test runner adds the assertion library, and the GUI runner adds 456 more, as
 does `phosphor` itself wherever a graphical session is reachable. No GUI name
-collides with a library name, so that is 1141 in one process. The compiler has no
+collides with a library name, so that is 1187 in one process. The compiler has no
 registry at all and cannot know which names will exist; the VM asks whichever host
 loaded the program.
 

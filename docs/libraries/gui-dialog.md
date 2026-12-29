@@ -197,4 +197,4 @@ free it whether the user accepted or cancelled, so they never leak.
 surface only; they are not controls, have no geometry, and take no events. The
 control chrome (`control_bounds@`, `control_visible`, the event binders) lives in
 `PhosphorControlLib`, and the widget families each have their own package — see
-[gui-components.md](../gui-components.md) for the map of all seventeen.
+[gui-components.md](../gui-components.md) for the map of all nineteen.

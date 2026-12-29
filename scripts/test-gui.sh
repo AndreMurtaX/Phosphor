@@ -58,7 +58,7 @@ fi
 bin="$root/bin"; units="$bin/gui-units/$target"; exe="$bin/phosphorguitest"
 mkdir -p "$units"; rm -f "$exe"
 strict_build "phosphorguitest" "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" "${lclflags[@]}" \
-  -Fu"$root/engine" -Fu"$root/engine/libs" -Fu"$root/tests" -Fu"$root/host/gui/libs" \
+  -Fu"$root/engine" -Fu"$root/engine/libs" -Fu"$root/tests" -Fu"$root/host/gui/libs" -Fu"$root/host/packages" \
   -FU"$units" -FE"$bin" -o"$exe" "$root/host/gui/phosphorguitest.lpr"
 [ -x "$exe" ] || { echo "phosphorguitest did not build"; exit 1; }
 if [ -n "${PHOSPHOR_GUI_XVFB:-}" ]; then via="xvfb-run"

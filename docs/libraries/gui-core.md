@@ -7,7 +7,7 @@ simply do not exist and every non-GUI name still works)
 
 ## What it is for
 
-This unit is the foundation the other sixteen GUI packages stand on, and almost
+This unit is the foundation the other eighteen GUI packages stand on, and almost
 all of it is invisible from BASIC. It holds two mechanisms: the **control handle**
 (an LCL object wrapped so the engine's ordinary `@` handle registry can free a
 whole control tree exactly once — only a form's wrapper owns its control, because
@@ -24,8 +24,8 @@ property that is not published — every one of them is *recorded* in a single
 shared slot and answered with a benign value (`""`, `0`), never raised. `gui_error()`
 reads that slot. It is shared deliberately: with one handle registry and one
 resolver behind every package, nearly every GUI failure is "this handle is not a
-live control of the expected class", and one slot says that for all seventeen
-packages instead of seventeen parallel slots saying it separately.
+live control of the expected class", and one slot says that for all nineteen
+packages instead of nineteen parallel slots saying it separately.
 
 The slot is **sticky**, like `err()`. Nothing clears it but `gui_clearerror()` — a
 later successful call does not. So the useful shape is *clear, act, ask*: the test

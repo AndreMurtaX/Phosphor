@@ -1541,6 +1541,18 @@ the sweep above. Verify before fixing, as with everything on this page.
   comparison with a Double is no longer equal. Type the constant.
   **A unit another package brings is a unit to find on every machine**: TAChart names
   IDEIntf, LazControls and BuildIntf, and the CI's Mac compiles its own LCL.
+  **A file reader from the RTL believes the file.** Judges broke it in an hour: a BMP that
+  claimed 100,000 colours wrote over the heap, one wrong byte in a GIF hung it, and three
+  honest pictures came out in the wrong colours. PNG, GIF and BMP are decoded in
+  `host/packages/PhosphorPicture.pas` now. What a decoder is measured against is another
+  decoder (Windows' own, 250 pictures from this disk, no pixel different) and 147,000
+  files broken at random, built with range checks.
+  **What depends on all the parts is worked out before drawing, not when a part changes.**
+  Bars, axis names and axes were set as each series arrived, and `control_free` takes one
+  away without telling anybody (`TChart.Arrange`).
+  **Read what a parent class does with the list you replaced.** Thinning the points of an
+  area made it fast and wrong: TAChart reads the values again from the source, by index.
+  The first picture was noise, and noise looked right; a ramp did not.
 - **2026-12-28 · shorter syntax, growing arrays, records.** Three productions, each read
   by judges who had not written it (docs/superpowers/plans/2026-12-28-productions-and-judges.md).
   **A better message is a claim about every other failure too.** An unclosed `(` was to be

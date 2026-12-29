@@ -38,7 +38,7 @@ Its only declared dependency is `FCL`, for `fpjson`. It also uses `RegExpr`,
 which ships with FPC and resolves from the default unit path.
 
 **What is deliberately NOT in it.** The console host, the GUI bindings
-(`host/gui/libs`, 17 units that need the LCL) and the opt-in packages
+(`host/gui/libs`, 19 units that need the LCL) and the opt-in packages
 (`host/packages`: zip, gzip, http, sqlite, base64, crt — each with its own
 external dependency). A host adds those itself when it wants them, which is the
 whole point of the seam: your application decides what a script can reach.

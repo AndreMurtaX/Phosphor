@@ -147,8 +147,11 @@ If this page and a workflow ever disagree, the workflow is the one that ran.
    ```bash
    cd "$LAZARUSDIR"
    ./lazbuild --build-all --recursive --ws=cocoa --lazarusdir="$PWD" \
-     --compiler="$(command -v fpc)" lcl/interfaces/lcl.lpk
+     --compiler="$(command -v fpc)" lcl/interfaces/lcl.lpk \
+     components/tachart/tachartlazaruspkg.lpk
    ```
+
+   The second package draws the charts.
 
 Nothing else: SQLite and TLS are the system's own, and so is the `bash` the
 scripts run under (3.2). An Intel Mac has not been tried.

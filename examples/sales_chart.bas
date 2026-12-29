@@ -4,7 +4,7 @@ rem
 rem      phosphor run sales_chart.bas
 rem
 rem  Change the numbers in the loop at the top and run it again. The
-rem  picture is written beside the program as sales_chart.png.
+rem  picture is written as sales_chart.png, in the folder you are in.
 rem
 rem  With PHOSPHOR_SELFTEST=1 in the environment it draws the picture,
 rem  looks at it, says what it found and returns without a window.

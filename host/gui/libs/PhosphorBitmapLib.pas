@@ -16,9 +16,9 @@
   on: PhosphorCanvasLib refuses it until bitmap_flatten@. The widgetset sees the
   alpha only in Shown, a copy made to be drawn FROM, which all three do alike.
 
-  FILES ARE DECODED BY FREE PASCAL'S OWN READERS and never by the widgetset, so the
-  same file gives the same pixels everywhere. Which reader is asked of the file, not
-  of its name.
+  FILES ARE DECODED BY PhosphorPicture and never by the widgetset, so the same file
+  gives the same pixels everywhere. What a file is, is asked of the file and not of its
+  name.
 ******************************************************************************}
 unit PhosphorBitmapLib;
 
@@ -29,10 +29,10 @@ interface
 
 uses
   SysUtils, Classes, Types, Controls, ExtCtrls, Graphics, IntfGraphics, GraphType, LCLType,
-  FPImage, FPReadPNG, FPReadJPEG, FPReadBMP, FPReadGIF,
+  FPImage,
   FPWritePNG, FPWriteJPEG, FPWriteBMP,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore, PhosphorSandbox,
-  PhosphorIoLib;
+  PhosphorIoLib, PhosphorPicture;
 
 type
   { What every bitmap@ handle holds. }
@@ -56,6 +56,14 @@ function BitmapDrawable(B: TBitmap): Boolean;
 
 { The canvas of any surface canvas_* draws on; False, recorded, when there is none. }
 function GuiSurfaceCanvas(AId: Int64; out C: TCanvas): Boolean;
+
+{ Whether a file this program may read begins as a GIF does. }
+function IsGifFile(const APath: String): Boolean;
+{ The picture in a file the sandbox lets this program read, as a bitmap that belongs to
+  the caller and is on the ledger, for AWhat. nil is gui_error() ANoFile or ADamaged,
+  or E when it is too large. GuiCredit it before freeing it. }
+function BitmapOfFile(const AWhat, APath: String; ANoFile, ADamaged: Integer;
+                      out E: TPhosphorError): TPhosphorBitmap;
 
 procedure RegisterBitmapFuncs(Reg: TPhosphorRegistry);
 
@@ -301,90 +309,149 @@ end;
 
 // --- files -------------------------------------------------------------------
 
-// The reader that recognises what AStream holds; nil when none does.
-function ReaderFor(AStream: TStream): TFPCustomImageReader;
-const
-  Readers: array[0..3] of TFPCustomImageReaderClass =
-    (TFPReaderPNG, TFPReaderJPEG, TFPReaderBMP, TFPReaderGIF);
-var
-  i: Integer;
-  ok: Boolean;
-begin
-  for i := Low(Readers) to High(Readers) do
-  begin
-    Result := Readers[i].Create;
-    AStream.Position := 0;
-    try
-      ok := Result.CheckContents(AStream);
-    except
-      ok := False;       // too short to hold this header
-    end;
-    AStream.Position := 0;
-    if ok then Exit;
-    Result.Free;
+type
+  { The question a decoder asks once it knows the size, and before it takes the memory:
+    the pixels as decoded, the bitmap, and the copy that shows its opacity. }
+  TRoomFor = class
+    What: String;
+    Bitmap: TPhosphorBitmap;
+    E: TPhosphorError;
+    procedure Ask(AWidth, AHeight: Int64);
   end;
+
+procedure TRoomFor.Ask(AWidth, AHeight: Int64);
+var
+  bytes: Int64;
+begin
+  bytes := GuiSurfaceBytes(AWidth, AHeight);
+  if bytes < High(Int64) div 3 then bytes := bytes * 3 else bytes := High(Int64);
+  if not GuiChargeSet(Bitmap, Format('%s %d x %d', [What, AWidth, AHeight]), bytes, E) then
+    raise EPictureRefused.Create(E.Message);
+end;
+
+function ImageOf(APicture: TPicturePixels): TLazIntfImage;
+var
+  x, y: Integer;
+  p: PPixel;
+  q: PByte;
+begin
+  Result := NewImage(APicture.Width, APicture.Height);
+  q := @APicture.Data[0];
+  for y := 0 to Result.Height - 1 do
+  begin
+    p := RowOf(Result, y);
+    for x := 0 to Result.Width - 1 do
+    begin
+      p^.R := q[0];
+      p^.G := q[1];
+      p^.B := q[2];
+      p^.A := q[3];
+      Inc(p);
+      Inc(q, 4);
+    end;
+  end;
+end;
+
+function BytesOfFile(const APath: String; out ABytes: RawByteString): Boolean;
+var
+  fs: TFileStream;
+begin
+  ABytes := '';
+  Result := False;
+  if not SandboxAllows(APath, puRead) or (IoSpecialKind(APath) <> '') then Exit;
+  try
+    fs := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+    try
+      if fs.Size > High(LongInt) then Exit;
+      SetLength(ABytes, fs.Size);
+      if Length(ABytes) > 0 then fs.ReadBuffer(ABytes[1], Length(ABytes));
+      Result := True;
+    finally
+      fs.Free;
+    end;
+  except
+    on EStreamError do ;
+  end;
+end;
+
+function IsGifFile(const APath: String): Boolean;
+var
+  fs: TFileStream;
+  mark: array[0..2] of AnsiChar;
+begin
+  Result := False;
+  if not SandboxAllows(APath, puRead) or (IoSpecialKind(APath) <> '') then Exit;
+  try
+    fs := TFileStream.Create(APath, fmOpenRead or fmShareDenyNone);
+    try
+      Result := (fs.Read(mark, 3) = 3) and (mark = 'GIF');
+    finally
+      fs.Free;
+    end;
+  except
+    on EStreamError do ;
+  end;
+end;
+
+function BitmapOfFile(const AWhat, APath: String; ANoFile, ADamaged: Integer;
+                      out E: TPhosphorError): TPhosphorBitmap;
+var
+  bytes: RawByteString;
+  room: TRoomFor;
+  pic: TPicturePixels;
+  img: TLazIntfImage;
+  done: Boolean;
+begin
+  E := NoError();
   Result := nil;
+  if (not SandboxAllows(APath, puRead)) or (not FileExists(APath)) then
+  begin
+    GGuiError := ANoFile;
+    Exit;
+  end;
+  if not BytesOfFile(APath, bytes) then begin GGuiError := ADamaged; Exit; end;
+  Result := TPhosphorBitmap.Create;
+  room := TRoomFor.Create;
+  pic := nil;
+  img := nil;
+  done := False;
+  try
+    room.What := AWhat;
+    room.Bitmap := Result;
+    room.E := NoError();
+    try
+      pic := ReadPicture(bytes, @room.Ask);
+    except
+      on X: EPictureRefused do
+      begin
+        E := room.E;
+        if E.Code = peNone then E := MakeError(peRuntime, AWhat + ': ' + X.Message);
+        Exit;
+      end;
+    end;
+    if pic = nil then begin GGuiError := ADamaged; Exit; end;
+    bytes := '';
+    img := ImageOf(pic);
+    FreeAndNil(pic);
+    { What the system refuses from here on is not the file's fault, and is raised. }
+    Result.Split(img);
+    // Downward from what was reserved, so it cannot be refused.
+    done := GuiChargeSet(Result, AWhat, Cost(Result.Width, Result.Height, Result.HasAlpha()), E);
+  finally
+    pic.Free;
+    img.Free;
+    room.Free;
+    if not done then begin GuiCredit(Result); FreeAndNil(Result); end;
+  end;
 end;
 
 function f_load(const A: array of TValue; out E: TPhosphorError): TValue;
 var
   b: TPhosphorBitmap;
-  cost_: TGuiImageFileCost;
-  data: TMemoryStream;
-  reader: TFPCustomImageReader;
-  img: TLazIntfImage;
-  path: String;
-  E2: TPhosphorError;
 begin
-  E := NoError();
   Result := ValHandle(0);
-  path := A[0].Str;
-  if (not SandboxAllows(path, puRead)) or (not FileExists(path)) then
-  begin
-    GGuiError := ERR_FILE_NOT_FOUND;
-    Exit;
-  end;
-  if IoSpecialKind(path) <> '' then begin GGuiError := ERR_FILE_FAILED; Exit; end;
-  b := TPhosphorBitmap.Create;
-  data := nil;
-  img := nil;
-  reader := nil;
-  try
-    // The size is in the header, and is charged before anything is decoded. Two more
-    // surfaces than the decode: the bitmap itself, and the copy that shows alpha.
-    if not GuiImageFileReserve('bitmap', path, b, 2, cost_, E) then Exit;
-    // All four formats state their size where the ledger reads it. One that does not
-    // is damaged, or is something else.
-    if cost_.Bytes < 0 then begin GGuiError := ERR_FILE_FAILED; Exit; end;
-    try
-      data := TMemoryStream.Create;
-      data.LoadFromFile(path);
-      reader := ReaderFor(data);
-      if reader <> nil then
-      begin
-        img := NewImage(0, 0);
-        img.LoadFromStream(data, reader);
-      end;
-      if (img = nil) or (img.Width < 1) or (img.Height < 1) then
-      begin
-        GGuiError := ERR_FILE_FAILED;
-        Exit;
-      end;
-      b.Split(img);
-    except
-      on EOutOfMemory do raise;
-      on Exception do begin GGuiError := ERR_FILE_FAILED; Exit; end;
-    end;
-    // Downward from what was reserved, so it cannot be refused.
-    GuiChargeSet(b, 'bitmap', Cost(b.Width, b.Height, b.HasAlpha()), E2);
-    Result := ValHandle(GuiRegister(b, True));
-    b := nil;
-  finally
-    reader.Free;
-    img.Free;
-    data.Free;
-    if b <> nil then begin GuiCredit(b); b.Free; end;
-  end;
+  b := BitmapOfFile('bitmap', A[0].Str, ERR_FILE_NOT_FOUND, ERR_FILE_FAILED, E);
+  if b <> nil then Result := ValHandle(GuiRegister(b, True));
 end;
 
 function WriterFor(const AExt: String; AAlpha: Boolean): TFPCustomImageWriter;

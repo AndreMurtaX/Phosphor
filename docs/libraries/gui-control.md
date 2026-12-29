@@ -1,7 +1,7 @@
 # gui-control — the members every visual control shares
 
 `host/gui/libs/PhosphorControlLib.pas` · 79 functions · GUI package (the `phosphor`
-host registers the seventeen GUI packages when a graphical session is reachable —
+host registers the nineteen GUI packages when a graphical session is reachable —
 always on Windows, a `DISPLAY` or `WAYLAND_DISPLAY` on Unix)
 
 ## What it is for
@@ -224,4 +224,4 @@ Two things worth noticing:
   `label@`, …) and everything specific to one family belongs to that family's
   package; `gui_error()` and `gui_clearerror()`, the shared error state this page
   keeps referring to, belong to `gui-core`, together with `app_run` and
-  `app_quit`. [gui-components.md](../gui-components.md) is the map of all seventeen.
+  `app_quit`. [gui-components.md](../gui-components.md) is the map of all nineteen.

@@ -41,3 +41,5 @@
 37_node_watch
 38_bitmap_files
 39_charts
+40_picture_files
+41_chart_arrangement

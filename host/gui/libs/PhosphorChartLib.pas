@@ -23,7 +23,7 @@ interface
 
 uses
   SysUtils, Classes, Types, Math, Controls, Graphics,
-  TAGraph, TACustomSeries, TASeries, TARadialSeries, TAChartUtils, TAChartAxisUtils, TATypes, TALegend,
+  TADrawUtils, TAGeometry, TATextElements, TACustomSource, TASources, TAGraph, TACustomSeries, TASeries, TARadialSeries, TAChartUtils, TAChartAxisUtils, TATypes, TALegend,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore, PhosphorBitmapLib;
 
 procedure RegisterChartFuncs(Reg: TPhosphorRegistry);
@@ -35,12 +35,58 @@ const
     (checked for the three common deficiencies). $00BBGGRR. }
   Palette: array[0..7] of TColor =
     ($E07D25, $3072F4, $94B800, $00A6F2, $AC7FEE, $178A00, $E24C6A, $4746EC);
+  HAS_NAMES = 1;            // the Tag of a series with a point that has a name (no pie)
   BARS_WIDTH = 70;          // of the room between two values, all bars together
   { Past this an axis cannot be computed in a Double without losing its marks. Typed:
     untyped it is an 80-bit number on Linux, and the Double nearest 1e100 is above it. }
   LARGEST: Double = 1e100;
+  SMALLEST: Double = 1e-100;
 
 type
+  { What the program names again is what TAChart has, and more: the names are kept, so
+    that a control says it is a TChart. }
+
+  { A bar's width comes from the chart. TAChart takes it from the distance between two
+    values of the same series, so two series with different ones had bars of different
+    widths, and those of the wider one covered the other's. }
+  TBarSeries = class(TASeries.TBarSeries)
+  private
+    FHalf, FShift, FReach: Double;        // half a bar, from its value to it, half the room
+  public
+    constructor Create(AOwner: TComponent); override;
+    procedure Draw(ADrawer: IChartDrawer); override;
+    function Extent: TDoubleRect; override;
+  end;
+
+  { Of the points that fall one after the other on one column of pixels, a line and an
+    area draw four: the first, the lowest, the highest and the last. The picture is the
+    same. And the line goes to the system in pieces: the time Windows takes for a wide
+    one grows with the square of its points, and 20,000 took half a minute. }
+  TLineSeries = class(TASeries.TLineSeries)
+  protected
+    procedure PrepareGraphPoints(const AExtent: TDoubleRect; AFilterByExtent: Boolean); override;
+  end;
+
+  TAreaSeries = class(TASeries.TAreaSeries)
+  public
+    procedure Draw(ADrawer: IChartDrawer); override;
+  end;
+
+  TChart = class(TAGraph.TChart)
+  private
+    FMade: Integer;                       // series, those that are gone too
+    FAxes: Boolean;
+    FNames: TCustomChartSource;
+    procedure ArrangeBars;
+    { What depends on all the series at once: the bars, the names on the bottom axis,
+      whether there are axes. Asked before every drawing and not at every change, since
+      control_free takes a series away without coming here. }
+    procedure Arrange;
+  public
+    constructor Create(AOwner: TComponent); override;
+    procedure Paint; override;
+  end;
+
   { The charts there are. A form that is still open when the program halts is freed
     after TAChart's units are finalized, and a chart on it would then reach for a
     registry that has gone; this unit, finalized before them, frees the charts first. }
@@ -55,6 +101,8 @@ type
     procedure Add(AChart: TChart);
   end;
 
+  TSeriesColor = class(TChartSeries);     // to ask for what it keeps protected
+
   TChartKind = (ckLine, ckBar, ckArea, ckScatter, ckPie);
 
 const
@@ -63,6 +111,327 @@ const
 
 var
   GLive: TLiveCharts = nil;
+
+// --- bars --------------------------------------------------------------------
+
+constructor TBarSeries.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FHalf := BARS_WIDTH / 200;
+  FReach := 0.5;
+end;
+
+function TBarSeries.Extent: TDoubleRect;
+begin
+  Result := Source.BasicExtent;
+  if IsEmpty() then Exit;
+  Result.a.Y := Min(Result.a.Y, 0);
+  Result.b.Y := Max(Result.b.Y, 0);
+  Result.a.X := Result.a.X - FReach;
+  Result.b.X := Result.b.X + FReach;
+end;
+
+procedure TBarSeries.Draw(ADrawer: IChartDrawer);
+var
+  view: TDoubleRect;
+  bar: TRect;
+  i: Integer;
+  x, y, slackX, slackY: Double;
+
+  function Seen(AX, AY: Double): TPoint;
+  begin
+    Result := FChart.GraphToImage(DoublePoint(
+      EnsureRange(AX, view.a.X - slackX, view.b.X + slackX),
+      EnsureRange(AY, view.a.Y - slackY, view.b.Y + slackY)));
+  end;
+
+begin
+  if IsEmpty() or not Active then Exit;
+  view := FChart.CurrentExtent;
+  { A little past what is seen, so that an edge out of sight is not drawn in it; and no
+    further, since a place has to fit an Integer. }
+  slackX := (view.b.X - view.a.X) / 10;
+  slackY := (view.b.Y - view.a.Y) / 10;
+  for i := 0 to Count - 1 do
+  begin
+    x := Source[i]^.X + FShift;
+    y := Source[i]^.Y;
+    if IsNan(x) or IsNan(y) or (y = 0) then Continue;
+    if (x + FHalf < view.a.X) or (x - FHalf > view.b.X) then Continue;
+    bar.TopLeft := Seen(x - FHalf, Max(y, 0));
+    bar.BottomRight := Seen(x + FHalf, Min(y, 0));
+    if bar.Right = bar.Left then Inc(bar.Right);
+    if bar.Bottom = bar.Top then Dec(bar.Top);
+    ADrawer.Pen := BarPen;
+    ADrawer.Brush := BarBrush;
+    if (bar.Right - bar.Left <= 3) or (bar.Bottom - bar.Top <= 3) then
+      ADrawer.SetPenParams(psSolid, SeriesColor);           // no room for an edge
+    ADrawer.Rectangle(bar.Left, bar.Top, bar.Right + 1, bar.Bottom + 1);
+  end;
+end;
+
+// --- long lines --------------------------------------------------------------
+
+type
+  TPointsToDraw = array of TDoublePoint;
+
+{ The points of APoints that are worth drawing. Each of them is a number. }
+function Thinned(const APoints: array of TDoublePoint; AChart: TAGraph.TChart): TPointsToDraw;
+var
+  i, first, low, high_, n, column, at: Integer;
+
+  procedure Keep(AIndex: Integer);
+  begin
+    if AIndex <= at then Exit;
+    Result[n] := APoints[AIndex];
+    Inc(n);
+    at := AIndex;
+  end;
+
+  procedure KeepRun(ALast: Integer);
+  begin
+    Keep(first);
+    Keep(Min(low, high_));
+    Keep(Max(low, high_));
+    Keep(ALast);
+  end;
+
+begin
+  Result := nil;
+  SetLength(Result, Length(APoints));
+  n := 0;
+  at := -1;
+  first := 0;
+  low := 0;
+  high_ := 0;
+  column := 0;
+  for i := 0 to High(APoints) do
+  begin
+    if (i = 0) or (AChart.GraphToImage(APoints[i]).X <> column) then
+    begin
+      if i > 0 then KeepRun(i - 1);
+      column := AChart.GraphToImage(APoints[i]).X;
+      first := i;
+      low := i;
+      high_ := i;
+    end;
+    if APoints[i].Y < APoints[low].Y then low := i;
+    if APoints[i].Y > APoints[high_].Y then high_ := i;
+  end;
+  if Length(APoints) > 0 then KeepRun(High(APoints));
+  SetLength(Result, n);
+end;
+
+function AllNumbers(const APoints: array of TDoublePoint): Boolean;
+var
+  i: Integer;
+begin
+  for i := 0 to High(APoints) do
+    if IsNan(APoints[i]) then Exit(False);
+  Result := True;
+end;
+
+{ An area reads its values again while it draws, so what is thinned is not the list of
+  places, as in a line, but what it reads. }
+procedure TAreaSeries.Draw(ADrawer: IChartDrawer);
+var
+  all, few: TPointsToDraw;
+  thin: TListChartSource;
+  i: Integer;
+begin
+  all := nil;
+  if Active and (Count >= 1000) then
+  begin
+    SetLength(all, Count);
+    for i := 0 to High(all) do all[i] := DoublePoint(Source[i]^.X, Source[i]^.Y);
+  end;
+  if (all = nil) or not AllNumbers(all) then
+  begin
+    inherited Draw(ADrawer);
+    Exit;
+  end;
+  few := Thinned(all, FChart);
+  FChart.DisableRedrawing();
+  thin := TListChartSource.Create(nil);
+  try
+    thin.BeginUpdate();
+    for i := 0 to High(few) do thin.Add(few[i].X, few[i].Y);
+    thin.EndUpdate();
+    Source := thin;
+    inherited Draw(ADrawer);
+  finally
+    Source := nil;                                   // its own again
+    thin.Free;
+    FChart.EnableRedrawing();
+  end;
+end;
+
+{ A point that is not a number ends a piece, and the last of one is the first of the
+  next, so nothing is missing. Only when nothing but the line is drawn: a mark is found
+  by the place of its point in this list. }
+procedure TLineSeries.PrepareGraphPoints(const AExtent: TDoubleRect; AFilterByExtent: Boolean);
+const
+  PIECE = 100;
+var
+  whole: TPointsToDraw;
+  i, n: Integer;
+begin
+  whole := nil;
+  inherited PrepareGraphPoints(AExtent, AFilterByExtent);
+  if (Length(FGraphPoints) <= PIECE) or ShowPoints then Exit;
+  if AllNumbers(FGraphPoints) then whole := Thinned(FGraphPoints, FChart)
+  else
+  begin
+    SetLength(whole, Length(FGraphPoints));
+    for i := 0 to High(whole) do whole[i] := FGraphPoints[i];
+  end;
+  SetLength(FGraphPoints, Length(whole) + (Length(whole) div PIECE) * 2);
+  n := 0;
+  for i := 0 to High(whole) do
+  begin
+    if (i > 0) and (i mod PIECE = 0) then
+    begin
+      FGraphPoints[n] := DoublePoint(NaN, NaN);
+      FGraphPoints[n + 1] := whole[i - 1];
+      Inc(n, 2);
+    end;
+    FGraphPoints[n] := whole[i];
+    Inc(n);
+  end;
+  SetLength(FGraphPoints, n);
+end;
+
+// --- what depends on every series ----------------------------------------------
+
+constructor TChart.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FAxes := True;
+end;
+
+procedure TChart.Paint;
+begin
+  Arrange();
+  inherited Paint();
+end;
+
+procedure SortDoubles(var A: array of Double; L, R: Integer);
+var
+  i, j: Integer;
+  mid, swap: Double;
+begin
+  while L < R do
+  begin
+    i := L;
+    j := R;
+    mid := A[(L + R) div 2];
+    repeat
+      while A[i] < mid do Inc(i);
+      while A[j] > mid do Dec(j);
+      if i <= j then
+      begin
+        swap := A[i];
+        A[i] := A[j];
+        A[j] := swap;
+        Inc(i);
+        Dec(j);
+      end;
+    until i > j;
+    if j - L < R - i then begin SortDoubles(A, L, j); L := i; end
+    else begin SortDoubles(A, i, R); R := j; end;
+  end;
+end;
+
+{ The bars share the room between two values, side by side and all of one width. The
+  room is the least distance between two values of any of them; values that are the same
+  but for rounding (0.1 + 0.2 and 0.3) are one. }
+procedure TChart.ArrangeBars;
+var
+  xs: array of Double;
+  i, j, n, k, count: Integer;
+  room: Double;
+  b: TBarSeries;
+begin
+  n := 0;
+  count := 0;
+  for i := 0 to SeriesCount - 1 do
+    if Series[i] is TBarSeries then
+    begin
+      Inc(n);
+      Inc(count, TBarSeries(Series[i]).Count);
+    end;
+  if n = 0 then Exit;
+  xs := nil;
+  SetLength(xs, count);
+  count := 0;
+  for i := 0 to SeriesCount - 1 do
+    if Series[i] is TBarSeries then
+    begin
+      b := TBarSeries(Series[i]);
+      for j := 0 to b.Count - 1 do
+        if not IsNan(b.Source[j]^.X) then
+        begin
+          xs[count] := b.Source[j]^.X;
+          Inc(count);
+        end;
+    end;
+  room := 0;
+  if count > 1 then
+  begin
+    SortDoubles(xs, 0, count - 1);
+    for i := 1 to count - 1 do
+      if xs[i] - xs[i - 1] > (xs[count - 1] - xs[0]) * 1e-9 then
+        if (room = 0) or (xs[i] - xs[i - 1] < room) then room := xs[i] - xs[i - 1];
+  end;
+  if room = 0 then room := 1;
+  k := 0;
+  for i := 0 to SeriesCount - 1 do
+    if Series[i] is TBarSeries then
+    begin
+      b := TBarSeries(Series[i]);
+      b.FHalf := room * BARS_WIDTH / 200 / n;
+      b.FShift := (2 * k - (n - 1)) * b.FHalf;
+      b.FReach := room / 2;
+      Inc(k);
+    end;
+end;
+
+procedure TChart.Arrange;
+var
+  i: Integer;
+  axes: Boolean;
+  names: TCustomChartSource;
+  marks: TCustomChartAxisMarks;
+begin
+  DisableRedrawing();
+  try
+    ArrangeBars();
+    axes := SeriesCount = 0;
+    names := nil;
+    for i := 0 to SeriesCount - 1 do
+      if not (Series[i] is TPieSeries) then
+      begin
+        axes := True;
+        if (names = nil) and (Series[i].Tag = HAS_NAMES) then
+          names := TChartSeries(Series[i]).ListSource;
+      end;
+    // Only when the answer is a new one: a program may have hidden the axes itself.
+    if axes <> FAxes then
+    begin
+      FAxes := axes;
+      AxisVisible := axes;
+    end;
+    marks := TChartBasicAxis(BottomAxis).Marks;
+    if (names <> FNames) or (marks.Source <> names) then
+    begin
+      FNames := names;
+      marks.Source := names;
+      if names <> nil then marks.Style := smsLabel else marks.Style := smsValue;
+    end;
+  finally
+    EnableRedrawing();
+  end;
+end;
 
 constructor TLiveCharts.Create(AOwner: TComponent);
 begin
@@ -138,7 +507,9 @@ begin
   c.BottomAxis.Grid.Visible := False;
   c.Legend.Frame.Visible := False;
   c.Legend.Alignment := laBottomCenter;
-  c.Legend.ColumnCount := 4;
+  c.Legend.ColumnCount := 0;              // as many as fit
+  TChartAxisMarks(TChartBasicAxis(c.LeftAxis).Marks).OverlapPolicy := opHideNeighbour;
+  TChartAxisMarks(TChartBasicAxis(c.BottomAxis).Marks).OverlapPolicy := opHideNeighbour;
   Result := ValHandle(GuiRegister(c, False));
 end;
 
@@ -177,22 +548,21 @@ end;
 
 // --- series ------------------------------------------------------------------
 
-// The bars of one chart share the room between two values, side by side.
-procedure ArrangeBars(C: TChart);
+{ The first colour that no series has, so that one added in place of another does not
+  take the colour of a third. }
+function NextColor(C: TChart): TColor;
 var
-  i, n, k: Integer;
+  i, k: Integer;
+  free_: Boolean;
 begin
-  n := 0;
-  for i := 0 to C.SeriesCount - 1 do
-    if C.Series[i] is TBarSeries then Inc(n);
-  k := 0;
-  for i := 0 to C.SeriesCount - 1 do
-    if C.Series[i] is TBarSeries then
-    begin
-      TBarSeries(C.Series[i]).BarWidthPercent := Max(1, BARS_WIDTH div n);
-      TBarSeries(C.Series[i]).BarOffsetPercent := Round((k - (n - 1) / 2) * BARS_WIDTH / n);
-      Inc(k);
-    end;
+  for k := 0 to High(Palette) do
+  begin
+    free_ := True;
+    for i := 0 to C.SeriesCount - 1 do
+      if TSeriesColor(C.Series[i]).GetSeriesColor() = Palette[k] then free_ := False;
+    if free_ then Exit(Palette[k]);
+  end;
+  Result := Palette[C.SeriesCount mod Length(Palette)];
 end;
 
 procedure Paint(S: TChartSeries; AColor: TColor);
@@ -217,7 +587,6 @@ var
   s: TChartSeries;
   k, kind: TChartKind;
   found: Boolean;
-  i: Integer;
 begin
   E := NoError();
   Result := ValHandle(0);
@@ -266,47 +635,37 @@ begin
     TLineSeries(s).ShowLines := kind = ckLine;
   end;
   s.Title := A[2].Str;
-  Paint(s, Palette[c.SeriesCount mod Length(Palette)]);
+  { TAChart cuts a name at a '|', to give each half to one of two values of a point. }
+  s.ListSource.LabelSeparator := #1;
+  Paint(s, NextColor(c));
   { What is wide goes behind what is thin: areas, bars, lines, points. Each its own
     number, because TAChart's sort does not keep equals in order. }
-  s.ZPosition := Behind[kind] * 1000000 + c.SeriesCount;
+  s.ZPosition := Behind[kind] * 1000000 + c.FMade;
+  Inc(c.FMade);
   c.AddSeries(s);
-  ArrangeBars(c);
-  // Axes mean nothing to a pie on its own.
-  found := False;
-  for i := 0 to c.SeriesCount - 1 do
-    if not (c.Series[i] is TPieSeries) then found := True;
-  c.AxisVisible := found;
   Result := ValHandle(GuiRegister(s, False));
 end;
 
-{ The bottom axis shows the labels of the points when there are any, and numbers when
-  there are none. One series names them: the first that has a label. }
-procedure LabelAxis(S: TChartSeries; AHas: Boolean);
-var
-  c: TChart;
-  marks: TCustomChartAxisMarks;
+{ A line of one point is a point. }
+procedure MarkLone(S: TChartSeries);
 begin
-  c := S.ParentChart as TChart;
-  if (c = nil) or (S is TPieSeries) then Exit;
-  marks := TChartBasicAxis(c.BottomAxis).Marks;
-  if AHas and (marks.Source = nil) then
-  begin
-    marks.Source := S.ListSource;
-    marks.Style := smsLabel;
-  end
-  else if (not AHas) and (marks.Source = S.ListSource) then
-  begin
-    marks.Source := nil;
-    marks.Style := smsValue;
-  end;
+  if (S is TLineSeries) and TLineSeries(S).ShowLines and (S.Count in [1, 2]) then
+    TLineSeries(S).ShowPoints := S.Count = 1;
+end;
+
+{ The slices go round the eight colours, and from the ninth on leave out the first: a
+  last slice of that colour would lie beside the first one. }
+function SliceColor(AIndex: Integer): TColor;
+begin
+  if AIndex < Length(Palette) then Result := Palette[AIndex]
+  else Result := Palette[1 + (AIndex - Length(Palette)) mod High(Palette)];
 end;
 
 function f_add(const A: array of TValue; out E: TPhosphorError): TValue;
 var
   s: TChartSeries;
   x, y: Double;
-  text: String;
+  text, me: String;
   color: TColor;
 begin
   E := NoError();
@@ -315,27 +674,33 @@ begin
   x := AsDouble(A[1]);
   y := AsDouble(A[2]);
   text := '';
-  if Length(A) > 3 then text := A[3].Str;
+  me := 'series_add@: ';
+  if Length(A) > 3 then begin text := A[3].Str; me := 'series_addlabel@: '; end;
   if (Abs(x) > LARGEST) or (Abs(y) > LARGEST) then
   begin
-    E := MakeError(peRuntime, 'series_add@: a chart takes numbers up to 1e100');
+    E := MakeError(peRuntime, me + 'a chart takes numbers up to 1e100');
     Exit;
   end;
+  { Beside anything a chart can show, this is nothing; and its inverse, which the axes
+    ask for, is more than a Double holds. }
+  if Abs(x) < SMALLEST then x := 0;
+  if Abs(y) < SMALLEST then y := 0;
   if s is TPieSeries then
   begin
     if y < 0 then
     begin
-      E := MakeError(peRuntime, 'series_add@: a slice of a pie cannot be negative');
+      E := MakeError(peRuntime, me + 'a slice of a pie cannot be negative');
       Exit;
     end;
     // Tag: the colour the program chose, plus one; 0 while it has chosen none.
     if s.Tag > 0 then color := TColor(s.Tag - 1)
-    else color := Palette[s.Count mod Length(Palette)];
+    else color := SliceColor(s.Count);
     s.AddXY(x, y, text, color);
     Exit;
   end;
   s.AddXY(x, y, text);
-  if text <> '' then LabelAxis(s, True);
+  if text <> '' then s.Tag := HAS_NAMES;
+  MarkLone(s);
 end;
 
 function f_color(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -357,7 +722,7 @@ begin
   E := NoError();
   Result := A[0];
   if not Series(A[0].Hnd, s) then Exit;
-  LabelAxis(s, False);
+  if not (s is TPieSeries) then s.Tag := 0;
   s.Clear;
 end;
 
@@ -385,6 +750,7 @@ begin
   b := TBitmap(o);
   if not BitmapDrawable(b) then Exit;
   if (b.Width < 1) or (b.Height < 1) then Exit;
+  c.Arrange();
   c.PaintOnAuxCanvas(b.Canvas, Types.Rect(0, 0, b.Width, b.Height));
 end;
 

@@ -61,7 +61,7 @@ $glog = & $fpcExe -Mobjfpc -Scghi -O2 -vewn "-TWin64" -dLCL -dLCLwin32 `
     "-Fu$(Join-Path $Lazarus 'components\lazcontrols\lib\x86_64-win64\win32')" `
     "-Fu$(Join-Path $Lazarus 'components\buildintf\units\x86_64-win64')" `
     "-Fu$(Join-Path $root 'engine')" "-Fu$(Join-Path $root 'engine\libs')" `
-    "-Fu$(Join-Path $root 'tests')" "-Fu$(Join-Path $root 'host\gui\libs')" `
+    "-Fu$(Join-Path $root 'tests')" "-Fu$(Join-Path $root 'host\gui\libs')" "-Fu$(Join-Path $root 'host\packages')" `
     "-FU$unitsDir" "-FE$binDir" "-o$exe" `
     (Join-Path $root 'host\gui\phosphorguitest.lpr')
 Assert-CleanBuild $glog 'phosphorguitest'

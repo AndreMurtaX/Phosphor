@@ -1095,7 +1095,7 @@ begin
   GuiOnHandlerFault := @AHost.HandlerFault;
 end;
 
-{ The six opt-in packages, and the seventeen GUI ones. Separate routines because
+{ The six opt-in packages, and the nineteen GUI ones. Separate routines because
   a CHECK needs every name this binary can ever provide, GUI included, without
   bringing a widgetset up -- and on a headless machine the running registry has no
   GUI names at all, while the executable being packed will register them wherever

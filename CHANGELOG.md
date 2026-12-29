@@ -23,6 +23,8 @@
 - **Pictures**: `bitmap_load@` (PNG, JPEG, BMP, GIF), `bitmap_save@`, transparency, and
   `canvas_draw@` at any size and opacity
   ([docs/libraries/gui-bitmap.md](docs/libraries/gui-bitmap.md)).
+- **A GIF cut short no longer hangs `image_load@` and `imagelist_addfile`.** The reader
+  they had never came back from one.
 - **macOS, on Apple silicon**: the console, the GUI, every package, `pack` and
   `serve` ([docs/getting-started.md](docs/getting-started.md#on-a-mac)). A packed
   program named `Something.app` is a real application bundle. Built and tested by

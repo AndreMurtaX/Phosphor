@@ -11,7 +11,7 @@ chart that no window ever showed.
 
 You name the kind of each series and add its points. Colours, axes, scales and the
 place of the bars are chosen for you: eight colours that readers with colour-blindness
-can tell apart when they are neighbours, bars of several series side by side, lines and
+can tell apart when they are neighbours, bars of several series side by side and all of one width, lines and
 points in front of bars, no axes round a pie.
 
 [TAChart](https://wiki.freepascal.org/TAChart), which comes with Lazarus, does the
@@ -23,11 +23,11 @@ drawing.
 | --- | --- |
 | `chart@(parent@) → handle` | an empty chart inside `parent@`. It belongs to its parent, which frees it. `0`, with `gui_error()` at `1`, when `parent@` is not a window or a panel |
 | `chart_title@(c@, text$) → handle` | `c@`, with a title above it; `""` removes it |
-| `chart_legend@(c@, on) → handle` | `c@`, with the names of its series below it, or without. `on` is a boolean or a number |
+| `chart_legend@(c@, on) → handle` | `c@`, with the names of its series below it, as many to a line as fit, or without. `on` is a boolean or a number |
 | `chart_axistitles@(c@, x$, y$) → handle` | `c@`, with a title along each axis; `""` removes one |
-| `chart_series@(c@, kind$, title$) → handle` | a new series of `c@`: `"line"`, `"bar"`, `"area"`, `"scatter"` or `"pie"`, in any case. Any other kind **raises** a catchable error. `title$` is its name in the legend. One chart may mix kinds. The series belongs to the chart and goes with it; `control_free` removes one |
-| `series_add@(s@, x, y) → handle` | `s@`, with one more point. In a pie `y` is the size of the slice and `x` is not used. A number beyond 1e100, or a negative slice, **raises** |
-| `series_addlabel@(s@, x, y, label$) → handle` | the same, with a name. The axis shows the names in place of the numbers, those of the first series that has any; a pie shows them beside the slices |
+| `chart_series@(c@, kind$, title$) → handle` | a new series of `c@`: `"line"`, `"bar"`, `"area"`, `"scatter"` or `"pie"`, in any case. Any other kind **raises** a catchable error. `title$` is its name in the legend. One chart may mix kinds; a `"line"` of one point is drawn as a point. The series belongs to the chart and goes with it; `control_free` removes one |
+| `series_add@(s@, x, y) → handle` | `s@`, with one more point. In a pie `y` is the size of the slice and `x` is not used. A number beyond 1e100, or a negative slice, **raises**; one nearer 0 than 1e-100 is 0 |
+| `series_addlabel@(s@, x, y, label$) → handle` | the same, with a name. The axis shows the names in place of the numbers, those of the first series of the chart that has any, and leaves out a name that would touch the one before; a pie shows them beside the slices |
 | `series_color@(s@, color) → handle` | `s@`, in that colour. In a pie, the colour of the slices added **after** it |
 | `series_clear@(s@) → handle` | `s@`, with no points |
 | `series_count(s@) → num` | how many points it has |
@@ -66,5 +66,8 @@ window and the PNG.
 - **Numbers on the axes are written as the system writes them**, so 0.5 is `0,5` on a
   Brazilian system. Fonts are the system's too, and a drawn chart is not byte for byte
   the same on two systems.
-- **The rest of TAChart is a property away**: `control_set@(c@, "BackColor", …)`, as with
-  every control ([gui-control](gui-control.md)).
+- **Many points are no trouble**: of those that fall on one column of pixels a line and an
+  area draw what can be seen, so 20,000 points of noise are drawn in under a second.
+- **`control_set@` reaches the chart's own simple properties**, `BackColor` or `AxisVisible`
+  for instance. What TAChart keeps inside its axes, its legend and its series is out of
+  its reach ([gui-control](gui-control.md)).

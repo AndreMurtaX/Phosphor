@@ -53,6 +53,7 @@ end;
 
 function f_load(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TComponent; cost: TGuiImageFileCost; held, settled: Int64; E2: TPhosphorError;
+    b: TPhosphorBitmap;
 begin
   E := NoError;
   Result := A[0];
@@ -83,6 +84,20 @@ begin
     and eight loads of one 560 KB picture reached 4416 MB with gui_error 0. The
     reservation below is the same charge, moved to the only place it can refuse
     anything. }
+  { A GIF is ours to read: the widgetset's reader never comes back from one cut short. }
+  if IsGifFile(A[1].Str) then
+  begin
+    b := BitmapOfFile('picture', A[1].Str, ERR_FILE_NOT_FOUND, ERR_LOAD_FAILED, E);
+    if b = nil then Exit;
+    try
+      if GuiChargeSet(TImage(c), 'picture', GuiObjectBytes(b), E) then
+        TImage(c).Picture.Assign(BitmapSource(b));
+    finally
+      GuiCredit(b);
+      b.Free;
+    end;
+    Exit;
+  end;
   held := GuiObjectBytes(TImage(c));
   if not GuiImageFileReserve('picture', A[1].Str, TImage(c), 0, cost, E) then Exit;
   try
@@ -234,7 +249,7 @@ end;
   strings_add settled on -- a mutator returns information, not a flag. 0 means the
   file could not be read, with gui_error set. }
 function f_il_addfile(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TComponent; bm: TBitmap; pic: TPicture;
+var c: TComponent; bm: TBitmap; pic: TPicture; gif: TPhosphorBitmap;
     cost: TGuiImageFileCost; listheld, unknown: Int64; E2: TPhosphorError;
 begin
   E := NoError; Result := ValInt(0);
@@ -266,10 +281,17 @@ begin
   // 744 MB at ITS own maximum (13236 square) and belongs inside a 1024 MB budget.
   // Refusing that is the failure this door exists to avoid.
   pic := TPicture.Create;
+  gif := nil;
   try
-    if not GuiImageFileReserve('image list entry', A[1].Str, pic, 1, cost, E) then Exit;
+    if IsGifFile(A[1].Str) then                  // as in image_load@
+    begin
+      gif := BitmapOfFile('image list entry', A[1].Str, 1, 1, E);
+      if gif = nil then Exit;
+      cost.Bytes := 0;                            // gif is on the ledger itself
+    end
+    else if not GuiImageFileReserve('image list entry', A[1].Str, pic, 1, cost, E) then Exit;
     try
-      pic.LoadFromFile(A[1].Str);
+      if gif <> nil then pic.Assign(BitmapSource(gif)) else pic.LoadFromFile(A[1].Str);
     except
       // A file that is not an image is an ANSWER, not an exception crossing into
       // BASIC -- the phase-1 contract, which this package honours like the rest.

@@ -31,7 +31,7 @@ shipped:
 
 - **The host-callback seam** (`Registry.AddHost` / `TPhosphorVM.CallUserFunc`) —
   host-agnostic, proven headless by `callfunc` before any GUI existed.
-- **17 GUI packages** under `host/gui/libs/`, isolated per control family like
+- **19 GUI packages** under `host/gui/libs/`, isolated per control family like
   `engine/libs/` but free to use the LCL: `GuiCore`, `Control` (the shared
   backbone + generic `TypInfo` property bridge), `Form`, `Button`, `Label`, `Edit`,
   `Choice`, `Container`, `Range`, `Menu`, `Timer`, `Image`, `Grid`, `TreeList`,

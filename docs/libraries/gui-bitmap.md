@@ -50,8 +50,11 @@ one it will be seen on.
 
 ## Notes
 
-- **The same file gives the same pixels on every system**: Free Pascal's own readers
-  decode it, not the desktop's.
+- **The same file gives the same pixels on every system**: Phosphor decodes PNG, GIF and
+  BMP itself, and Free Pascal decodes JPEG. The desktop is not asked.
+- **A damaged file is no picture**, not half of one: a PNG whose checksum is wrong, a GIF
+  or a JPEG cut short. A BMP of 32 bits is opaque unless its header says that the fourth
+  byte is opacity.
 - **Cost.** A bitmap with transparency counts for a little over two against the budget
   `bitmap@` describes, because a copy is kept to draw from.
 - **`image_setbitmap@` and `imagelist_addbitmap`** take a bitmap with transparency too.

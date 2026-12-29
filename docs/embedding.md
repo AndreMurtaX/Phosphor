@@ -32,7 +32,7 @@ Without Lazarus, two unit paths are the entire requirement:
 
 plus `-Fu<phosphor>/host/packages` if you want the opt-in libraries (zip, gzip,
 http, sqlite, base64, crt) and `-Fu<phosphor>/host/gui/libs` if you want the GUI
-bindings. The engine itself needs neither.
+bindings, which take their picture reader from `host/packages`. The engine itself needs neither.
 
 ## The facade — `TPhosphorEngine`
 

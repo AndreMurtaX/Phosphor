@@ -252,3 +252,26 @@ a@ = chart_series@(c@, "line", "a")
 series_add@(series_add@(a@, 0, 1e-310), 1e-320, 0)
 chart_draw@(c@, b@)
 assert_int(gui_error(), 0, "are drawn as nothing")
+
+rem ----- the program's own pen and brush survive a chart ---------------------------
+canvas_pencolor@(b@, 255)
+canvas_penwidth@(b@, 5)
+canvas_brushcolor@(b@, 65280)
+chart_draw@(c@, b@)
+canvas_line@(b@, 100, 0, 100, 299)
+assert_int(bitmap_pixel(b@, 100, 150), 255, "the pen is the program's")
+assert_int(bitmap_pixel(b@, 102, 150), 255, "and as thick as it was")
+canvas_rectangle@(b@, 200, 100, 260, 160)
+assert_int(bitmap_pixel(b@, 230, 130), 65280, "and the brush")
+
+rem ----- and what they were does not reach the chart -------------------------------
+other@ = bitmap@(400, 300)
+drawn(c@)
+once = picture
+canvas_penwidth@(b@, 9)
+canvas_fontsize@(b@, 30)
+drawn(c@)
+assert_eq(picture, once, "the same chart on a used bitmap")
+b@ = other@
+drawn(c@)
+assert_eq(picture, once, "and on a new one")

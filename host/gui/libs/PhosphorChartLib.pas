@@ -735,6 +735,26 @@ begin
   if Series(A[0].Hnd, s) then Result := ValInt(s.Count);
 end;
 
+procedure CleanTools(ACanvas: TCanvas);
+var
+  pen: TPen;
+  brush: TBrush;
+  font: TFont;
+begin
+  pen := TPen.Create;
+  brush := TBrush.Create;
+  font := TFont.Create;
+  try
+    ACanvas.Pen.Assign(pen);
+    ACanvas.Brush.Assign(brush);
+    ACanvas.Font.Assign(font);
+  finally
+    pen.Free;
+    brush.Free;
+    font.Free;
+  end;
+end;
+
 { At the bitmap's size, whatever size the control has: a report saves a chart that no
   window ever showed. }
 function f_draw(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -742,6 +762,9 @@ var
   c: TChart;
   o: TObject;
   b: TBitmap;
+  pen: TPen;
+  brush: TBrush;
+  font: TFont;
 begin
   E := NoError();
   Result := A[0];
@@ -751,7 +774,26 @@ begin
   if not BitmapDrawable(b) then Exit;
   if (b.Width < 1) or (b.Height < 1) then Exit;
   c.Arrange();
-  c.PaintOnAuxCanvas(b.Canvas, Types.Rect(0, 0, b.Width, b.Height));
+  { The bitmap's pen, brush and font are the program's: the chart draws with new ones, and
+    they are put back. TAChart does neither, and on macOS the ends of its lines followed
+    whatever had been drawn there before. }
+  pen := TPen.Create;
+  brush := TBrush.Create;
+  font := TFont.Create;
+  try
+    pen.Assign(b.Canvas.Pen);
+    brush.Assign(b.Canvas.Brush);
+    font.Assign(b.Canvas.Font);
+    CleanTools(b.Canvas);
+    c.PaintOnAuxCanvas(b.Canvas, Types.Rect(0, 0, b.Width, b.Height));
+  finally
+    b.Canvas.Pen.Assign(pen);
+    b.Canvas.Brush.Assign(brush);
+    b.Canvas.Font.Assign(font);
+    pen.Free;
+    brush.Free;
+    font.Free;
+  end;
 end;
 
 procedure RegisterChartFuncs(Reg: TPhosphorRegistry);

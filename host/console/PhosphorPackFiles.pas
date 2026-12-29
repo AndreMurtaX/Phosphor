@@ -30,6 +30,7 @@ uses
 
 const
   DEEPEST = 32;
+  LINK_ATTR = $400;         // faSymLink, which carries `platform`; on Windows, a junction too
 
 function Whole(const APath: String): String;
 begin
@@ -127,7 +128,7 @@ begin
     Exit(False);
   end;
   Result := True;
-  if FindFirst(IncludeTrailingPathDelimiter(AFrom) + AllFilesMask, faAnyFile {$IFDEF UNIX} or faSymLink {$ENDIF}, found) <> 0 then
+  if FindFirst(IncludeTrailingPathDelimiter(AFrom) + AllFilesMask, faAnyFile {$IFDEF UNIX} or LINK_ATTR {$ENDIF}, found) <> 0 then
   begin
     FindClose(found);
     Exit;
@@ -137,8 +138,7 @@ begin
       if (found.Name = '.') or (found.Name = '..') then Continue;
       source := IncludeTrailingPathDelimiter(AFrom) + found.Name;
       target := IncludeTrailingPathDelimiter(ATo) + found.Name;
-      { The attribute of a link on Windows, a junction included. }
-      if (found.Attr and {$IFDEF WINDOWS} $400 {$ELSE} faSymLink {$ENDIF}) <> 0 then
+      if (found.Attr and LINK_ATTR) <> 0 then
       begin
         if not ALinks then
         begin

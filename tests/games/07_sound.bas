@@ -206,24 +206,26 @@ for i = 1 to 13
   assert_true(h@.left > 0.45 and h@.left < 0.6, n$ + " is heard: " + str$(h@.left))
   assert_false(music_playing?(g@), n$ + " ends")
 next
-rem What follows the last piece of an MP3 does not take that piece away: pieces of 24 ms,
-rem in steps of 17, so at least one step for each that is heard.
-sub lasts(name$, least) local n
+rem What follows the last piece of an MP3 does not take that piece away: pieces of 24 ms.
+rem What is added is the time of the steps with something in them, and not how many they are:
+rem a machine that is busy takes longer steps, and two pieces may fit in one of them.
+sub lasts(name$, least) local n, t
   music_play@(g@, "tests/games/" + name$, false)
   n = 0
   while music_playing?(g@) and n < 60
     ok? = game_step?(g@)
-    if test_heard(1) > 0.1 then n += 1
+    n += 1
+    if test_heard(1) > 0.1 then t += game_delta(g@)
   wend
-  assert_true(n >= least, name$ + " is heard for " + str$(n) + " steps")
+  assert_true(t >= least, name$ + " is heard for " + str$(t) + " seconds")
 endsub
 rem The first of three is only the beginning of the next, so two are heard.
-lasts("click.mp3", 2)
-lasts("zeros.mp3", 2)
-lasts("tone.mp3", 12)
-lasts("trailer.mp3", 12)
+lasts("click.mp3", 0.03)
+lasts("zeros.mp3", 0.03)
+lasts("tone.mp3", 0.19)
+lasts("trailer.mp3", 0.19)
 rem And what only interrupts it does not end it.
-lasts("gap.mp3", 30)
+lasts("gap.mp3", 0.48)
 rem Four channels, and what sounds is in the last two.
 music_play@(g@, "tests/games/four.wav", false)
 h@ = listen@(g@, 20)

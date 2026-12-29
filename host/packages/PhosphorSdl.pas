@@ -179,6 +179,7 @@ var
   SDL_IOFromConstMem: function(mem: Pointer; size: SizeUInt): PSdlIO; cdecl;
   SDL_CreateProperties: function: LongWord; cdecl;
   SDL_SetBooleanProperty: function(props: LongWord; name: PAnsiChar; value: Boolean): Boolean; cdecl;
+  SDL_SetStringProperty: function(props: LongWord; name, value: PAnsiChar): Boolean; cdecl;
   SDL_SetPointerProperty: function(props: LongWord; name: PAnsiChar; value: Pointer): Boolean; cdecl;
   SDL_SetNumberProperty: function(props: LongWord; name: PAnsiChar; value: Int64): Boolean; cdecl;
   SDL_DestroyProperties: procedure(props: LongWord); cdecl;
@@ -402,6 +403,7 @@ begin
   Need(Pointer(SDL_CreateProperties), 'CreateProperties');
   Need(Pointer(SDL_SetNumberProperty), 'SetNumberProperty');
   Need(Pointer(SDL_SetBooleanProperty), 'SetBooleanProperty');
+  Need(Pointer(SDL_SetStringProperty), 'SetStringProperty');
   Need(Pointer(SDL_SetPointerProperty), 'SetPointerProperty');
   Need(Pointer(SDL_DestroyProperties), 'DestroyProperties');
   if missing <> '' then

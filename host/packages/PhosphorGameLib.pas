@@ -1590,7 +1590,7 @@ begin
       len := fs.Size;
       if GLedger + len > LEDGER_BYTES then
       begin
-        Bad(AWhat, '"' + path + '" is too large', E);
+        Bad(AWhat, 'a game''s files and pictures may hold 1024 MB, and "' + path + '" does not fit in what is left', E);
         Exit;
       end;
       if not BudgetLinearOk(AWhat, len, BudgetMilliCopy, E) then Exit;

@@ -1525,6 +1525,17 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · sound, judged again** (stage 4, round 2: two blockers, three serious).
+  **Whoever takes the wrapping off decides what is inside.** The checks looked at the first
+  four bytes; the library first removed an ID3 tag, from any kind of file, and then read what
+  followed with no check at all. We take the tags off now, name the reader, and tell the
+  library to do neither. **Hand over what was checked and nothing else**: a WAV is rebuilt from
+  its format and its samples, so no other piece of the file is ever read. **An option is only
+  as good as each reader that honours it**: `ignore_loops` is not looked at by the OGG reader,
+  and the test had tried a WAV; the marks are renamed in memory instead. **A reader content
+  with little plays a program as noise**: of 380 files that are no sound, 25 were taken for an
+  MP3 until four pieces in a row were asked for. **A test signal can hide the defect**: a
+  constant 0.5 in 64 bits has a lower half of zeros, and halves out of step were still small.
 - **2026-12-29 · sound, judged** (stage 4, round 1: two blockers, four serious).
   **A library's reader trusts the lengths in a file; look before it does.** One wrong byte in an
   OGG was an access violation no program can catch, and a WAV with no channels a division by

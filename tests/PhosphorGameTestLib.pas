@@ -1,0 +1,180 @@
+{******************************************************************************
+  Phosphor BASIC -- what the game tests need and no program should have
+
+  MIT License. Copyright (c) 2026 Andre Murta.
+
+  Keys and buttons pressed by nobody, through SDL's own event queue, so what is tested
+  is the reading of it; and pictures written and read back one pixel at a time.
+******************************************************************************}
+unit PhosphorGameTestLib;
+
+{$mode objfpc}{$H+}{$J-}
+{$codepage UTF8}
+
+interface
+
+uses
+  SysUtils, Classes, FPImage, FPWritePNG,
+  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSdl, PhosphorPicture;
+
+procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
+
+implementation
+
+procedure Push(var AEvent: TSdlEvent);
+var
+  traps: TSdlTraps;
+begin
+  traps := SdlEnter();
+  SDL_PushEvent(@AEvent);
+  SdlLeave(traps);
+end;
+
+{ test_key(name$, down): SDL's name for the key. }
+function f_key(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  ev: TSdlEvent;
+begin
+  E := NoError();
+  FillChar(ev, SizeOf(ev), 0);
+  if A[1].Bl then ev.typ := SDL_EVENT_KEY_DOWN else ev.typ := SDL_EVENT_KEY_UP;
+  ev.key.key := SDL_GetKeyFromName(PAnsiChar(A[0].Str));
+  ev.key.scancode := SDL_GetScancodeFromKey(ev.key.key, nil);
+  ev.key.down := A[1].Bl;
+  Push(ev);
+  Result := ValInt(ev.key.scancode);
+end;
+
+{ test_mouse(button, down, x, y): button 0 only moves; SDL's numbers. }
+function f_mouse(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  ev: TSdlEvent;
+begin
+  E := NoError();
+  FillChar(ev, SizeOf(ev), 0);
+  if ArgI32(A[0]) = 0 then
+  begin
+    ev.typ := SDL_EVENT_MOUSE_MOTION;
+    ev.motion.x := AsDouble(A[2]);
+    ev.motion.y := AsDouble(A[3]);
+  end
+  else
+  begin
+    if A[1].Bl then ev.typ := SDL_EVENT_MOUSE_BUTTON_DOWN else ev.typ := SDL_EVENT_MOUSE_BUTTON_UP;
+    ev.button.button := ArgI32(A[0]);
+    ev.button.x := AsDouble(A[2]);
+    ev.button.y := AsDouble(A[3]);
+  end;
+  Push(ev);
+  Result := ValInt(1);
+end;
+
+function f_wheel(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  ev: TSdlEvent;
+begin
+  E := NoError();
+  FillChar(ev, SizeOf(ev), 0);
+  ev.typ := SDL_EVENT_MOUSE_WHEEL;
+  ev.wheel.y := AsDouble(A[0]);
+  Push(ev);
+  Result := ValInt(1);
+end;
+
+{ test_window("close" or "away"): the button on its corner, or another window chosen. }
+function f_window(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  ev: TSdlEvent;
+begin
+  E := NoError();
+  FillChar(ev, SizeOf(ev), 0);
+  if A[0].Str = 'close' then ev.typ := SDL_EVENT_WINDOW_CLOSE_REQUESTED
+  else ev.typ := SDL_EVENT_WINDOW_FOCUS_LOST;
+  Push(ev);
+  Result := ValInt(1);
+end;
+
+{ test_picture(path$, rows$): rows of letters, a line feed between them. r g b w k are
+  solid, h is red at half opacity, a dot is nothing. }
+function f_picture(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  rows: TStringList;
+  img: TFPMemoryImage;
+  w: TFPWriterPNG;
+  x, y: Integer;
+  c: TFPColor;
+begin
+  E := NoError();
+  rows := TStringList.Create;
+  w := TFPWriterPNG.Create;
+  img := nil;
+  try
+    rows.Text := A[1].Str;
+    img := TFPMemoryImage.Create(Length(rows[0]), rows.Count);
+    for y := 0 to rows.Count - 1 do
+      for x := 1 to Length(rows[0]) do
+      begin
+        c := FPColor(0, 0, 0, $FFFF);
+        case rows[y][x] of
+          'r': c.Red := $FFFF;
+          'g': c.Green := $FFFF;
+          'b': c.Blue := $FFFF;
+          'w': c := FPColor($FFFF, $FFFF, $FFFF, $FFFF);
+          'h': c := FPColor($FFFF, 0, 0, $8080);
+          '.': c := FPColor(0, 0, 0, 0);
+        end;
+        img.Colors[x - 1, y] := c;
+      end;
+    w.UseAlpha := True;
+    w.WordSized := False;
+    w.Indexed := False;
+    img.SaveToFile(A[0].Str, w);
+  finally
+    img.Free;
+    w.Free;
+    rows.Free;
+  end;
+  Result := ValInt(1);
+end;
+
+{ test_pixel(path$, x, y): $BBGGRR, counting from 0 as the game does; -1 outside. }
+function f_pixel(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  fs: TFileStream;
+  s: RawByteString;
+  p: TPicturePixels;
+  x, y: Integer;
+  c: TFPColor;
+begin
+  E := NoError();
+  s := '';
+  fs := TFileStream.Create(A[0].Str, fmOpenRead);
+  try
+    SetLength(s, fs.Size);
+    fs.ReadBuffer(s[1], Length(s));
+  finally
+    fs.Free;
+  end;
+  p := ReadPicture(s, nil);
+  try
+    x := ArgI32(A[1]);
+    y := ArgI32(A[2]);
+    if (p = nil) or (x < 0) or (y < 0) or (x >= p.Width) or (y >= p.Height) then Exit(ValInt(-1));
+    c := p.Colors[x, y];
+    Result := ValInt((c.Blue shr 8) shl 16 or (c.Green shr 8) shl 8 or (c.Red shr 8));
+  finally
+    p.Free;
+  end;
+end;
+
+procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
+begin
+  Reg.Add('test_key:$?', @f_key);
+  Reg.Add('test_mouse:n?nn', @f_mouse);
+  Reg.Add('test_wheel:n', @f_wheel);
+  Reg.Add('test_window:$', @f_window);
+  Reg.Add('test_picture:$$', @f_picture);
+  Reg.Add('test_pixel:$nn', @f_pixel);
+end;
+
+end.

@@ -1,0 +1,2345 @@
+{******************************************************************************
+  Phosphor BASIC -- 2D games: a window, sprites and input (an OPT-IN host package)
+
+  MIT License. Copyright (c) 2026 Andre Murta.
+
+  The window, the graphics card, the keyboard and the pads are SDL3's (PhosphorSdl).
+  What is here is the part a BASIC program sees: a game, its sprites, its fonts, what
+  the draw_ calls asked for, and the step that shows it all. docs/libraries/game.md is
+  the reference; docs/superpowers/specs/2026-12-28-charts-and-games-design.md is why.
+
+  NO LCL. An embedder can have games with no GUI. When there is one, PhosphorGameGui
+  fills GameMayOpen and adds a sprite made from a canvas bitmap.
+
+  TWO KINDS OF MISTAKE. What the machine refuses -- no library, no such file, a handle
+  that is 0 or gone -- is game_error(), and the program goes on: a missing picture is a
+  sprite that does not show. A wrong argument is a BASIC error at its line.
+
+  WHAT WAS SHOWN CAN BE SAVED. A step builds the list of what it draws and keeps it
+  until the next one, with the pictures it names, so game_save@ draws the last frame
+  again, whatever the program did to its sprites since.
+******************************************************************************}
+unit PhosphorGameLib;
+
+{$mode objfpc}{$H+}{$J-}
+{$codepage UTF8}
+
+interface
+
+uses
+  SysUtils, Classes, Math,
+  PhosphorFiles, PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles,
+  PhosphorSandbox, PhosphorBudget, PhosphorIoLib, PhosphorSdl, PhosphorPicture;
+
+const
+  GAME_ERR_HANDLE  = 1;    // a handle that is 0, freed or of another kind
+  GAME_ERR_FILE    = 2;    // not found, not allowed, or not readable
+  GAME_ERR_CONTENT = 3;    // read, and not a picture or a font
+  GAME_ERR_SDL     = 4;    // SDL is not here, or refused
+  GAME_ERR_SCREEN  = 5;    // no display on this machine
+
+var
+  { The folder a relative name starts at, ending in a separator: the program's own.
+    '' leaves it to the current folder. The host sets it. }
+  GameFolder: String = '';
+  { Asked before a window opens. False, with E, refuses: a form is showing. }
+  GameMayOpen: function(out E: TPhosphorError): Boolean = nil;
+
+{ Whether a game's window is open now. }
+function GameIsOpen: Boolean;
+
+{ A sprite from pixels somebody else holds: AWidth * AHeight * 4 bytes, R G B A, the
+  colour NOT multiplied by the opacity. For PhosphorGameGui. }
+function GameSpriteOf(const AWhat: String; AGame: Int64; APixels: TPicturePixels;
+                      out E: TPhosphorError): TValue;
+{ Ask the ledger for a picture of this size, for the same caller. }
+function GamePictureFits(const AWhat: String; AWidth, AHeight: Int64;
+                         out E: TPhosphorError): Boolean;
+procedure GameFail(ACode: Integer; const AText: String);
+
+procedure RegisterGameFuncs(Reg: TPhosphorRegistry);
+
+implementation
+
+const
+  FRAME_NS = 16666667;              // 60 a second
+  LONGEST_DELTA = 0.1;
+  LEDGER_BYTES = Int64(1) shl 30;   // what a game's pictures may hold at once
+  FARTHEST = 1e6;                   // a coordinate, either way
+  LARGEST = 16384;                  // a side: of the game, a picture, a sprite as drawn
+  MOST_COMMANDS = 1000000;          // draw_ calls between two steps
+  MOST_PADS = 8;
+  STICK_REST = 0.15;                // a stick at rest is seldom at 0
+  SPRITE_BYTES = 256;
+  { Measured with tests/games on the owner's PC: 40 ns to decode a pixel, 128 units a
+    ns; a sprite is some 500 ns of BASIC's time a step. }
+  MILLI_PER_PIXEL = 5120;
+  MILLI_PER_DRAW = 64000;
+  MILLI_PER_LOOK = 2560;            // one sprite asked whether it is hit
+
+type
+  TGame = class;
+
+  { A picture in the graphics card, shared by the sprites that show it. }
+  TGamePicture = class
+    Game: TGame;
+    Texture: PSdlTexture;
+    Width, Height: Integer;
+    Refs: Integer;                  // sprites
+    Shown: Int64;                   // the last step that drew it
+    Smooth: ShortInt;               // what the texture is set to; -1 before it is set
+    destructor Destroy; override;
+  end;
+
+  TGameFont = class
+    Game: TGame;
+    Hnd: Int64;
+    Bytes: RawByteString;           // SDL_ttf reads from here for as long as it lives
+    Font: PTtfFont;
+    destructor Destroy; override;
+  end;
+
+  { One line of text in one font, drawn in white and tinted when shown. }
+  TGameText = class
+    Picture: TGamePicture;
+    Seen: Int64;                    // the last step that asked for it
+  end;
+
+  THitShape = (hsPicture, hsBox, hsCircle);
+
+  TSprite = class
+    Game: TGame;
+    Hnd: Int64;
+    Serial: Int64;
+    Picture: TGamePicture;
+    X, Y, Angle, Scale: Double;
+    FlipX, FlipY, Visible: Boolean;
+    Opacity: Byte;
+    Tint: LongWord;
+    Layer: Int64;
+    FrameW, FrameH, Frame: Integer;
+    Playing, Loop: Boolean;
+    First, Last: Integer;
+    Fps, Played: Double;
+    Shape: THitShape;
+    HitW, HitH: Double;             // HitW is the radius of a circle
+    Tag: String;
+    destructor Destroy; override;
+    function Frames: Integer;
+    procedure Animate(ASeconds: Double);
+  end;
+
+  TDrawn = record
+    Picture: TGamePicture;
+    Src, Dst: TSdlFRect;
+    Angle: Double;
+    Flip: LongInt;
+    Opacity: Byte;
+    Tint: LongWord;
+  end;
+
+  TCommandKind = (ckLine, ckRect, ckFillRect, ckCircle, ckFillCircle, ckText, ckPicture);
+  TCommand = record
+    Kind: TCommandKind;
+    Color: LongWord;
+    X, Y, W, H: Single;
+    Text: String;
+    Picture: TGamePicture;
+  end;
+  TCommands = record
+    Items: array of TCommand;
+    Count: Integer;
+  end;
+
+  TPad = record
+    Id: LongWord;
+    Pad: PSdlGamepad;
+    Down, Hit: array[0..31] of Boolean;
+  end;
+
+  TGame = class
+    Hnd: Int64;
+    Window: PSdlWindow;
+    Renderer: PSdlRenderer;
+    Width, Height: Integer;
+    Background: LongWord;
+    Smooth, Closed: Boolean;
+    CameraX, CameraY: Double;
+    Step: Int64;
+    Due, Stepped: QWord;            // when the next frame is, and when the last one was
+    Delta: Double;
+    FpsFrom: QWord;
+    FpsFrames: Integer;
+    Fps: Double;
+    Sprites: TFPList;               // by creation, nil where one was freed
+    Holes: Integer;
+    Order: TFPList;                 // the live ones, back to front
+    Unordered: Boolean;
+    Serials: Int64;
+    Pictures: TFPList;
+    Fonts: TFPList;
+    Texts: TStringList;
+    Drawing, Shown: TCommands;      // being asked for, and on the screen
+    ShownSprites: array of TDrawn;
+    ShownCount: Integer;
+    ShownBackground: LongWord;
+    ShownSmooth: Boolean;
+    constructor Create;
+    destructor Destroy; override;
+    procedure Forget(ASprite: TSprite);
+    procedure FreeUnseen;
+    procedure Sort;
+    procedure Compose;
+    procedure Play;
+    procedure ReadInput;
+  end;
+
+var
+  GGame: TGame = nil;
+  GErr: Integer = 0;
+  GErrMsg: String = '';
+  GLedger: Int64 = 0;
+  GKeyDown, GKeyHit: array[0..SDL_SCANCODES - 1] of Boolean;
+  GMouseX, GMouseY, GWheel: Double;
+  GMouseDown, GMouseHit: array[1..5] of Boolean;
+  GPads: array of TPad;
+
+// --- errors ------------------------------------------------------------------
+
+procedure GameFail(ACode: Integer; const AText: String);
+begin
+  GErr := ACode;
+  GErrMsg := AText;
+end;
+
+procedure SdlFailed(const AWhat: String);
+begin
+  GameFail(GAME_ERR_SDL, AWhat + ': ' + String(SDL_GetError()));
+end;
+
+function f_error(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValInt(GErr);
+end;
+
+function f_errmsg(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValStr(GErrMsg);
+end;
+
+function f_clearerror(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValInt(GErr);
+  GErr := 0;
+  GErrMsg := '';
+end;
+
+// --- arguments ---------------------------------------------------------------
+
+function ArgOn(const V: TValue): Boolean;
+begin
+  case V.Kind of
+    vkBool: Result := V.Bl;
+    vkInt: Result := V.Int <> 0;
+    vkDouble: Result := V.Num <> 0;
+  else
+    Result := False;
+  end;
+end;
+
+function Bad(const AWhat, AText: String; out E: TPhosphorError): Boolean;
+begin
+  E := MakeError(peRuntime, AWhat + ': ' + AText);
+  Result := False;
+end;
+
+{ A number between two bounds, NaN being between none. }
+function Num(const AWhat, AName: String; const V: TValue; ALow, AHigh: Double;
+             out ANum: Double; var E: TPhosphorError): Boolean;
+begin
+  ANum := AsDouble(V);
+  Result := not IsNan(ANum) and (ANum >= ALow) and (ANum <= AHigh);
+  if not Result then
+  begin
+    E := MakeError(peRuntime, Format('%s: %s must be between %s and %s',
+      [AWhat, AName, FloatToStr(ALow, DefaultFormatSettings), FloatToStr(AHigh, DefaultFormatSettings)]));
+    ANum := 0;
+  end;
+end;
+
+function Place(const AWhat: String; const VX, VY: TValue; out AX, AY: Double;
+               var E: TPhosphorError): Boolean;
+begin
+  AY := 0;
+  Result := Num(AWhat, 'x', VX, -FARTHEST, FARTHEST, AX, E) and
+            Num(AWhat, 'y', VY, -FARTHEST, FARTHEST, AY, E);
+end;
+
+function ColorOf(const V: TValue): LongWord;
+begin
+  Result := LongWord(ArgI64(V) and $FFFFFF);
+end;
+
+procedure Rgb(AColor: LongWord; out R, G, B: Byte);
+begin
+  R := AColor and 255;
+  G := (AColor shr 8) and 255;
+  B := (AColor shr 16) and 255;
+end;
+
+function GameOf(const AWhat: String; const V: TValue; out AGame: TGame): Boolean;
+var
+  o: TObject;
+begin
+  o := HandleObj(V.Hnd);
+  Result := o is TGame;
+  if Result then AGame := TGame(o)
+  else
+  begin
+    AGame := nil;
+    GameFail(GAME_ERR_HANDLE, AWhat + ': this is not an open game');
+  end;
+end;
+
+function SpriteOf(const AWhat: String; const V: TValue; out ASprite: TSprite): Boolean;
+var
+  o: TObject;
+begin
+  o := HandleObj(V.Hnd);
+  Result := (o is TSprite) and (TSprite(o).Game <> nil);
+  if Result then ASprite := TSprite(o)
+  else
+  begin
+    ASprite := nil;
+    GameFail(GAME_ERR_HANDLE, AWhat + ': this is not a sprite of an open game');
+  end;
+end;
+
+// --- the ledger --------------------------------------------------------------
+
+function GamePictureFits(const AWhat: String; AWidth, AHeight: Int64;
+                         out E: TPhosphorError): Boolean;
+begin
+  E := NoError();
+  if (AWidth < 1) or (AHeight < 1) or (AWidth > LARGEST) or (AHeight > LARGEST) then
+    Exit(Bad(AWhat, Format('a picture may be up to %d by %d, and this one is %d by %d',
+                           [LARGEST, LARGEST, AWidth, AHeight]), E));
+  if GLedger + AWidth * AHeight * 4 > LEDGER_BYTES then
+    Exit(Bad(AWhat, Format('a picture of %d by %d does not fit: a game''s pictures ' +
+                           'may hold 1024 MB, and %d are in use',
+                           [AWidth, AHeight, GLedger div (1024 * 1024)]), E));
+  Result := BudgetLinearOk(AWhat, AWidth * AHeight, MILLI_PER_PIXEL, E);
+end;
+
+destructor TGamePicture.Destroy;
+begin
+  if Game <> nil then
+  begin
+    Game.Pictures.Remove(Self);
+    if Texture <> nil then SDL_DestroyTexture(Texture);
+  end;
+  GLedger := GLedger - Int64(Width) * Height * 4;
+  inherited Destroy;
+end;
+
+{ The pixels, multiplied by their opacity already, into the card. nil = game_error. }
+function Upload(const AWhat: String; AGame: TGame; AWidth, AHeight: Integer;
+                APixels: Pointer; APitch: Integer): TGamePicture;
+const
+  SDL_BLENDMODE_BLEND_PREMULTIPLIED = $10;
+var
+  t: PSdlTexture;
+  traps: TSdlTraps;
+begin
+  Result := nil;
+  traps := SdlEnter();
+  try
+    t := SDL_CreateTexture(AGame.Renderer, SDL_PIXELFORMAT_RGBA32,
+                           SDL_TEXTUREACCESS_STATIC, AWidth, AHeight);
+    if (t = nil) or not SDL_UpdateTexture(t, nil, APixels, APitch) then
+    begin
+      SdlFailed(AWhat);
+      if t <> nil then SDL_DestroyTexture(t);
+      Exit;
+    end;
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+  finally
+    SdlLeave(traps);
+  end;
+  Result := TGamePicture.Create;
+  Result.Game := AGame;
+  Result.Texture := t;
+  Result.Width := AWidth;
+  Result.Height := AHeight;
+  Result.Smooth := -1;
+  Result.Shown := -1;
+  AGame.Pictures.Add(Result);
+  GLedger := GLedger + Int64(AWidth) * AHeight * 4;
+end;
+
+{ One sprite fewer shows it. The last frame may still need it. }
+procedure Release(APicture: TGamePicture);
+var
+  traps: TSdlTraps;
+begin
+  Dec(APicture.Refs);
+  if APicture.Refs > 0 then Exit;
+  if (APicture.Game <> nil) and (APicture.Shown = APicture.Game.Step) and
+     (APicture.Game.Step > 0) then Exit;          // FreeUnseen, at the next step
+  traps := SdlEnter();
+  try
+    APicture.Free;
+  finally
+    SdlLeave(traps);
+  end;
+end;
+
+destructor TGameFont.Destroy;
+var
+  traps: TSdlTraps;
+begin
+  if Game <> nil then
+  begin
+    Game.Fonts.Remove(Self);
+    if Font <> nil then
+    begin
+      traps := SdlEnter();
+      TTF_CloseFont(Font);
+      SdlLeave(traps);
+    end;
+  end;
+  GLedger := GLedger - Length(Bytes);
+  inherited Destroy;
+end;
+
+// --- a sprite ----------------------------------------------------------------
+
+destructor TSprite.Destroy;
+begin
+  if Game <> nil then Game.Forget(Self);
+  if Picture <> nil then Release(Picture);
+  GLedger := GLedger - SPRITE_BYTES;
+  inherited Destroy;
+end;
+
+function TSprite.Frames: Integer;
+begin
+  Result := (Picture.Width div FrameW) * (Picture.Height div FrameH);
+end;
+
+procedure TSprite.Animate(ASeconds: Double);
+var
+  count, at: Int64;
+begin
+  if not Playing then Exit;
+  Played := Played + ASeconds;
+  count := Abs(Last - First) + 1;
+  at := Trunc(Played * Fps + 1e-6);
+  if at >= count then
+    if Loop then
+    begin
+      at := at mod count;
+      Played := Played - Int(Played * Fps / count) * count / Fps;   // never far from 0
+    end
+    else
+    begin
+      at := count - 1;
+      Playing := False;
+    end;
+  if Last >= First then Frame := First + at else Frame := First - at;
+end;
+
+function NewSprite(AGame: TGame; APicture: TGamePicture): TSprite;
+begin
+  Result := TSprite.Create;
+  GLedger := GLedger + SPRITE_BYTES;
+  Inc(AGame.Serials);
+  Inc(APicture.Refs);
+  Result.Game := AGame;
+  Result.Serial := AGame.Serials;
+  Result.Picture := APicture;
+  Result.Scale := 1;
+  Result.Visible := True;
+  Result.Opacity := 255;
+  Result.Tint := $FFFFFF;
+  Result.FrameW := APicture.Width;
+  Result.FrameH := APicture.Height;
+  Result.Frame := 1;
+  AGame.Sprites.Add(Result);
+  AGame.Unordered := True;
+  Result.Hnd := RegisterHandle(Result);
+end;
+
+function SpriteRoom(const AWhat: String; out E: TPhosphorError): Boolean;
+begin
+  E := NoError();
+  Result := (GLedger + SPRITE_BYTES <= LEDGER_BYTES) or
+            Bad(AWhat, 'a game''s pictures and sprites may hold 1024 MB, and they do', E);
+end;
+
+function GameSpriteOf(const AWhat: String; AGame: Int64; APixels: TPicturePixels;
+                      out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  p: TGamePicture;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not GameOf(AWhat, ValHandle(AGame), g) then Exit;
+  if not SpriteRoom(AWhat, E) then Exit;
+  APixels.Premultiply;
+  p := Upload(AWhat, g, APixels.Width, APixels.Height, @APixels.Data[0], APixels.Width * 4);
+  if p <> nil then Result := ValHandle(NewSprite(g, p).Hnd);
+end;
+
+// --- the game ----------------------------------------------------------------
+
+function GameIsOpen: Boolean;
+begin
+  Result := GGame <> nil;
+end;
+
+constructor TGame.Create;
+begin
+  inherited Create;
+  Sprites := TFPList.Create;
+  Order := TFPList.Create;
+  Pictures := TFPList.Create;
+  Fonts := TFPList.Create;
+  Texts := TStringList.Create;
+  Texts.Sorted := True;
+  Texts.CaseSensitive := True;
+  Texts.UseLocale := False;
+  Smooth := True;
+  ShownSmooth := True;
+end;
+
+procedure CloseText(AText: TGameText);
+begin
+  AText.Picture.Free;
+  AText.Free;
+end;
+
+procedure ForgetInput;
+var
+  i: Integer;
+begin
+  FillChar(GKeyDown, SizeOf(GKeyDown), 0);
+  FillChar(GKeyHit, SizeOf(GKeyHit), 0);
+  FillChar(GMouseDown, SizeOf(GMouseDown), 0);
+  FillChar(GMouseHit, SizeOf(GMouseHit), 0);
+  GMouseX := 0;
+  GMouseY := 0;
+  GWheel := 0;
+  for i := 0 to High(GPads) do SDL_CloseGamepad(GPads[i].Pad);
+  GPads := nil;
+end;
+
+{ Its sprites and fonts are handles of their own and may outlive it for a moment, when
+  the engine frees every handle at the end of a run: each is told the game is gone. }
+destructor TGame.Destroy;
+var
+  i: Integer;
+  traps: TSdlTraps;
+begin
+  traps := SdlEnter();
+  try
+    for i := 0 to Sprites.Count - 1 do
+      if Sprites[i] <> nil then TSprite(Sprites[i]).Game := nil;
+    for i := 0 to Texts.Count - 1 do CloseText(TGameText(Texts.Objects[i]));
+    for i := 0 to Fonts.Count - 1 do
+    begin
+      if TGameFont(Fonts[i]).Font <> nil then TTF_CloseFont(TGameFont(Fonts[i]).Font);
+      TGameFont(Fonts[i]).Font := nil;
+      TGameFont(Fonts[i]).Game := nil;
+    end;
+    for i := Pictures.Count - 1 downto 0 do
+      with TGamePicture(Pictures[i]) do
+      begin
+        SDL_DestroyTexture(Texture);
+        Texture := nil;
+        Game := nil;
+        if Refs = 0 then Free;                    // only the last frame wanted it
+      end;
+    if Window <> nil then ForgetInput();
+    if Renderer <> nil then SDL_DestroyRenderer(Renderer);
+    if Window <> nil then SDL_DestroyWindow(Window);
+    if Assigned(TTF_Quit) and (Fonts.Count > 0) then TTF_Quit();
+    SDL_Quit();
+  finally
+    SdlLeave(traps);
+  end;
+  Sprites.Free;
+  Order.Free;
+  Pictures.Free;
+  Fonts.Free;
+  Texts.Free;
+  if GGame = Self then GGame := nil;
+  inherited Destroy;
+end;
+
+procedure TGame.Forget(ASprite: TSprite);
+var
+  lo, hi, m, i, n: Integer;
+begin
+  { By creation is by Serial, and a hole keeps nothing to compare: step off it. }
+  lo := 0;
+  hi := Sprites.Count - 1;
+  while lo <= hi do
+  begin
+    m := (lo + hi) div 2;
+    i := m;
+    while (i <= hi) and (Sprites[i] = nil) do Inc(i);
+    if (i > hi) or (TSprite(Sprites[i]).Serial > ASprite.Serial) then hi := m - 1
+    else if TSprite(Sprites[i]).Serial < ASprite.Serial then lo := i + 1
+    else
+    begin
+      Sprites[i] := nil;
+      Inc(Holes);
+      Break;
+    end;
+  end;
+  Unordered := True;
+  if (Holes > 32) and (Holes > Sprites.Count div 2) then
+  begin
+    n := 0;
+    for i := 0 to Sprites.Count - 1 do
+      if Sprites[i] <> nil then
+      begin
+        Sprites[n] := Sprites[i];
+        Inc(n);
+      end;
+    Sprites.Count := n;
+    Holes := 0;
+  end;
+end;
+
+function BackToFront(A, B: Pointer): Integer;
+begin
+  Result := CompareValue(TSprite(A).Layer, TSprite(B).Layer);
+  if Result = 0 then Result := CompareValue(TSprite(A).Serial, TSprite(B).Serial);
+end;
+
+procedure TGame.Sort;
+var
+  i: Integer;
+  layered: Boolean;
+begin
+  if not Unordered then Exit;
+  Order.Count := 0;
+  layered := False;
+  for i := 0 to Sprites.Count - 1 do
+    if Sprites[i] <> nil then
+    begin
+      if (Order.Count > 0) and (TSprite(Sprites[i]).Layer < TSprite(Order.Last).Layer) then
+        layered := True;
+      Order.Add(Sprites[i]);
+    end;
+  if layered then Order.Sort(@BackToFront);
+  Unordered := False;
+end;
+
+{ What this step shows, from what the sprites are now. }
+procedure TGame.Compose;
+var
+  i, n, col, cols: Integer;
+  s: TSprite;
+  w, h, x, y, far: Double;
+  swap: TCommands;
+begin
+  Sort();
+  Inc(Step);
+  if Length(ShownSprites) < Order.Count then SetLength(ShownSprites, Order.Count + Order.Count div 2);
+  n := 0;
+  for i := 0 to Order.Count - 1 do
+  begin
+    s := TSprite(Order[i]);
+    if not s.Visible or (s.Opacity = 0) or (s.Scale = 0) then Continue;
+    w := s.FrameW * s.Scale;
+    h := s.FrameH * s.Scale;
+    x := s.X - CameraX;
+    y := s.Y - CameraY;
+    far := (w + h) / 2 + 1;                       // no corner is farther than this
+    if (x + far < 0) or (y + far < 0) or (x - far > Width) or (y - far > Height) then Continue;
+    cols := s.Picture.Width div s.FrameW;
+    col := (s.Frame - 1) mod cols;
+    with ShownSprites[n] do
+    begin
+      Picture := s.Picture;
+      Src.x := col * s.FrameW;
+      Src.y := (s.Frame - 1) div cols * s.FrameH;
+      Src.w := s.FrameW;
+      Src.h := s.FrameH;
+      { The centre of a picture with an odd side is its middle pixel, and x, y is that
+        pixel: half a pixel off, a smoothed picture would be a blurred one. }
+      Dst.x := x - w / 2;
+      Dst.y := y - h / 2;
+      if (s.Scale = 1) and Odd(s.FrameW) then Dst.x := Dst.x + 0.5;
+      if (s.Scale = 1) and Odd(s.FrameH) then Dst.y := Dst.y + 0.5;
+      Dst.w := w;
+      Dst.h := h;
+      Angle := s.Angle;
+      Flip := Ord(s.FlipX) * SDL_FLIP_HORIZONTAL + Ord(s.FlipY) * SDL_FLIP_VERTICAL;
+      Opacity := s.Opacity;
+      Tint := s.Tint;
+    end;
+    s.Picture.Shown := Step;
+    Inc(n);
+  end;
+  ShownCount := n;
+  ShownBackground := Background;
+  ShownSmooth := Smooth;
+  swap := Shown;
+  Shown := Drawing;
+  Drawing := swap;
+  Drawing.Count := 0;
+  FreeUnseen();
+end;
+
+{ Pictures no sprite has and this step did not draw, and lines of text it did not. }
+procedure TGame.FreeUnseen;
+var
+  i: Integer;
+  t: TGameText;
+begin
+  for i := Texts.Count - 1 downto 0 do
+  begin
+    t := TGameText(Texts.Objects[i]);
+    if t.Seen < Step then
+    begin
+      CloseText(t);
+      Texts.Delete(i);
+    end;
+  end;
+  for i := Pictures.Count - 1 downto 0 do
+    with TGamePicture(Pictures[i]) do
+      if (Refs = 0) and (Shown < Step) then Free;
+end;
+
+procedure Stamp(R: PSdlRenderer; const D: TDrawn; ASmooth: Boolean);
+var
+  cr, cg, cb: Byte;
+begin
+  if D.Picture.Smooth <> Ord(ASmooth) then
+  begin
+    SDL_SetTextureScaleMode(D.Picture.Texture, Ord(ASmooth));
+    D.Picture.Smooth := Ord(ASmooth);
+  end;
+  Rgb(D.Tint, cr, cg, cb);
+  // The pixels carry their opacity in their colour, so the sprite's goes there too.
+  SDL_SetTextureColorMod(D.Picture.Texture, cr * D.Opacity div 255, cg * D.Opacity div 255,
+                         cb * D.Opacity div 255);
+  SDL_SetTextureAlphaMod(D.Picture.Texture, D.Opacity);
+  if (D.Angle = 0) and (D.Flip = 0) then
+    SDL_RenderTexture(R, D.Picture.Texture, @D.Src, @D.Dst)
+  else
+    SDL_RenderTextureRotated(R, D.Picture.Texture, @D.Src, @D.Dst, D.Angle, nil, D.Flip);
+end;
+
+procedure Circle(R: PSdlRenderer; const C: TCommand);
+var
+  p: array[0..256] of TSdlFPoint;
+  v: array[0..256] of TSdlVertex;
+  idx: array[0..767] of LongInt;
+  n, i: Integer;
+  s, co: Double;
+  cr, cg, cb: Byte;
+begin
+  n := EnsureRange(Ceil(4 * Sqrt(C.W)) + 8, 12, 255);
+  for i := 0 to n do
+  begin
+    SinCos(2 * Pi * i / n, s, co);
+    p[i].x := C.X + C.W * co;
+    p[i].y := C.Y + C.W * s;
+  end;
+  if C.Kind = ckCircle then
+  begin
+    SDL_RenderLines(R, @p[0], n + 1);
+    Exit;
+  end;
+  Rgb(C.Color, cr, cg, cb);
+  FillChar(v, SizeOf(v), 0);
+  for i := 0 to n do
+  begin
+    v[i].position := p[i];
+    if i = n then begin v[i].position.x := C.X; v[i].position.y := C.Y; end;
+    v[i].color.r := cr / 255;
+    v[i].color.g := cg / 255;
+    v[i].color.b := cb / 255;
+    v[i].color.a := 1;
+  end;
+  for i := 0 to n - 1 do
+  begin
+    idx[i * 3] := n;
+    idx[i * 3 + 1] := i;
+    idx[i * 3 + 2] := (i + 1) mod n;
+  end;
+  SDL_RenderGeometry(R, nil, @v[0], n + 1, @idx[0], n * 3);
+end;
+
+{ The last step's picture, onto whatever the renderer draws on now. }
+procedure TGame.Play;
+var
+  i: Integer;
+  cr, cg, cb: Byte;
+  rc: TSdlFRect;
+  d: TDrawn;
+begin
+  Rgb(ShownBackground, cr, cg, cb);
+  SDL_SetRenderDrawColor(Renderer, cr, cg, cb, 255);
+  SDL_RenderClear(Renderer);
+  for i := 0 to ShownCount - 1 do Stamp(Renderer, ShownSprites[i], ShownSmooth);
+  for i := 0 to Shown.Count - 1 do
+    with Shown.Items[i] do
+    begin
+      if Kind = ckPicture then
+      begin
+        d.Picture := Picture;
+        d.Src.x := 0; d.Src.y := 0; d.Src.w := Picture.Width; d.Src.h := Picture.Height;
+        d.Dst := d.Src; d.Dst.x := X; d.Dst.y := Y;
+        d.Angle := 0; d.Flip := 0; d.Opacity := 255; d.Tint := Color;
+        Stamp(Renderer, d, ShownSmooth);
+        Continue;
+      end;
+      Rgb(Color, cr, cg, cb);
+      SDL_SetRenderDrawColor(Renderer, cr, cg, cb, 255);
+      rc.x := X; rc.y := Y; rc.w := W; rc.h := H;
+      case Kind of
+        ckLine: SDL_RenderLine(Renderer, X, Y, W, H);
+        ckRect: SDL_RenderRect(Renderer, @rc);
+        ckFillRect: SDL_RenderFillRect(Renderer, @rc);
+        ckCircle, ckFillCircle: Circle(Renderer, Shown.Items[i]);
+        ckText: SDL_RenderDebugText(Renderer, X, Y, PAnsiChar(Text));
+      end;
+    end;
+end;
+
+// --- input -------------------------------------------------------------------
+
+function MouseButton(ASdl: Integer): Integer;
+begin
+  case ASdl of                      // SDL counts left, middle, right
+    1: Result := 1;
+    2: Result := 3;
+    3: Result := 2;
+    4, 5: Result := ASdl;
+  else Result := 0;
+  end;
+end;
+
+function PadAt(AId: LongWord): Integer;
+begin
+  for Result := 0 to High(GPads) do
+    if GPads[Result].Id = AId then Exit;
+  Result := -1;
+end;
+
+procedure TGame.ReadInput;
+var
+  ev: TSdlEvent;
+  b, i: Integer;
+  p: TPad;
+begin
+  FillChar(GKeyHit, SizeOf(GKeyHit), 0);
+  FillChar(GMouseHit, SizeOf(GMouseHit), 0);
+  GWheel := 0;
+  for i := 0 to High(GPads) do FillChar(GPads[i].Hit, SizeOf(GPads[i].Hit), 0);
+  while SDL_PollEvent(@ev) do
+    case ev.typ of
+      SDL_EVENT_QUIT, SDL_EVENT_WINDOW_CLOSE_REQUESTED: Closed := True;
+      SDL_EVENT_WINDOW_FOCUS_LOST:
+        begin                       // what is let go elsewhere is never told here
+          FillChar(GKeyDown, SizeOf(GKeyDown), 0);
+          FillChar(GMouseDown, SizeOf(GMouseDown), 0);
+        end;
+      SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP:
+        if ev.key.scancode < SDL_SCANCODES then
+        begin
+          if (ev.typ = SDL_EVENT_KEY_DOWN) and not ev.key.rep then GKeyHit[ev.key.scancode] := True;
+          GKeyDown[ev.key.scancode] := ev.typ = SDL_EVENT_KEY_DOWN;
+        end;
+      SDL_EVENT_MOUSE_MOTION:
+        begin
+          SDL_ConvertEventToRenderCoordinates(Renderer, @ev);
+          GMouseX := ev.motion.x;
+          GMouseY := ev.motion.y;
+        end;
+      SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP:
+        begin
+          SDL_ConvertEventToRenderCoordinates(Renderer, @ev);
+          GMouseX := ev.button.x;
+          GMouseY := ev.button.y;
+          b := MouseButton(ev.button.button);
+          if b > 0 then
+          begin
+            GMouseDown[b] := ev.typ = SDL_EVENT_MOUSE_BUTTON_DOWN;
+            if GMouseDown[b] then GMouseHit[b] := True;
+          end;
+        end;
+      SDL_EVENT_MOUSE_WHEEL: GWheel := GWheel + ev.wheel.y;
+      SDL_EVENT_GAMEPAD_ADDED:
+        if (Length(GPads) < MOST_PADS) and (PadAt(ev.pad.which) < 0) then
+        begin
+          FillChar(p, SizeOf(p), 0);
+          p.Id := ev.pad.which;
+          p.Pad := SDL_OpenGamepad(p.Id);
+          if p.Pad <> nil then
+          begin
+            SetLength(GPads, Length(GPads) + 1);
+            GPads[High(GPads)] := p;
+          end;
+        end;
+      SDL_EVENT_GAMEPAD_REMOVED:
+        begin
+          b := PadAt(ev.pad.which);
+          if b >= 0 then
+          begin
+            SDL_CloseGamepad(GPads[b].Pad);
+            for i := b to High(GPads) - 1 do GPads[i] := GPads[i + 1];
+            SetLength(GPads, Length(GPads) - 1);
+          end;
+        end;
+      SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_GAMEPAD_BUTTON_UP:
+        begin
+          b := PadAt(ev.pad.which);
+          if (b >= 0) and (ev.pad.button <= High(GPads[b].Down)) then
+          begin
+            GPads[b].Down[ev.pad.button] := ev.typ = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+            if GPads[b].Down[ev.pad.button] then GPads[b].Hit[ev.pad.button] := True;
+          end;
+        end;
+    end;
+end;
+
+const
+  { Names a person types beside SDL's own. The second is the key on the other side. }
+  KeyAlias: array[0..10, 0..2] of String = (
+    ('enter', 'Return', ''), ('esc', 'Escape', ''),
+    ('shift', 'Left Shift', 'Right Shift'), ('ctrl', 'Left Ctrl', 'Right Ctrl'),
+    ('control', 'Left Ctrl', 'Right Ctrl'), ('alt', 'Left Alt', 'Right Alt'),
+    ('pgup', 'PageUp', ''), ('pgdn', 'PageDown', ''), ('del', 'Delete', ''),
+    ('ins', 'Insert', ''), ('caps', 'CapsLock', ''));
+
+function KeyAsked(const AWhat: String; const A: TValue; AHit: Boolean;
+                  out E: TPhosphorError): TValue;
+var
+  names: array[0..1] of String;
+  i, sc: Integer;
+  key: LongWord;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  Result := ValBool(False);
+  if GGame = nil then begin GameFail(GAME_ERR_HANDLE, AWhat + ': no game is open'); Exit; end;
+  names[0] := A.Str;
+  names[1] := '';
+  for i := 0 to High(KeyAlias) do
+    if SameText(KeyAlias[i, 0], A.Str) then
+    begin
+      names[0] := KeyAlias[i, 1];
+      names[1] := KeyAlias[i, 2];
+      Break;
+    end;
+  traps := SdlEnter();
+  try
+    for i := 0 to 1 do
+    begin
+      if (i > 0) and (names[i] = '') then Break;
+      key := SDL_GetKeyFromName(PAnsiChar(names[i]));
+      if key = 0 then begin Bad(AWhat, 'no key is called "' + A.Str + '"', E); Exit; end;
+      sc := SDL_GetScancodeFromKey(key, nil);
+      if (sc > 0) and (sc < SDL_SCANCODES) and
+         ((AHit and GKeyHit[sc]) or (not AHit and GKeyDown[sc])) then Result := ValBool(True);
+    end;
+  finally
+    SdlLeave(traps);
+  end;
+end;
+
+function f_keydown(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := KeyAsked('key_down?', A[0], False, E);
+end;
+
+function f_keyhit(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := KeyAsked('key_hit?', A[0], True, E);
+end;
+
+function f_mousex(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValDouble(GMouseX);
+end;
+
+function f_mousey(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValDouble(GMouseY);
+end;
+
+function f_mousewheel(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValDouble(GWheel);
+end;
+
+function ButtonAsked(const AWhat: String; const A: TValue; AHit: Boolean;
+                     out E: TPhosphorError): TValue;
+var
+  n: Integer;
+begin
+  E := NoError();
+  Result := ValBool(False);
+  n := ArgI32(A);
+  if (n < 1) or (n > 5) then
+    Bad(AWhat, 'a mouse button is 1 (left), 2 (right), 3 (middle), 4 or 5', E)
+  else if AHit then Result := ValBool(GMouseHit[n])
+  else Result := ValBool(GMouseDown[n]);
+end;
+
+function f_mousedown(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := ButtonAsked('mouse_down?', A[0], False, E);
+end;
+
+function f_mousehit(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := ButtonAsked('mouse_hit?', A[0], True, E);
+end;
+
+const
+  { In SDL's own order. }
+  PadButtons: array[0..14] of String = ('south', 'east', 'west', 'north', 'back', 'guide',
+    'start', 'leftstick', 'rightstick', 'leftshoulder', 'rightshoulder',
+    'up', 'down', 'left', 'right');
+  PadAxes: array[0..5] of String = ('leftx', 'lefty', 'rightx', 'righty',
+    'lefttrigger', 'righttrigger');
+
+function NamedIn(const ANames: array of String; const AName: String): Integer;
+begin
+  for Result := 0 to High(ANames) do
+    if SameText(ANames[Result], AName) then Exit;
+  Result := -1;
+end;
+
+function Listed(const ANames: array of String): String;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 0 to High(ANames) do
+  begin
+    if i > 0 then Result := Result + ', ';
+    Result := Result + ANames[i];
+  end;
+end;
+
+function f_padcount(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValInt(Length(GPads));
+end;
+
+{ A pad that is not there presses nothing: it may be plugged in later. }
+function PadAsked(const AWhat: String; const A: array of TValue; AHit: Boolean;
+                  out E: TPhosphorError): TValue;
+var
+  p: Int64;
+  b: Integer;
+begin
+  E := NoError();
+  Result := ValBool(False);
+  b := NamedIn(PadButtons, A[1].Str);
+  if b < 0 then
+  begin
+    Bad(AWhat, 'no pad button is called "' + A[1].Str + '"; they are ' + Listed(PadButtons), E);
+    Exit;
+  end;
+  p := ArgI64(A[0]);
+  if p < 1 then begin Bad(AWhat, 'the first pad is 1', E); Exit; end;
+  if p > Length(GPads) then Exit;
+  if AHit then Result := ValBool(GPads[p - 1].Hit[b])
+  else Result := ValBool(GPads[p - 1].Down[b]);
+end;
+
+function f_paddown(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := PadAsked('pad_down?', A, False, E);
+end;
+
+function f_padhit(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := PadAsked('pad_hit?', A, True, E);
+end;
+
+function f_padaxis(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  p: Int64;
+  x: Integer;
+  v: Double;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  Result := ValDouble(0);
+  x := NamedIn(PadAxes, A[1].Str);
+  if x < 0 then
+  begin
+    Bad('pad_axis', 'no pad axis is called "' + A[1].Str + '"; they are ' + Listed(PadAxes), E);
+    Exit;
+  end;
+  p := ArgI64(A[0]);
+  if p < 1 then begin Bad('pad_axis', 'the first pad is 1', E); Exit; end;
+  if p > Length(GPads) then Exit;
+  traps := SdlEnter();
+  try
+    v := EnsureRange(SDL_GetGamepadAxis(GPads[p - 1].Pad, x) / 32767, -1, 1);
+  finally
+    SdlLeave(traps);
+  end;
+  if (x < 4) and (Abs(v) < STICK_REST) then v := 0;
+  Result := ValDouble(v);
+end;
+
+// --- the window --------------------------------------------------------------
+
+function f_available(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  why: String;
+begin
+  E := NoError();
+  Result := ValBool(SdlLoad(why));
+end;
+
+function f_open(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  w, h: Double;
+  why, driver: String;
+  mode: PSdlDisplayMode;
+  shrink: Double;
+  winw, winh: Integer;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not Num('game_open@', 'the width', A[1], 1, LARGEST, w, E) then Exit;
+  if not Num('game_open@', 'the height', A[2], 1, LARGEST, h, E) then Exit;
+  if GGame <> nil then
+  begin
+    Bad('game_open@', 'a game is open already; close it with game_close@ first', E);
+    Exit;
+  end;
+  if Assigned(GameMayOpen) and not GameMayOpen(E) then Exit;
+  if not SdlLoad(why) then begin GameFail(GAME_ERR_SDL, 'game_open@: ' + why); Exit; end;
+  g := TGame.Create;
+  g.Width := Round(w);
+  g.Height := Round(h);
+  traps := SdlEnter();
+  try
+    SDL_SetHint('SDL_NO_SIGNAL_HANDLERS', '1');     // Ctrl+C is the host's
+    SDL_SetHint('SDL_APP_NAME', PAnsiChar(A[0].Str));
+    if not SDL_Init(SDL_INIT_VIDEO) then
+    begin
+      GameFail(GAME_ERR_SCREEN, 'game_open@: this machine shows no window: ' + String(SDL_GetError()));
+      FreeAndNil(g);
+      Exit;
+    end;
+    driver := String(SDL_GetCurrentVideoDriver());
+    { What SDL settles for where there is no display. A game nobody can see is not what
+      was asked, unless it was asked by name. }
+    if ((driver = 'offscreen') or (driver = 'dummy')) and
+       (GetEnvironmentVariable('SDL_VIDEO_DRIVER') = '') then
+    begin
+      GameFail(GAME_ERR_SCREEN, 'game_open@: this machine has no display');
+      FreeAndNil(g);
+      Exit;
+    end;
+    SDL_Init(SDL_INIT_GAMEPAD);                     // without it there are no pads, and that is all
+    winw := g.Width;
+    winh := g.Height;
+    mode := SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+    if (mode <> nil) and (mode^.w > 0) and (mode^.h > 0) then
+    begin
+      shrink := Min(mode^.w * 0.9 / winw, mode^.h * 0.85 / winh);
+      if shrink < 1 then
+      begin
+        winw := Max(1, Trunc(winw * shrink));
+        winh := Max(1, Trunc(winh * shrink));
+      end;
+    end;
+    g.Window := SDL_CreateWindow(PAnsiChar(A[0].Str), winw, winh, SDL_WINDOW_RESIZABLE);
+    if g.Window <> nil then g.Renderer := SDL_CreateRenderer(g.Window, nil);
+    if (g.Renderer = nil) or
+       not SDL_SetRenderLogicalPresentation(g.Renderer, g.Width, g.Height,
+                                            SDL_LOGICAL_PRESENTATION_LETTERBOX) then
+    begin
+      SdlFailed('game_open@');
+      FreeAndNil(g);
+      Exit;
+    end;
+    SDL_SetRenderVSync(g.Renderer, 0);              // the pace is ours, on every monitor
+    SDL_RaiseWindow(g.Window);
+    g.Due := SDL_GetTicksNS();
+  finally
+    SdlLeave(traps);
+  end;
+  g.Delta := 1 / 60;
+  GGame := g;
+  g.Hnd := RegisterHandle(g);
+  Result := ValHandle(g.Hnd);
+end;
+
+function f_step(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  now: QWord;
+  i: Integer;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  Result := ValBool(False);
+  if not GameOf('game_step?', A[0], g) then Exit;
+  if g.Closed then Exit;
+  if not BudgetLinearOk('game_step?', g.Sprites.Count + g.Drawing.Count + 1, MILLI_PER_DRAW, E) then Exit;
+  traps := SdlEnter();
+  try
+    g.Compose();
+    g.Play();
+    if not SDL_RenderPresent(g.Renderer) then SdlFailed('game_step?');
+    now := SDL_GetTicksNS();
+    g.Due := g.Due + FRAME_NS;
+    if g.Due > now then
+    begin
+      { One frame, so at most 17 ms: the budget's own slice. }
+      if g.Due - now > FRAME_NS then g.Due := now + FRAME_NS;
+      if BudgetActive and
+         not BudgetCharge(Int64(g.Due - now) div 1000 * BudgetUnitsPerMs div 1000) then
+      begin
+        E := BudgetRefusal('game_step?');
+        Exit;
+      end;
+      SDL_DelayPrecise(g.Due - now);
+      now := SDL_GetTicksNS();
+    end
+    else
+      g.Due := now;                                 // late: no hurry to catch up
+    g.ReadInput();
+  finally
+    SdlLeave(traps);
+  end;
+  if g.Stepped > 0 then g.Delta := Min((now - g.Stepped) / 1e9, LONGEST_DELTA);
+  g.Stepped := now;
+  if g.FpsFrom = 0 then g.FpsFrom := now
+  else
+  begin
+    Inc(g.FpsFrames);
+    if now - g.FpsFrom >= 500000000 then
+    begin
+      g.Fps := g.FpsFrames * 1e9 / (now - g.FpsFrom);
+      g.FpsFrom := now;
+      g.FpsFrames := 0;
+    end;
+  end;
+  for i := 0 to g.Order.Count - 1 do TSprite(g.Order[i]).Animate(g.Delta);
+  Result := ValBool(not g.Closed);
+end;
+
+function f_close(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  i: Integer;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not GameOf('game_close@', A[0], g) then Exit;
+  if not BudgetLinearOk('game_close@', g.Sprites.Count, MILLI_PER_DRAW, E) then Exit(A[0]);
+  for i := g.Sprites.Count - 1 downto 0 do
+    if (i < g.Sprites.Count) and (g.Sprites[i] <> nil) then FreeHandle(TSprite(g.Sprites[i]).Hnd);
+  for i := g.Fonts.Count - 1 downto 0 do FreeHandle(TGameFont(g.Fonts[i]).Hnd);
+  FreeHandle(g.Hnd);
+end;
+
+function f_delta(const A: array of TValue; out E: TPhosphorError): TValue;
+var g: TGame;
+begin
+  E := NoError();
+  if GameOf('game_delta', A[0], g) then Result := ValDouble(g.Delta) else Result := ValDouble(0);
+end;
+
+function f_fps(const A: array of TValue; out E: TPhosphorError): TValue;
+var g: TGame;
+begin
+  E := NoError();
+  if GameOf('game_fps', A[0], g) then Result := ValDouble(g.Fps) else Result := ValDouble(0);
+end;
+
+function f_width(const A: array of TValue; out E: TPhosphorError): TValue;
+var g: TGame;
+begin
+  E := NoError();
+  if GameOf('game_width', A[0], g) then Result := ValInt(g.Width) else Result := ValInt(0);
+end;
+
+function f_height(const A: array of TValue; out E: TPhosphorError): TValue;
+var g: TGame;
+begin
+  E := NoError();
+  if GameOf('game_height', A[0], g) then Result := ValInt(g.Height) else Result := ValInt(0);
+end;
+
+function f_background(const A: array of TValue; out E: TPhosphorError): TValue;
+var g: TGame;
+begin
+  E := NoError();
+  Result := A[0];
+  if GameOf('game_background@', A[0], g) then g.Background := ColorOf(A[1]);
+end;
+
+function f_smooth(const A: array of TValue; out E: TPhosphorError): TValue;
+var g: TGame;
+begin
+  E := NoError();
+  Result := A[0];
+  if GameOf('game_smooth@', A[0], g) then g.Smooth := ArgOn(A[1]);
+end;
+
+function f_fullscreen(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  Result := A[0];
+  if not GameOf('game_fullscreen@', A[0], g) then Exit;
+  traps := SdlEnter();
+  try
+    if not SDL_SetWindowFullscreen(g.Window, ArgOn(A[1])) then SdlFailed('game_fullscreen@');
+  finally
+    SdlLeave(traps);
+  end;
+end;
+
+function f_camera(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  x, y: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if not GameOf('game_camera@', A[0], g) then Exit;
+  if not Place('game_camera@', A[1], A[2], x, y, E) then Exit;
+  g.CameraX := x;
+  g.CameraY := y;
+end;
+
+// --- files -------------------------------------------------------------------
+
+function PathOf(const AName: String): String;
+var
+  absolute: Boolean;
+begin
+  absolute := (AName <> '') and (AName[1] in AllowDirectorySeparators);
+  {$IFDEF WINDOWS}
+  absolute := absolute or ((Length(AName) > 1) and (AName[2] = ':'));
+  {$ENDIF}
+  if absolute or (AName = '') then Result := AName else Result := GameFolder + AName;
+end;
+
+function f_folder(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValStr(GameFolder);
+end;
+
+{ The bytes of a file the program names. False is game_error() or E. }
+function LoadBytes(const AWhat, AName: String; out ABytes: RawByteString;
+                   var E: TPhosphorError): Boolean;
+var
+  path: String;
+  fs: TStream;
+  len: Int64;
+begin
+  Result := False;
+  ABytes := '';
+  path := PathOf(AName);
+  if not BudgetLinearOk(AWhat, Length(path), BudgetMilliOs, E) then Exit;
+  if not SandboxAllows(path, puRead) then
+  begin
+    GameFail(GAME_ERR_FILE, AWhat + ': "' + path + '" is outside what this program may read');
+    Exit;
+  end;
+  if not FileExists(path) or (IoSpecialKind(path) <> '') then
+  begin
+    GameFail(GAME_ERR_FILE, AWhat + ': there is no file "' + path + '"');
+    Exit;
+  end;
+  try
+    fs := OpenToRead(path);
+    try
+      len := fs.Size;
+      if GLedger + len > LEDGER_BYTES then
+      begin
+        Bad(AWhat, '"' + path + '" is too large', E);
+        Exit;
+      end;
+      if not BudgetLinearOk(AWhat, len, BudgetMilliCopy, E) then Exit;
+      SetLength(ABytes, len);
+      if len > 0 then fs.ReadBuffer(ABytes[1], len);
+      Result := True;
+    finally
+      fs.Free;
+    end;
+  except
+    on EStreamError do
+      GameFail(GAME_ERR_FILE, AWhat + ': "' + path + '" cannot be read');
+  end;
+end;
+
+function f_save(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'game_save@';
+var
+  g: TGame;
+  path: String;
+  target: PSdlTexture;
+  got, rgba: PSdlSurface;
+  pix: TPicturePixels;
+  png: RawByteString;
+  fs: TFileStream;
+  y: Integer;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  Result := A[0];
+  if not GameOf(WHAT, A[0], g) then Exit;
+  path := PathOf(A[1].Str);
+  if LowerCase(ExtractFileExt(path)) <> '.png' then
+  begin
+    Bad(WHAT, 'the name must end in .png', E);
+    Exit;
+  end;
+  if not BudgetLinearOk(WHAT, Length(path), BudgetMilliOs, E) then Exit;
+  if (not SandboxAllows(path, puWrite)) or (IoSpecialKind(path) <> '') then
+  begin
+    GameFail(GAME_ERR_FILE, WHAT + ': this program may not write "' + path + '"');
+    Exit;
+  end;
+  if not GamePictureFits(WHAT, g.Width, g.Height, E) then Exit;
+  pix := TPicturePixels.Create(g.Width, g.Height);
+  try
+    got := nil;
+    rgba := nil;
+    traps := SdlEnter();
+    try
+      target := SDL_CreateTexture(g.Renderer, SDL_PIXELFORMAT_RGBA32,
+                                  SDL_TEXTUREACCESS_TARGET, g.Width, g.Height);
+      if target <> nil then
+      begin
+        SDL_SetRenderTarget(g.Renderer, target);
+        g.Play();
+        got := SDL_RenderReadPixels(g.Renderer, nil);
+        SDL_SetRenderTarget(g.Renderer, nil);
+        SDL_DestroyTexture(target);
+      end;
+      if got <> nil then rgba := SDL_ConvertSurface(got, SDL_PIXELFORMAT_RGBA32);
+      if (rgba = nil) or (rgba^.w <> g.Width) or (rgba^.h <> g.Height) then
+        SdlFailed(WHAT)
+      else
+        for y := 0 to g.Height - 1 do
+          Move((PByte(rgba^.pixels) + Int64(y) * rgba^.pitch)^, pix.Data[Int64(y) * g.Width * 4],
+               g.Width * 4);
+    finally
+      if got <> nil then SDL_DestroySurface(got);
+      SdlLeave(traps);
+    end;
+    if rgba = nil then Exit;
+    traps := SdlEnter();
+    SDL_DestroySurface(rgba);
+    SdlLeave(traps);
+    png := PngOf(pix);                 // whole, before the old file goes
+  finally
+    pix.Free;
+  end;
+  try
+    fs := TFileStream.Create(path, fmCreate);
+    try
+      fs.WriteBuffer(png[1], Length(png));
+    finally
+      fs.Free;
+    end;
+  except
+    on EStreamError do GameFail(GAME_ERR_FILE, WHAT + ': "' + path + '" cannot be written');
+  end;
+end;
+
+// --- sprites -----------------------------------------------------------------
+
+type
+  TFits = class
+    What: String;
+    E: TPhosphorError;
+    procedure Ask(AWidth, AHeight: Int64);
+  end;
+
+procedure TFits.Ask(AWidth, AHeight: Int64);
+begin
+  if not GamePictureFits(What, AWidth, AHeight, E) then
+    raise EPictureRefused.Create(E.Message);
+end;
+
+function f_sprite(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'sprite@';
+var
+  g: TGame;
+  bytes: RawByteString;
+  fits: TFits;
+  pix: TPicturePixels;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not GameOf(WHAT, A[0], g) then Exit;
+  if not LoadBytes(WHAT, A[1].Str, bytes, E) then Exit;
+  pix := nil;
+  fits := TFits.Create;
+  try
+    fits.What := WHAT;
+    fits.E := NoError();
+    try
+      pix := ReadPicture(bytes, @fits.Ask);
+    except
+      on EPictureRefused do
+      begin
+        E := fits.E;
+        if E.Code = peNone then Bad(WHAT, 'the picture is too large', E);
+        Exit;
+      end;
+    end;
+    if pix = nil then
+      GameFail(GAME_ERR_CONTENT, WHAT + ': "' + PathOf(A[1].Str) +
+               '" is not a PNG, JPEG, BMP or GIF picture, or it is damaged')
+    else
+      Result := GameSpriteOf(WHAT, A[0].Hnd, pix, E);
+  finally
+    pix.Free;
+    fits.Free;
+  end;
+end;
+
+function f_copy(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s, c: TSprite;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not SpriteOf('sprite_copy@', A[0], s) then Exit;
+  if not SpriteRoom('sprite_copy@', E) then Exit;
+  c := NewSprite(s.Game, s.Picture);
+  c.X := s.X; c.Y := s.Y; c.Angle := s.Angle; c.Scale := s.Scale;
+  c.FlipX := s.FlipX; c.FlipY := s.FlipY; c.Visible := s.Visible;
+  c.Opacity := s.Opacity; c.Tint := s.Tint; c.Layer := s.Layer;
+  c.FrameW := s.FrameW; c.FrameH := s.FrameH; c.Frame := s.Frame;
+  c.Playing := s.Playing; c.Loop := s.Loop; c.First := s.First; c.Last := s.Last;
+  c.Fps := s.Fps; c.Played := s.Played;
+  c.Shape := s.Shape; c.HitW := s.HitW; c.HitH := s.HitH; c.Tag := s.Tag;
+  Result := ValHandle(c.Hnd);
+end;
+
+function f_free(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if SpriteOf('sprite_free@', A[0], s) then FreeHandle(s.Hnd);
+end;
+
+function f_move(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  x, y: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf('sprite_move@', A[0], s) then Exit;
+  if not Place('sprite_move@', A[1], A[2], x, y, E) then Exit;
+  s.X := x;
+  s.Y := y;
+end;
+
+function f_moveby(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  x, y: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf('sprite_moveby@', A[0], s) then Exit;
+  if not Place('sprite_moveby@', A[1], A[2], x, y, E) then Exit;
+  // One that leaves for ever stops at the edge of the world, and is no error.
+  s.X := EnsureRange(s.X + x, -FARTHEST, FARTHEST);
+  s.Y := EnsureRange(s.Y + y, -FARTHEST, FARTHEST);
+end;
+
+function f_x(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  if SpriteOf('sprite_x', A[0], s) then Result := ValDouble(s.X) else Result := ValDouble(0);
+end;
+
+function f_y(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  if SpriteOf('sprite_y', A[0], s) then Result := ValDouble(s.Y) else Result := ValDouble(0);
+end;
+
+function f_angle_set(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  d: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if SpriteOf('sprite_angle@', A[0], s) and
+     Num('sprite_angle@', 'the angle', A[1], -FARTHEST, FARTHEST, d, E) then s.Angle := d;
+end;
+
+function f_turn(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  d: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf('sprite_turn@', A[0], s) then Exit;
+  if not Num('sprite_turn@', 'the angle', A[1], -FARTHEST, FARTHEST, d, E) then Exit;
+  s.Angle := s.Angle + d;
+  if Abs(s.Angle) >= 360 then s.Angle := s.Angle - 360 * Int(s.Angle / 360);
+end;
+
+function f_angle(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  if SpriteOf('sprite_angle', A[0], s) then Result := ValDouble(s.Angle) else Result := ValDouble(0);
+end;
+
+function f_scale_set(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  d: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if SpriteOf('sprite_scale@', A[0], s) and
+     Num('sprite_scale@', 'the scale', A[1], 0, LARGEST / Max(s.FrameW, s.FrameH), d, E) then
+    s.Scale := d;
+end;
+
+function f_scale(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  if SpriteOf('sprite_scale', A[0], s) then Result := ValDouble(s.Scale) else Result := ValDouble(0);
+end;
+
+function f_flip(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf('sprite_flip@', A[0], s) then Exit;
+  s.FlipX := ArgOn(A[1]);
+  s.FlipY := ArgOn(A[2]);
+end;
+
+function f_opacity(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  d: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if SpriteOf('sprite_opacity@', A[0], s) and
+     Num('sprite_opacity@', 'the opacity', A[1], 0, 255, d, E) then s.Opacity := Round(d);
+end;
+
+function f_tint(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  Result := A[0];
+  if SpriteOf('sprite_tint@', A[0], s) then s.Tint := ColorOf(A[1]);
+end;
+
+function f_layer(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  n: Int64;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf('sprite_layer@', A[0], s) then Exit;
+  n := ArgI64(A[1]);
+  if n <> s.Layer then s.Game.Unordered := True;
+  s.Layer := n;
+end;
+
+function f_visible_set(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  Result := A[0];
+  if SpriteOf('sprite_visible@', A[0], s) then s.Visible := ArgOn(A[1]);
+end;
+
+function f_visible(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  Result := ValBool(SpriteOf('sprite_visible?', A[0], s) and s.Visible);
+end;
+
+function f_spritewidth(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  if SpriteOf('sprite_width', A[0], s) then Result := ValDouble(s.FrameW * s.Scale)
+  else Result := ValDouble(0);
+end;
+
+function f_spriteheight(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  if SpriteOf('sprite_height', A[0], s) then Result := ValDouble(s.FrameH * s.Scale)
+  else Result := ValDouble(0);
+end;
+
+// --- animation ---------------------------------------------------------------
+
+function f_frames(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'sprite_frames@';
+var
+  s: TSprite;
+  w, h: Int64;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf(WHAT, A[0], s) then Exit;
+  w := ArgI64(A[1]);
+  h := ArgI64(A[2]);
+  if (w < 1) or (h < 1) or (w > s.Picture.Width) or (h > s.Picture.Height) then
+  begin
+    Bad(WHAT, Format('a frame of %d by %d is not inside a picture of %d by %d',
+                     [w, h, s.Picture.Width, s.Picture.Height]), E);
+    Exit;
+  end;
+  if s.Scale * Max(w, h) > LARGEST then s.Scale := LARGEST / Max(w, h);
+  s.FrameW := w;
+  s.FrameH := h;
+  s.Frame := 1;
+  s.Playing := False;
+end;
+
+function GoodFrame(const AWhat: String; ASprite: TSprite; const V: TValue;
+                   out AFrame: Integer; var E: TPhosphorError): Boolean;
+var
+  n: Int64;
+begin
+  n := ArgI64(V);
+  Result := (n >= 1) and (n <= ASprite.Frames());
+  if Result then AFrame := n
+  else
+  begin
+    AFrame := 1;
+    Bad(AWhat, Format('there is no frame %d: this sprite has %d', [n, ASprite.Frames()]), E);
+  end;
+end;
+
+function f_frame_set(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  n: Integer;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf('sprite_frame@', A[0], s) then Exit;
+  if not GoodFrame('sprite_frame@', s, A[1], n, E) then Exit;
+  s.Frame := n;
+  s.Playing := False;
+end;
+
+function f_frame(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  if SpriteOf('sprite_frame', A[0], s) then Result := ValInt(s.Frame) else Result := ValInt(0);
+end;
+
+{ Asked for again while it plays, it goes on: a program says "walk" at every step. }
+function f_play(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'sprite_play@';
+var
+  s: TSprite;
+  a1, a2: Integer;
+  fps_: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf(WHAT, A[0], s) then Exit;
+  if not GoodFrame(WHAT, s, A[1], a1, E) or not GoodFrame(WHAT, s, A[2], a2, E) then Exit;
+  if not Num(WHAT, 'the frames a second', A[3], 0.001, 1000, fps_, E) then Exit;
+  if s.Playing and (s.First = a1) and (s.Last = a2) and (s.Fps = fps_) and
+     (s.Loop = ArgOn(A[4])) then Exit;
+  s.First := a1;
+  s.Last := a2;
+  s.Fps := fps_;
+  s.Loop := ArgOn(A[4]);
+  s.Played := 0;
+  s.Playing := True;
+  s.Frame := a1;
+end;
+
+function f_stop(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  Result := A[0];
+  if SpriteOf('sprite_stop@', A[0], s) then s.Playing := False;
+end;
+
+function f_playing(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  Result := ValBool(SpriteOf('sprite_playing?', A[0], s) and s.Playing);
+end;
+
+// --- collision ---------------------------------------------------------------
+
+{ What a sprite is to another: a circle, or a box that may be turned. HW and HH are
+  half its sides, or both the radius. }
+type
+  TBody = record
+    Round: Boolean;
+    X, Y, HW, HH, S, C: Double;
+  end;
+
+function BodyOf(ASprite: TSprite): TBody;
+begin
+  Result.X := ASprite.X;
+  Result.Y := ASprite.Y;
+  Result.Round := ASprite.Shape = hsCircle;
+  Result.S := 0;
+  Result.C := 1;
+  case ASprite.Shape of
+    hsPicture:
+      begin
+        Result.HW := ASprite.FrameW * ASprite.Scale / 2;
+        Result.HH := ASprite.FrameH * ASprite.Scale / 2;
+      end;
+    hsBox:
+      begin
+        Result.HW := ASprite.HitW * ASprite.Scale / 2;
+        Result.HH := ASprite.HitH * ASprite.Scale / 2;
+      end;
+    hsCircle:
+      begin
+        Result.HW := ASprite.HitW * ASprite.Scale;
+        Result.HH := Result.HW;
+        Exit;
+      end;
+  end;
+  if ASprite.Angle <> 0 then SinCos(DegToRad(ASprite.Angle), Result.S, Result.C);
+end;
+
+{ On the axes of A, is there a gap between them? }
+function Apart(const A, B: TBody): Boolean;
+var
+  dx, dy, c, s: Double;
+begin
+  dx := B.X - A.X;
+  dy := B.Y - A.Y;
+  c := Abs(A.C * B.C + A.S * B.S);
+  s := Abs(A.C * B.S - A.S * B.C);
+  Result := (Abs(dx * A.C + dy * A.S) >= A.HW + B.HW * c + B.HH * s) or
+            (Abs(dy * A.C - dx * A.S) >= A.HH + B.HW * s + B.HH * c);
+end;
+
+function RoundHits(const ACircle, ABox: TBody): Boolean;
+var
+  dx, dy, x, y: Double;
+begin
+  dx := ACircle.X - ABox.X;
+  dy := ACircle.Y - ABox.Y;
+  x := Max(Abs(dx * ABox.C + dy * ABox.S) - ABox.HW, 0);
+  y := Max(Abs(dy * ABox.C - dx * ABox.S) - ABox.HH, 0);
+  Result := x * x + y * y < ACircle.HW * ACircle.HW;
+end;
+
+{ Edges that only touch do not hit: tiles side by side are not in each other. }
+function Hits(const A, B: TBody): Boolean;
+var
+  dx, dy, reach: Double;
+begin
+  dx := A.X - B.X;
+  dy := A.Y - B.Y;
+  reach := A.HW + A.HH + B.HW + B.HH;
+  if (Abs(dx) > reach) or (Abs(dy) > reach) then Exit(False);
+  if A.Round and B.Round then Exit(dx * dx + dy * dy < Sqr(A.HW + B.HW));
+  if A.Round then Exit(RoundHits(A, B));
+  if B.Round then Exit(RoundHits(B, A));
+  Result := not Apart(A, B) and not Apart(B, A);
+end;
+
+function Solid(ASprite: TSprite): Boolean;
+begin
+  Result := ASprite.Visible and (ASprite.Scale > 0);
+end;
+
+function f_hits(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s, t: TSprite;
+begin
+  E := NoError();
+  Result := ValBool(False);
+  if not SpriteOf('sprite_hits?', A[0], s) or not SpriteOf('sprite_hits?', A[1], t) then Exit;
+  if (s <> t) and Solid(s) and Solid(t) then Result := ValBool(Hits(BodyOf(s), BodyOf(t)));
+end;
+
+function f_hitbox(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  w, h: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf('sprite_hitbox@', A[0], s) then Exit;
+  if not Num('sprite_hitbox@', 'the width', A[1], 0, LARGEST, w, E) or
+     not Num('sprite_hitbox@', 'the height', A[2], 0, LARGEST, h, E) then Exit;
+  s.Shape := hsBox;
+  s.HitW := w;
+  s.HitH := h;
+end;
+
+function f_hitcircle(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  r: Double;
+begin
+  E := NoError();
+  Result := A[0];
+  if not SpriteOf('sprite_hitcircle@', A[0], s) then Exit;
+  if not Num('sprite_hitcircle@', 'the radius', A[1], 0, LARGEST, r, E) then Exit;
+  s.Shape := hsCircle;
+  s.HitW := r;
+end;
+
+function f_tag_set(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  Result := A[0];
+  if SpriteOf('sprite_tag@', A[0], s) then s.Tag := A[1].Str;
+end;
+
+function f_tag(const A: array of TValue; out E: TPhosphorError): TValue;
+var s: TSprite;
+begin
+  E := NoError();
+  if SpriteOf('sprite_tag$', A[0], s) then Result := ValStr(s.Tag) else Result := ValStr('');
+end;
+
+function f_firsthit(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s, t: TSprite;
+  body: TBody;
+  i: Integer;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not SpriteOf('sprite_firsthit@', A[0], s) then Exit;
+  if not BudgetLinearOk('sprite_firsthit@', s.Game.Sprites.Count, MILLI_PER_LOOK, E) then Exit;
+  if not Solid(s) then Exit;
+  body := BodyOf(s);
+  for i := 0 to s.Game.Sprites.Count - 1 do
+  begin
+    t := TSprite(s.Game.Sprites[i]);
+    if (t <> nil) and (t <> s) and Solid(t) and (t.Tag = A[1].Str) and Hits(body, BodyOf(t)) then
+      Exit(ValHandle(t.Hnd));
+  end;
+end;
+
+// --- drawing over the game ---------------------------------------------------
+
+{ A command to fill in, or nil with E. }
+function NewCommand(const AWhat: String; AGame: TGame; AKind: TCommandKind;
+                    const AColor: TValue; out ACommand: Integer; var E: TPhosphorError): Boolean;
+begin
+  with AGame.Drawing do
+  begin
+    if Count >= MOST_COMMANDS then
+      Exit(Bad(AWhat, Format('%d things were drawn and no game_step? has shown them',
+                             [MOST_COMMANDS]), E));
+    if Count >= Length(Items) then SetLength(Items, Length(Items) * 2 + 64);
+    Items[Count].Kind := AKind;
+    Items[Count].Color := ColorOf(AColor);
+    Items[Count].Text := '';
+    Items[Count].Picture := nil;
+    ACommand := Count;
+    Inc(Count);
+  end;
+  Result := True;
+end;
+
+function Shape4(const AWhat: String; AKind: TCommandKind; const A: array of TValue;
+                out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  x, y, w, h, low: Double;
+  c: Integer;
+begin
+  E := NoError();
+  Result := A[0];
+  if not GameOf(AWhat, A[0], g) then Exit;
+  if not Place(AWhat, A[1], A[2], x, y, E) then Exit;
+  if AKind = ckLine then
+  begin
+    if not Place(AWhat, A[3], A[4], w, h, E) then Exit;
+  end
+  else
+  begin
+    low := 0;
+    if not Num(AWhat, 'the width', A[3], low, FARTHEST, w, E) or
+       not Num(AWhat, 'the height', A[4], low, FARTHEST, h, E) then Exit;
+    if (w = 0) or (h = 0) then Exit;
+  end;
+  if not NewCommand(AWhat, g, AKind, A[5], c, E) then Exit;
+  g.Drawing.Items[c].X := x;
+  g.Drawing.Items[c].Y := y;
+  g.Drawing.Items[c].W := w;
+  g.Drawing.Items[c].H := h;
+end;
+
+function f_line(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := Shape4('draw_line@', ckLine, A, E);
+end;
+
+function f_rect(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := Shape4('draw_rect@', ckRect, A, E);
+end;
+
+function f_fillrect(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := Shape4('draw_fillrect@', ckFillRect, A, E);
+end;
+
+function Shape3(const AWhat: String; AKind: TCommandKind; const A: array of TValue;
+                out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  x, y, r: Double;
+  c: Integer;
+begin
+  E := NoError();
+  Result := A[0];
+  if not GameOf(AWhat, A[0], g) then Exit;
+  if not Place(AWhat, A[1], A[2], x, y, E) or
+     not Num(AWhat, 'the radius', A[3], 0, LARGEST, r, E) then Exit;
+  if (r = 0) or not NewCommand(AWhat, g, AKind, A[4], c, E) then Exit;
+  g.Drawing.Items[c].X := x;
+  g.Drawing.Items[c].Y := y;
+  g.Drawing.Items[c].W := r;
+end;
+
+function f_circle(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := Shape3('draw_circle@', ckCircle, A, E);
+end;
+
+function f_fillcircle(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := Shape3('draw_fillcircle@', ckFillCircle, A, E);
+end;
+
+{ The next line of AText from AFrom on, which moves past it. }
+function NextLine(const AText: String; var AFrom: Integer; out ALine: String): Boolean;
+var
+  p: Integer;
+begin
+  Result := AFrom <= Length(AText);
+  if not Result then Exit;
+  p := AFrom;
+  while (p <= Length(AText)) and (AText[p] <> #10) do Inc(p);
+  ALine := Copy(AText, AFrom, p - AFrom);
+  if (ALine <> '') and (ALine[Length(ALine)] = #13) then SetLength(ALine, Length(ALine) - 1);
+  AFrom := p + 1;
+end;
+
+function f_text(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'draw_text@';
+var
+  g: TGame;
+  x, y: Double;
+  from, c, n: Integer;
+  line: String;
+begin
+  E := NoError();
+  Result := A[0];
+  if not GameOf(WHAT, A[0], g) then Exit;
+  if not Place(WHAT, A[1], A[2], x, y, E) then Exit;
+  if not BudgetLinearOk(WHAT, Length(A[3].Str), BudgetMilliRewrite, E) then Exit;
+  from := 1;
+  n := 0;
+  while NextLine(A[3].Str, from, line) do
+  begin
+    if line <> '' then
+    begin
+      if Length(line) > LARGEST div 8 then SetLength(line, LARGEST div 8);   // far past any window
+      if not NewCommand(WHAT, g, ckText, A[4], c, E) then Exit;
+      g.Drawing.Items[c].X := x;
+      g.Drawing.Items[c].Y := y + n * 10;
+      g.Drawing.Items[c].Text := line;
+    end;
+    Inc(n);
+  end;
+end;
+
+function f_font(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'font@';
+var
+  g: TGame;
+  f: TGameFont;
+  size: Double;
+  why: String;
+  bytes: RawByteString;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not GameOf(WHAT, A[0], g) then Exit;
+  if not Num(WHAT, 'the size', A[2], 1, 1000, size, E) then Exit;
+  if not TtfLoad(why) then begin GameFail(GAME_ERR_SDL, WHAT + ': ' + why); Exit; end;
+  if not LoadBytes(WHAT, A[1].Str, bytes, E) then Exit;
+  f := TGameFont.Create;
+  f.Bytes := bytes;
+  GLedger := GLedger + Length(bytes);
+  traps := SdlEnter();
+  try
+    if not TTF_Init() then SdlFailed(WHAT)
+    else
+    begin
+      if bytes <> '' then
+        f.Font := TTF_OpenFontIO(SDL_IOFromConstMem(@f.Bytes[1], Length(f.Bytes)), True, size);
+      if f.Font = nil then
+      begin
+        GameFail(GAME_ERR_CONTENT, WHAT + ': "' + PathOf(A[1].Str) + '" is not a font');
+        TTF_Quit();                              // it counts its Inits
+      end;
+    end;
+  finally
+    SdlLeave(traps);
+  end;
+  if f.Font = nil then begin f.Free; Exit; end;
+  f.Game := g;
+  g.Fonts.Add(f);
+  f.Hnd := RegisterHandle(f);
+  Result := ValHandle(f.Hnd);
+end;
+
+{ ALine in white, from the ones already drawn or a new one. nil = game_error() or E. }
+function TextPicture(const AWhat: String; AGame: TGame; AFont: TGameFont; const ALine: String;
+                     var E: TPhosphorError): TGamePicture;
+var
+  key: String;
+  i: Integer;
+  w, h: LongInt;
+  got, rgba: PSdlSurface;
+  pix: TPicturePixels;
+  t: TGameText;
+  p: TGamePicture;
+  traps: TSdlTraps;
+begin
+  Result := nil;
+  key := IntToStr(AFont.Hnd) + ':' + ALine;
+  if AGame.Texts.Find(key, i) then
+  begin
+    t := TGameText(AGame.Texts.Objects[i]);
+    t.Seen := AGame.Step + 1;
+    Exit(t.Picture);
+  end;
+  pix := nil;
+  traps := SdlEnter();
+  try
+    if not TTF_GetStringSize(AFont.Font, PAnsiChar(ALine), Length(ALine), w, h) then
+    begin
+      SdlFailed(AWhat);
+      Exit;
+    end;
+    if (w = 0) or (h = 0) then Exit;             // nothing in it shows
+    if not GamePictureFits(AWhat, w, h, E) then Exit;
+    got := TTF_RenderText_Blended(AFont.Font, PAnsiChar(ALine), Length(ALine), $FFFFFFFF);
+    if got = nil then begin SdlFailed(AWhat); Exit; end;
+    rgba := SDL_ConvertSurface(got, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(got);
+    if rgba = nil then begin SdlFailed(AWhat); Exit; end;
+    try
+      pix := TPicturePixels.Create(rgba^.w, rgba^.h);
+      for i := 0 to rgba^.h - 1 do
+        Move((PByte(rgba^.pixels) + Int64(i) * rgba^.pitch)^, pix.Data[Int64(i) * rgba^.w * 4], rgba^.w * 4);
+    finally
+      SDL_DestroySurface(rgba);
+    end;
+    pix.Premultiply;
+    p := Upload(AWhat, AGame, pix.Width, pix.Height, @pix.Data[0], pix.Width * 4);
+    if p = nil then Exit;
+  finally
+    SdlLeave(traps);
+    pix.Free;
+  end;
+  p.Refs := 1;                                   // the cache's
+  t := TGameText.Create;
+  t.Picture := p;
+  t.Seen := AGame.Step + 1;
+  AGame.Texts.AddObject(key, t);
+  Result := p;
+end;
+
+function f_fonttext(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'draw_text@';
+var
+  g: TGame;
+  f: TObject;
+  x, y: Double;
+  from, c: Integer;
+  h: LongInt;
+  w: LongInt;
+  line: String;
+  p: TGamePicture;
+begin
+  E := NoError();
+  Result := A[0];
+  if not GameOf(WHAT, A[0], g) then Exit;
+  f := HandleObj(A[1].Hnd);
+  if not (f is TGameFont) or (TGameFont(f).Game <> g) then
+  begin
+    GameFail(GAME_ERR_HANDLE, WHAT + ': this is not a font of this game');
+    Exit;
+  end;
+  if not Place(WHAT, A[2], A[3], x, y, E) then Exit;
+  if not BudgetLinearOk(WHAT, Length(A[4].Str), BudgetMilliRewrite, E) then Exit;
+  h := 0;
+  from := 1;
+  while NextLine(A[4].Str, from, line) do
+  begin
+    if h = 0 then TTF_GetStringSize(TGameFont(f).Font, 'X', 1, w, h);
+    if line <> '' then
+    begin
+      p := TextPicture(WHAT, g, TGameFont(f), line, E);
+      if E.Code <> peNone then Exit;
+      if p <> nil then
+      begin
+        if not NewCommand(WHAT, g, ckPicture, A[5], c, E) then Exit;
+        g.Drawing.Items[c].X := x;
+        g.Drawing.Items[c].Y := y;
+        g.Drawing.Items[c].Picture := p;
+      end;
+    end;
+    y := y + h;
+  end;
+end;
+
+procedure RegisterGameFuncs(Reg: TPhosphorRegistry);
+begin
+  Reg.Add('game_available?:', @f_available);
+  Reg.Add('game_open@:$nn', @f_open);
+  Reg.Add('game_step?:@', @f_step);
+  Reg.Add('game_close@:@', @f_close);
+  Reg.Add('game_delta:@', @f_delta);
+  Reg.Add('game_fps:@', @f_fps);
+  Reg.Add('game_width:@', @f_width);
+  Reg.Add('game_height:@', @f_height);
+  Reg.Add('game_background@:@n', @f_background);
+  Reg.Add('game_fullscreen@:@n', @f_fullscreen);
+  Reg.Add('game_fullscreen@:@?', @f_fullscreen);
+  Reg.Add('game_smooth@:@n', @f_smooth);
+  Reg.Add('game_smooth@:@?', @f_smooth);
+  Reg.Add('game_camera@:@nn', @f_camera);
+  Reg.Add('game_save@:@$', @f_save);
+  Reg.Add('game_folder$:', @f_folder);
+  Reg.Add('game_error:', @f_error);
+  Reg.Add('game_errmsg$:', @f_errmsg);
+  Reg.Add('game_clearerror:', @f_clearerror);
+
+  Reg.Add('sprite@:@$', @f_sprite);
+  Reg.Add('sprite_copy@:@', @f_copy);
+  Reg.Add('sprite_free@:@', @f_free);
+  Reg.Add('sprite_move@:@nn', @f_move);
+  Reg.Add('sprite_moveby@:@nn', @f_moveby);
+  Reg.Add('sprite_x:@', @f_x);
+  Reg.Add('sprite_y:@', @f_y);
+  Reg.Add('sprite_angle@:@n', @f_angle_set);
+  Reg.Add('sprite_turn@:@n', @f_turn);
+  Reg.Add('sprite_angle:@', @f_angle);
+  Reg.Add('sprite_scale@:@n', @f_scale_set);
+  Reg.Add('sprite_scale:@', @f_scale);
+  Reg.Add('sprite_flip@:@nn', @f_flip);
+  Reg.Add('sprite_flip@:@??', @f_flip);
+  Reg.Add('sprite_opacity@:@n', @f_opacity);
+  Reg.Add('sprite_tint@:@n', @f_tint);
+  Reg.Add('sprite_layer@:@n', @f_layer);
+  Reg.Add('sprite_visible@:@n', @f_visible_set);
+  Reg.Add('sprite_visible@:@?', @f_visible_set);
+  Reg.Add('sprite_visible?:@', @f_visible);
+  Reg.Add('sprite_width:@', @f_spritewidth);
+  Reg.Add('sprite_height:@', @f_spriteheight);
+  Reg.Add('sprite_frames@:@nn', @f_frames);
+  Reg.Add('sprite_frame@:@n', @f_frame_set);
+  Reg.Add('sprite_frame:@', @f_frame);
+  Reg.Add('sprite_play@:@nnnn', @f_play);
+  Reg.Add('sprite_play@:@nnn?', @f_play);
+  Reg.Add('sprite_stop@:@', @f_stop);
+  Reg.Add('sprite_playing?:@', @f_playing);
+  Reg.Add('sprite_hits?:@@', @f_hits);
+  Reg.Add('sprite_hitbox@:@nn', @f_hitbox);
+  Reg.Add('sprite_hitcircle@:@n', @f_hitcircle);
+  Reg.Add('sprite_tag@:@$', @f_tag_set);
+  Reg.Add('sprite_tag$:@', @f_tag);
+  Reg.Add('sprite_firsthit@:@$', @f_firsthit);
+
+  Reg.Add('draw_line@:@nnnnn', @f_line);
+  Reg.Add('draw_rect@:@nnnnn', @f_rect);
+  Reg.Add('draw_fillrect@:@nnnnn', @f_fillrect);
+  Reg.Add('draw_circle@:@nnnn', @f_circle);
+  Reg.Add('draw_fillcircle@:@nnnn', @f_fillcircle);
+  Reg.Add('draw_text@:@nn$n', @f_text);
+  Reg.Add('draw_text@:@@nn$n', @f_fonttext);
+  Reg.Add('font@:@$n', @f_font);
+
+  Reg.Add('key_down?:$', @f_keydown);
+  Reg.Add('key_hit?:$', @f_keyhit);
+  Reg.Add('mouse_x:', @f_mousex);
+  Reg.Add('mouse_y:', @f_mousey);
+  Reg.Add('mouse_wheel:', @f_mousewheel);
+  Reg.Add('mouse_down?:n', @f_mousedown);
+  Reg.Add('mouse_hit?:n', @f_mousehit);
+  Reg.Add('pad_count:', @f_padcount);
+  Reg.Add('pad_down?:n$', @f_paddown);
+  Reg.Add('pad_hit?:n$', @f_padhit);
+  Reg.Add('pad_axis:n$', @f_padaxis);
+end;
+
+end.

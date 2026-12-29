@@ -43,6 +43,7 @@ CORPORA = {
     os.path.join('tests', 'suite'): 'manifest.txt',
     os.path.join('tests', 'packages'): 'manifest.txt',
     os.path.join('tests', 'gui'): 'manifest.txt',
+    os.path.join('tests', 'games'): 'manifest.txt',
     'examples': 'manifest.txt',
     # Since 2026-10-06 (ledger d53) a negative is judged against the REASON its
     # manifest line records, so a file with no line has nothing to be judged

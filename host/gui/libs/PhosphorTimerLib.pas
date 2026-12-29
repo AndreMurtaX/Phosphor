@@ -104,6 +104,7 @@ type
 procedure TTimerGuard.Fire(Sender: TObject);
 begin
   if Busy or not Assigned(Notify) then Exit;
+  if Assigned(GuiScreenTaken) and GuiScreenTaken() then Exit;
   Busy := True;
   try
     Notify(Sender);

@@ -177,7 +177,12 @@ var
 function SdlLoad(out AWhy: String): Boolean;
 function TtfLoad(out AWhy: String): Boolean;
 
-{ The file of each library on this system, for whoever has to ship it. }
+var
+  { Where the program's executable is, ending in a separator, when the host knows it
+    better than ParamStr(0): on macOS that is what was typed. }
+  SdlFolder: String = '';
+
+{ The file of each library on this system, SDL3 first, for whoever has to ship it. }
 function SdlFileNames: TStringArray;
 
 type
@@ -246,7 +251,8 @@ var
   dir: String;
   traps: TSdlTraps;
 begin
-  dir := ExtractFilePath(ParamStr(0));
+  dir := SdlFolder;
+  if dir = '' then dir := ExtractFilePath(ParamStr(0));
   traps := SdlEnter();
   try
     Result := LoadLibrary(dir + AFile);

@@ -57,6 +57,9 @@ function BitmapDrawable(B: TBitmap): Boolean;
 { The canvas of any surface canvas_* draws on; False, recorded, when there is none. }
 function GuiSurfaceCanvas(AId: Int64; out C: TCanvas): Boolean;
 
+{ The pixels of a bitmap that has some, with its transparency: the caller's to free. }
+function PixelsOfBitmap(B: TBitmap): TPicturePixels;
+
 { Whether a file this program may read begins as a GIF does. }
 function IsGifFile(const APath: String): Boolean;
 { The picture in a file the sandbox lets this program read, as a bitmap that belongs to
@@ -349,6 +352,36 @@ begin
       Inc(p);
       Inc(q, 4);
     end;
+  end;
+end;
+
+function PixelsOfBitmap(B: TBitmap): TPicturePixels;
+var
+  img: TLazIntfImage;
+  x, y: Integer;
+  p: PPixel;
+  q: PByte;
+begin
+  if B is TPhosphorBitmap then img := TPhosphorBitmap(B).Joined(255) else img := PixelsOf(B);
+  Result := TPicturePixels.Create(0, 0);
+  try
+    Result.SetSize(img.Width, img.Height);
+    q := @Result.Data[0];
+    for y := 0 to img.Height - 1 do
+    begin
+      p := RowOf(img, y);
+      for x := 0 to img.Width - 1 do
+      begin
+        q[0] := p^.R;
+        q[1] := p^.G;
+        q[2] := p^.B;
+        q[3] := p^.A;
+        Inc(p);
+        Inc(q, 4);
+      end;
+    end;
+  finally
+    img.Free;
   end;
 end;
 

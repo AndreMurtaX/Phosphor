@@ -126,6 +126,7 @@ EXEMPT = {
     'phosphorguitest.lpr:OnDebug': 'same as phosphortest: a headless GUI run has nowhere to stop to',
     'phosphorpkgtest.lpr:OnDebug': 'same as phosphortest',
     'phosphorhttptest.lpr:OnDebug': 'same as phosphortest',
+    'phosphorgametest.lpr:OnDebug': 'same as phosphortest',
     'phosphorembed.lpr:OnDebug': 'the embedding demo runs to completion with nobody watching; an embedder that wants to stop installs one, which tests/probe_step.lpr demonstrates end to end',
 
     # The suite runners report through assertion counters and write their own
@@ -145,6 +146,10 @@ EXEMPT = {
     'phosphorhttptest.lpr:OnInput': 'same as phosphortest',
     'phosphorhttptest.lpr:OnBreakpoint': 'same as phosphortest',
     'phosphorhttptest.lpr:HostServices': 'no window in the http runner',
+    'phosphorgametest.lpr:OnOutput': 'same as phosphortest',
+    'phosphorgametest.lpr:OnInput': 'same as phosphortest; the keys a game reads come from test_key',
+    'phosphorgametest.lpr:OnBreakpoint': 'same as phosphortest',
+    'phosphorgametest.lpr:HostServices': 'its games draw in memory: no window, no clipboard',
 
     # THE LAZARUS DEMO, which this gate could not see until 2026-10-06 (d48): it is
     # a .pas outside host/, and the glob was `host/**/*.lpr`. Its first run on the
@@ -161,6 +166,7 @@ EXEMPT = {
     'phosphorguitest.lpr:OnInclude': 'the GUI corpus is single files; include is pinned by phosphortest and tests/include_host_test.py',
     'phosphorpkgtest.lpr:OnInclude': 'same as phosphorguitest',
     'phosphorhttptest.lpr:OnInclude': 'same as phosphorguitest',
+    'phosphorgametest.lpr:OnInclude': 'same as phosphorguitest',
     'phosphordemorunner.pas:OnInclude': 'the demo scripts are single files held in memory; an application that wants include installs TFileIncludes or its own (docs/embedding.md)',
     'phosphorembed.lpr:OnInclude': 'same as phosphordemorunner',
 

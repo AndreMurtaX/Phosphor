@@ -197,7 +197,17 @@ end;
 function f_visible_get(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TControl; begin E := NoError; if Ctl(A[0].Hnd, c) then Result := ValInt(Ord(c.Visible)) else Result := ValInt(0); end;
 function f_visible_set(const A: array of TValue; out E: TPhosphorError): TValue;
-var c: TControl; begin E := NoError; if Ctl(A[0].Hnd, c) then c.Visible := ArgOrd(A[1]) <> 0; Result := A[0]; end;
+var
+  c: TControl;
+  on_: Boolean;
+begin
+  E := NoError;
+  Result := A[0];
+  if not Ctl(A[0].Hnd, c) then Exit;
+  on_ := ArgOrd(A[1]) <> 0;
+  if on_ and (c is TCustomForm) and not GuiMayShow('control_visible@', E) then Exit;
+  c.Visible := on_;
+end;
 function f_enabled_get(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TControl; begin E := NoError; if Ctl(A[0].Hnd, c) then Result := ValInt(Ord(c.Enabled)) else Result := ValInt(0); end;
 function f_enabled_set(const A: array of TValue; out E: TPhosphorError): TValue;

@@ -62,7 +62,7 @@ BARE_WARNING = 'read as a variable that nothing assigns'
 # corpus file's own variable called `done` was reported as a bare call.
 TEST_HOST_SOURCES = ['tests/PhosphorTestLib.pas', 'host/console/phosphortest.lpr',
                      'host/packages/phosphorpkgtest.lpr', 'host/packages/phosphorhttptest.lpr',
-                     'host/gui/phosphorguitest.lpr']
+                     'host/gui/phosphorguitest.lpr', 'tests/PhosphorGameTestLib.pas']
 REGISTRATION = re.compile(r"\.(?:Add|AddHost)\('([A-Za-z_][A-Za-z0-9_]*[$%@?]?:[n%$@?*]*)'")
 
 

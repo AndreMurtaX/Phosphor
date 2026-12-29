@@ -1,0 +1,8 @@
+# The game package's suite. Read by scripts/test-games.{ps1,sh}, which draw in
+# memory and need the SDL libraries in bin/ (scripts/get-sdl.{ps1,sh}).
+01_window
+02_sprites
+03_input
+04_hits
+05_draw
+06_fonts

@@ -80,20 +80,20 @@ uses
     the two ends cannot disagree about escaping. ssockets is likewise already
     here, through host/packages/PhosphorHttpLib. }
   fpjson, jsonparser, jsonscanner, ssockets, sockets, syncobjs,
-  PhosphorBytecode, PhosphorRegistry, PhosphorFileInclude,
+  PhosphorBytecode, PhosphorRegistry, PhosphorFileInclude, PhosphorPackFiles,
   // the GUI function packages -- registered only when a widgetset is up
   PhosphorGuiCore, PhosphorControlLib, PhosphorFormLib, PhosphorButtonLib,
   PhosphorLabelLib, PhosphorEditLib, PhosphorChoiceLib,
   PhosphorContainerLib, PhosphorRangeLib, PhosphorMenuLib, PhosphorTimerLib,
   PhosphorImageLib, PhosphorGridLib, PhosphorTreeListLib, PhosphorCanvasLib,
-  PhosphorBitmapLib, PhosphorChartLib, PhosphorDialogLib, PhosphorMiscLib,
+  PhosphorBitmapLib, PhosphorChartLib, PhosphorGameGui, PhosphorDialogLib, PhosphorMiscLib,
   // This host opts into EVERY shipped function package, so a program run, compiled
   // or packed by `phosphor` can reach the whole library surface (~700 built-ins).
   // The external-dependency packages (sqlite, http) load their libraries lazily,
   // so the binary builds and runs everywhere; only an actually-called function
   // whose library is absent reports an error, and the rest keep working.
   PhosphorCrtLib, PhosphorBase64Lib, PhosphorZipLib, PhosphorGzipLib,
-  PhosphorHttpLib, PhosphorSqliteLib, PhosphorWebLib, PhosphorServe,
+  PhosphorHttpLib, PhosphorSqliteLib, PhosphorWebLib, PhosphorServe, PhosphorSdl, PhosphorGameLib,
   // the standard files, the same in every thread
   PhosphorStdIO,
   // WideToUtf8 / HasUnpairedSurrogate: UTF-16 from the OS, a bad surrogate kept visible
@@ -1095,7 +1095,9 @@ begin
   GuiOnHandlerFault := @AHost.HandlerFault;
 end;
 
-{ The six opt-in packages, and the nineteen GUI ones. Separate routines because
+function SelfExePath: String; forward;
+
+{ The opt-in packages, the games, and the GUI ones. Separate routines because
   a CHECK needs every name this binary can ever provide, GUI included, without
   bringing a widgetset up -- and on a headless machine the running registry has no
   GUI names at all, while the executable being packed will register them wherever
@@ -1109,6 +1111,23 @@ begin
   RegisterHttpFuncs(Reg);
   RegisterSqliteFuncs(Reg);
   RegisterWebFuncs(Reg);
+end;
+
+{ Apart, because `phosphor serve` has none: a request opens no window. }
+procedure RegisterGamePackage(Reg: TPhosphorRegistry);
+var
+  dir: String;
+begin
+  RegisterGameFuncs(Reg);
+  SdlFolder := ExtractFilePath(SelfExePath());
+  { A game's files are beside the program, wherever it was started from. }
+  if GProgramPath = '' then Exit;
+  dir := ExtractFilePath(ExpandFileName(GProgramPath));
+  {$IFDEF DARWIN}
+  if (GProgramPath = SelfExePath()) and (Pos('.app/Contents/MacOS/', dir) > 0) then
+    dir := ExtractFilePath(ExcludeTrailingPathDelimiter(dir)) + 'Resources/';
+  {$ENDIF}
+  GameFolder := dir;
 end;
 
 procedure RegisterGuiPackages(Reg: TPhosphorRegistry);
@@ -1130,6 +1149,7 @@ begin
   RegisterCanvasFuncs(Reg);
   RegisterBitmapFuncs(Reg);
   RegisterChartFuncs(Reg);
+  RegisterGameGuiFuncs(Reg);
   RegisterDialogFuncs(Reg);
   RegisterMiscFuncs(Reg);
 end;
@@ -1207,6 +1227,7 @@ var
 begin
   Result := TPhosphorEngine.Create();     // the engine's own libraries register here
   RegisterOptInPackages(Result.Registry);
+  RegisterGamePackage(Result.Registry);
   RegisterGuiPackages(Result.Registry);
   if GCheckSigs <> nil then
     for i := 0 to GCheckSigs.Count - 1 do
@@ -1392,6 +1413,7 @@ var
 begin
   Reg := AEng.Registry;
   RegisterOptInPackages(Reg);
+  RegisterGamePackage(Reg);
 
   if not GuiPossible then Exit;
 
@@ -5292,6 +5314,110 @@ begin
   {$ENDIF}
 end;
 
+{ --- what a packed game takes along -------------------------------------------- }
+
+type
+  TGameNeeds = (gnNone, gnSdl, gnFonts);
+
+var
+  { What the program just packed needs, for PackCompanions. }
+  GPackedNeeds: TGameNeeds = gnNone;
+
+{ Asked of the names it calls: those that nothing but the game package provides. }
+function GameNeeds(AProg: TProgram): TGameNeeds;
+var
+  eng: TPhosphorEngine;
+  names: String;
+begin
+  Result := gnNone;
+  eng := TPhosphorEngine.Create();
+  try
+    RegisterOptInPackages(eng.Registry);
+    RegisterGuiPackages(eng.Registry);
+    if UnresolvedCalls(AProg, eng.Registry, names) = 0 then Exit;
+    if Pos('font@', names) > 0 then Result := gnFonts else Result := gnSdl;
+  finally
+    eng.Free;
+  end;
+end;
+
+{ Where this binary has a library to copy; '' when it has none. }
+function LibraryHere(const AName: String): String;
+var
+  dir: String;
+begin
+  dir := ExtractFilePath(SelfExePath());
+  if FileExists(dir + AName) or DirectoryExists(dir + AName) then Exit(dir + AName);
+  {$IFDEF DARWIN}
+  dir := dir + '../Frameworks/';
+  if DirectoryExists(dir + AName) then Exit(dir + AName);
+  {$ENDIF}
+  Result := '';
+end;
+
+{ Before anything is written. A library that only the system has stays where it is: it is
+  said, since the machine the program goes to may not have it. }
+function LibrariesReady(ANeeds: TGameNeeds): Boolean;
+var
+  names: TStringArray;
+  i: Integer;
+  why: String;
+begin
+  Result := True;
+  if ANeeds = gnNone then Exit;
+  names := SdlFileNames();
+  for i := 0 to Ord(ANeeds = gnFonts) do
+  begin
+    if LibraryHere(names[i]) <> '' then Continue;
+    if (i = 0) and SdlLoad(why) or (i = 1) and TtfLoad(why) then
+      Writeln(StdErr, 'phosphor: ', names[i], ' is this system''s and is not copied; ',
+              'the machine that runs the program needs its own')
+    else
+    begin
+      Writeln(StdErr, 'phosphor: this program is a game, and ', names[i],
+              ' is not beside this phosphor to go with it');
+      Writeln(StdErr, '  ', ExtractFilePath(SelfExePath()));
+      Result := False;
+    end;
+  end;
+end;
+
+{ The libraries into ALibDir, each folder of AAssets into AFileDir under its own name. }
+function PackCompanions(const AOut, ALibDir, AFileDir: String; AAssets: TStrings): Integer;
+var
+  names: TStringArray;
+  i: Integer;
+  source, target, why: String;
+  ok: Boolean;
+begin
+  names := SdlFileNames();
+  for i := 0 to Ord(GPackedNeeds) - 1 do
+  begin
+    source := LibraryHere(names[i]);
+    if source = '' then Continue;
+    target := IncludeTrailingPathDelimiter(ALibDir) + names[i];
+    why := '';
+    if DirectoryExists(source) then ok := CopyFolder(source, target, True, why)
+    else ok := ForceDirectories(ALibDir) and CopyOneFile(source, target, why);
+    if not ok then
+    begin
+      Writeln(StdErr, 'phosphor: ', AOut, ' was written, and ', names[i], ' could not be put beside it: ', why);
+      Exit(2);
+    end;
+  end;
+  for i := 0 to AAssets.Count - 1 do
+  begin
+    source := ExcludeTrailingPathDelimiter(ExpandFileName(AAssets[i]));
+    target := IncludeTrailingPathDelimiter(AFileDir) + ExtractFileName(source);
+    if not CopyFolder(source, target, False, why) then
+    begin
+      Writeln(StdErr, 'phosphor: ', AOut, ' was written, and ', AAssets[i], ' could not be copied: ', why);
+      Exit(2);
+    end;
+  end;
+  Result := 0;
+end;
+
 function PackFile(const AInPbc, AOutExe: String; AFlags: LongWord): Integer;
 var
   prog: TProgram;
@@ -5363,6 +5489,7 @@ begin
     // hosts with different packages -- but pack has given that portability up on
     // purpose, and gets certainty in exchange.
     missing := NamesThisBinaryCannotProvide(prog, missingReport);
+    if missing = 0 then GPackedNeeds := GameNeeds(prog);
     prog.Free;
     if missing > 0 then
     begin
@@ -5374,6 +5501,7 @@ begin
       Writeln(StdErr, '  runners register the assertion library, for instance.');
       Exit(1);
     end;
+    if not LibrariesReady(GPackedNeeds) then Exit(1);
     payload.Position := 0;
     { BOTH streams are opened INSIDE the try/finally now. They used to be created
       on the two lines above it, so a failure to create the output leaked the
@@ -5566,7 +5694,7 @@ end;
 {$IFDEF DARWIN}
 { pack to a name ending in .app: the application goes inside a folder of that name
   (see MacMakeBundle), and the folder is signed as a whole. }
-function PackBundle(const AInPbc, AOut: String; AFlags: LongWord): Integer;
+function PackBundle(const AInPbc, AOut: String; AFlags: LongWord; AAssets: TStrings): Integer;
 var
   exe, why, root: String;
   isNew: Boolean;
@@ -5592,6 +5720,8 @@ begin
     end;
     Exit;
   end;
+  Result := PackCompanions(AOut, root + '/Contents/Frameworks', root + '/Contents/Resources', AAssets);
+  if Result <> 0 then Exit;
   if not MachoSign(AOut, ExtractFileName(exe), True, why) then
   begin
     Writeln(StdErr, 'phosphor: cannot sign ', AOut, ': ', why);
@@ -6060,6 +6190,8 @@ var
   arg, filePath, outPath, packIn, packOut, namesPath: String;
   wantNames, namesGiven, dashDash: Boolean;
   packFlags: LongWord;
+  packAssets: TStringList;
+  wantFolder: Boolean;
   packArgs: Integer;
   payload: TBytesStream;
   embFlags: LongWord;
@@ -6378,6 +6510,8 @@ begin
     packArgs := 0;
     packIn := '';
     packOut := '';
+    packAssets := TStringList.Create();
+    wantFolder := False;
     for i := 2 to ArgCount() do
     begin
       arg := ArgStr(i);
@@ -6385,10 +6519,30 @@ begin
         dashDash := True
       else if (arg = '--no-console') and not dashDash then
         packFlags := packFlags or PACK_FLAG_NOCONSOLE
+      else if (arg = '--assets') and not dashDash and not wantFolder then
+        wantFolder := True
+      else if wantFolder then
+      begin
+        wantFolder := False;
+        while (Length(arg) > 1) and (arg[Length(arg)] in AllowDirectorySeparators) do SetLength(arg, Length(arg) - 1);
+        if (arg = '') or not DirectoryExists(arg) then
+        begin
+          Writeln(StdErr, 'phosphor: pack: --assets wants a folder, and this is none: "', arg, '"');
+          Halt(2);
+        end;
+        { The folder goes along under its name, so that art/ship.png is found as it is
+          written. These have none. }
+        if (ExtractFileName(arg) = '') or (ExtractFileName(arg) = '.') or (ExtractFileName(arg) = '..') then
+        begin
+          Writeln(StdErr, 'phosphor: pack: --assets wants a folder with a name, such as --assets art');
+          Halt(2);
+        end;
+        packAssets.Add(arg);
+      end
       else
       begin
         if (not dashDash) and (Length(arg) > 1) and (arg[1] = '-') then
-          RefuseVerbOption('pack', arg, '--no-console');
+          RefuseVerbOption('pack', arg, '--no-console, --assets');
         Inc(packArgs);
         if packArgs <= 2 then RefuseBadWord(i, 'a file name');
         if packArgs = 1 then packIn := arg
@@ -6400,9 +6554,14 @@ begin
         end;
       end;
     end;
+    if wantFolder then
+    begin
+      Writeln(StdErr, 'phosphor: pack: --assets wants a folder');
+      Halt(2);
+    end;
     if packArgs < 2 then
     begin
-      Writeln(StdErr, 'usage: phosphor pack [--no-console] <in.pbc> <out' +
+      Writeln(StdErr, 'usage: phosphor pack [--no-console] [--assets <folder>] <in.pbc> <out' +
               {$IFDEF WINDOWS}'.exe>'{$ELSE}'>'{$ENDIF});
       Halt(2);
     end;
@@ -6416,9 +6575,13 @@ begin
        OutputNamesInput('pack', packOut, SelfExePath(), 'this binary itself, which it copies as the stub') then
       Halt(2);
     {$IFDEF DARWIN}
-    if MacIsBundleName(packOut) then Halt(PackBundle(packIn, packOut, packFlags));
+    if MacIsBundleName(packOut) then Halt(PackBundle(packIn, packOut, packFlags, packAssets));
     {$ENDIF}
-    Halt(PackFile(packIn, packOut, packFlags));
+    i := PackFile(packIn, packOut, packFlags);
+    if i = 0 then
+      i := PackCompanions(packOut, ExtractFilePath(ExpandFileName(packOut)),
+                          ExtractFilePath(ExpandFileName(packOut)), packAssets);
+    Halt(i);
   end;
 
   filePath := '';
@@ -6517,7 +6680,7 @@ begin
       Writeln('              fails, because the file may be meant for a host that');
       Writeln('              has them. --names <file> adds that host''s signatures,');
       Writeln('              one name:codes per line');
-      Writeln('       phosphor pack [--no-console] <in.pbc> <out>   (standalone executable)');
+      Writeln('       phosphor pack [--no-console] [--assets <folder>] <in.pbc> <out>   (standalone executable)');
       Writeln('              pack takes COMPILED bytecode: compile first, then pack');
       Writeln('              --no-console is baked into the file: a packed program''s');
       Writeln('              whole command line is its own arguments, so the choice');

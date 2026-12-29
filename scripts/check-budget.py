@@ -311,6 +311,28 @@ ALLOWED = {
     'PhosphorBase64Lib.pas:f_b64_urldecode':
         'the append loop is `while (Length(s) mod 4) <> 0 do s := s + \'=\'`: at '
         'most three iterations of padding, whatever the input',
+    # ---- the games, whose steps, sprites and pictures are charged where asked ---
+    'PhosphorGameLib.pas:Circle':
+        'at most 255 points, whatever the radius; the command was charged when it was made',
+    'PhosphorGameLib.pas:TGame.ReadInput':
+        'the events since the last step, which the player makes and not the program',
+    'PhosphorGameLib.pas:Listed':
+        'the button and stick names of this unit, constants, for an error message',
+    'PhosphorSdl.pas:SdlLoad':
+        'the names of the functions of SDL this unit asks for, constants',
+    # `phosphor pack` again: these run before any program, on what the command line named.
+    'PhosphorPackFiles.pas:SameBytes':
+        'one pass over a file that `phosphor pack` is asked to copy',
+    'PhosphorPackFiles.pas:CopyLevel':
+        'the folder given to `phosphor pack --assets`, at most 32 levels deep',
+    'phosphor.lpr:RegisterGamePackage':
+        'looks once in the path of this executable',
+    'phosphor.lpr:GameNeeds':
+        'looks once in the names a program calls, in `phosphor pack`',
+    'phosphor.lpr:LibrariesReady':
+        'the two SDL libraries, in `phosphor pack`',
+    'phosphor.lpr:PackCompanions':
+        'the two SDL libraries and the --assets of the command line',
     # `phosphor pack` on macOS: a verb of the command line, before any program runs.
     'PhosphorMacho.pas:MachoMakeRoom':
         'the load commands of this binary, a few dozen, in `phosphor pack`',

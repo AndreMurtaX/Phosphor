@@ -694,6 +694,14 @@ type
     const AMessage: String) of object;
 
 var
+  { Whether something that is no form has the screen: a game, when the host has them
+    (PhosphorGameGui). While it has, no form is shown and no timer ticks. }
+  GuiScreenTaken: function: Boolean = nil;
+
+{ False, with E, when AWhat would show a form while the screen is taken. }
+function GuiMayShow(const AWhat: String; out E: TPhosphorError): Boolean;
+
+var
   { Set by the host that runs the program; read only inside GuiCallBack. }
   GuiOnHandlerFault: TGuiHandlerFaultProc = nil;
 
@@ -3298,9 +3306,18 @@ begin
   {$IFDEF DARWIN}MacWakeLoop();{$ENDIF}
 end;
 
+function GuiMayShow(const AWhat: String; out E: TPhosphorError): Boolean;
+begin
+  E := NoError;
+  Result := not (Assigned(GuiScreenTaken) and GuiScreenTaken());
+  if not Result then
+    E := MakeError(peRuntime, AWhat + ': a game is open, and has the screen to itself; close it with game_close@ first');
+end;
+
 function f_app_run(const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin
-  Err := NoError;
+  Result := ValInt(0);
+  if not GuiMayShow('app_run', Err) then Exit;
   // OUR OWN LOOP, not Application.Run. app_quit used to call
   // Application.Terminate, which sets a flag the LCL gives no public way to
   // clear -- so once a program had left the loop, every later app_run() in that

@@ -336,7 +336,7 @@ function f_form_show(const Args: array of TValue; out Err: TPhosphorError): TVal
 var c: TComponent;
 begin
   Err := NoError;
-  if GuiResolve(Args[0].Hnd, TForm, c) then
+  if GuiResolve(Args[0].Hnd, TForm, c) and GuiMayShow('form_show@', Err) then
   begin
     // The closer has been there since form@ made the form (CloserOf); finding it
     // again here only keeps a form_onclose@ binding where it is.
@@ -467,6 +467,7 @@ var
 begin
   E := NoError; Result := ValInt(0);
   if not GuiResolve(A[0].Hnd, TForm, c) then Exit;
+  if not GuiMayShow('form_showmodal', E) then Exit;
   f := TForm(c);
   { A form parented inside another is refused too (round 5): its buttons answer
     the TOP form (TCustomButton.Click uses GetParentForm), so its session could

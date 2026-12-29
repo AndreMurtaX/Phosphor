@@ -53,26 +53,25 @@ endif
 game_background@(g@, NIGHT)
 game_smooth@(g@, false)                      : rem square pixels, however large the window
 
-rem Each picture of the sky twice, one after the other: when the first has
-rem gone by, both go back, and nobody sees it.
-far1@ = sprite_layer@(sprite@(g@, "swarm/far.png"), -4)
-far2@ = sprite_copy@(far1@)
-near1@ = sprite_layer@(sprite@(g@, "swarm/near.png"), -3)
-near2@ = sprite_copy@(near1@)
+rem The sky is two maps of one tile each, that never end. The camera goes
+rem to the right, and each goes by with its own share of that; everything
+rem that flies has a share of 0, and stays in the window.
+sky@("far", 0.12)
+sky@("near", 0.55)
 
 rem One picture is loaded once. What flies is a copy of one of these,
 rem which are never shown themselves.
-ship@ = sprite_layer@(sprite@(g@, "swarm/ship.png"), 2)
+ship@ = sprite_camera@(sprite_layer@(sprite@(g@, "swarm/ship.png"), 2), 0, 0)
 sprite_hitcircle@(sprite_play@(sprite_frames@(ship@, 32, 20), 1, 2, 12, true), 5)
 moth@ = model@("moth", 20, 20, 8)
 dart@ = model@("dart", 24, 14, 7)
 spinner@ = model@("spinner", 24, 24, 10)
 rock@ = model@("rock", 32, 32, 13)
 queen@ = model@("queen", 84, 72, 27)
-shot@ = model@("shot", 14, 6, 4)
+shot@ = sprite_blend@(model@("shot", 14, 6, 4), "light")
 spit@ = model@("spit", 10, 10, 3)
 prize@ = model@("prize", 16, 16, 12)
-boom@ = model@("boom", 32, 32, 1)
+boom@ = sprite_blend@(model@("boom", 32, 32, 1), "light")    : rem fire makes brighter what is behind it
 waves$ = file_readalltext$(game_folder$() + "swarm/waves.txt")
 if waves$ = "" then
   println "swarm/waves.txt: it is empty, or not there"
@@ -94,7 +93,7 @@ prize_sound@ = sound@(g@, "swarm/prize.wav")
 clear_sound@ = sound@(g@, "swarm/clear.wav")
 alarm_sound@ = sound@(g@, "swarm/alarm.wav")
 music_volume@(g@, 30)
-music_play@(g@, "swarm/tune.ogg", true)
+music_play@(g@, "swarm/tune.ogg", true, 2)   : rem grows for two seconds
 
 waves@ = pdim@()
 enemies@ = pdim@()
@@ -123,10 +122,16 @@ endwhile
 game_close@(g@)
 end
 
+function sky@(name$, share) local m@
+  m@ = tilemap@(g@, "swarm/" + name$ + ".png", SKY, HIGH, 1, 1)
+  tilemap_set@(m@, 1, 1, 1)
+  return tilemap_camera@(tilemap_repeat@(m@, true), share, 0)
+endfunction
+
 rem A picture with its images in a row, hidden, judged as a circle.
 function model@(name$, width, height, radius) local s@
   s@ = sprite_frames@(sprite@(g@, "swarm/" + name$ + ".png"), width, height)
-  sprite_hitcircle@(s@, radius)
+  sprite_hitcircle@(sprite_camera@(s@, 0, 0), radius)
   return sprite_visible@(s@, false)
 endfunction
 
@@ -281,12 +286,9 @@ sub play(dt)
 endsub
 
 sub move_sky(dt)
-  farx = (farx + 12 * dt) mod SKY
-  nearx = (nearx + 55 * dt) mod SKY
-  sprite_move@(far1@, SKY / 2 - farx, HIGH / 2)
-  sprite_move@(far2@, SKY * 1.5 - farx, HIGH / 2)
-  sprite_move@(near1@, SKY / 2 - nearx, HIGH / 2)
-  sprite_move@(near2@, SKY * 1.5 - nearx, HIGH / 2)
+  rem After 100 of them both parts are where they began.
+  flown = (flown + 100 * dt) mod (SKY * 100)
+  game_camera@(g@, flown, 0)
 endsub
 
 sub fly(dt) local x, y, i
@@ -633,6 +635,7 @@ endsub
 sub suffer()
   safe = 1.2
   burst(sprite_x(ship@), sprite_y(ship@), 14, BLUE)
+  felt? = pad_rumble?(1, 0.6, 0.25)
   if shield > 0 then
     shield -= 1
     sound_play@(boom_sound@)
@@ -707,7 +710,9 @@ sub show() local s@, i, x, y
       draw_circle@(g@, x, y, 17 + i * 2, BLUE)
     next
   endif
+  draw_opacity@(g@, 170)
   if flash > 0 then draw_fillrect@(g@, 0, 0, WIDE, HIGH, WHITE)
+  draw_opacity@(g@, 255)
 
   draw_fillrect@(g@, 0, 0, WIDE, 14, NIGHT)
   draw_text@(g@, 4, 3, "SHIPS " + str$(lives) + "  BOMBS " + str$(bombs) + "  GUN " + str$(gun), WHITE)

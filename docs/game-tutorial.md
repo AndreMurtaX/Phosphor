@@ -197,6 +197,49 @@ grows. Then change it. Some ideas, from easy to less so:
 `garden.bas`, `factory.bas`, `swarm.bas` and `island.bas`, beside it, are larger ones
 ([what each shows](try-it.md#five-games)).
 
+## 6. A world wider than the window
+
+When the ship can go further than the window, the camera goes after it. What is far away goes by
+more slowly, and a score does not move at all; each sprite and each map says how much of the
+camera's way is its own.
+
+```basic
+g@ = game_open@("A wide sky", 320, 240)
+stars(0.2, 60)                                : rem far away
+stars(0.5, 25)                                : rem nearer
+ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 120)
+life@ = sprite_camera@(sprite_move@(sprite_copy@(ship@), 300, 14), 0, 0)   : rem stays in the corner
+lamp@ = sprite_blend@(sprite_scale@(sprite_copy@(ship@), 2), "light")      : rem a glow about the ship
+
+while game_step?(g@)
+  dt = game_delta(g@)
+  if key_down?("left") then sprite_moveby@(ship@, -200 * dt, 0)
+  if key_down?("right") then sprite_moveby@(ship@, 200 * dt, 0)
+  sprite_opacity@(sprite_move@(lamp@, sprite_x(ship@), sprite_y(ship@)), 40 + rnd(30))
+  game_camera@(g@, sprite_x(ship@) - 160, 0)
+  draw_opacity@(g@, 120)
+  draw_fillrect@(g@, 0, 0, 320, 26, 4194304)             : rem one sees the stars through it
+  draw_opacity@(g@, 255)
+  draw_text@(g@, 6, 9, "ARROWS FLY", 16777215)
+endwhile
+game_close@(g@)
+end
+
+rem A map of 40 by 20 places that never ends, with so many stars in it.
+sub stars(share, many) local m@, i
+  m@ = tilemap@(g@, "stars/star.png", 12, 12, 40, 20)
+  for i = 1 to many
+    tilemap_set@(m@, 1 + rnd(40), 1 + rnd(20), 1)
+  next
+  tilemap_animate@(m@, 1, 2, 3)
+  tilemap_camera@(tilemap_repeat@(m@, true), share, share)
+endsub
+```
+
+The two maps are made before the ship and have no layer, so they are behind it, the far one behind
+the near one. `examples/swarm.bas` makes its sky this way, and `examples/island.bas` its evening,
+its sea and the light of its lighthouse.
+
 ## Give it to somebody
 
 ```

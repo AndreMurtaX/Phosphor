@@ -29,7 +29,6 @@ const RED = 6048767
 const PACE = 85                              : rem pixels a second
 
 rem The tiles a program has to know.
-const WAVES = 10                             : rem the sea has two pictures, this one and SEA
 const SEA = 17                               : rem from here to 32, with a shore on some sides
 const CAVE_IN = 79                           : rem 79 and 80
 const CAVE_OUT = 81
@@ -64,8 +63,11 @@ item@ = hidden@("items", 16, 16)
 rem As large as this, it covers the window wherever the hero is in it.
 dark@ = sprite_layer@(sprite_scale@(hidden@("dark", 320, 240), 2.6), 5)
 rem Its first corner is a plain dark square: large and thin, it is evening.
+rem With no share of the camera's way it stays in the window.
 evening@ = sprite_layer@(sprite_scale@(hidden@("dark", 8, 8), 44), 4)
-beam@ = sprite_layer@(hidden@("beam", 480, 120), 6)
+sprite_move@(sprite_camera@(evening@, 0, 0), WIDE / 2, HIGH / 2)
+rem Light is added to what it falls on.
+beam@ = sprite_blend@(sprite_layer@(hidden@("beam", 480, 120), 6), "light")
 talk$ = file_readalltext$(game_folder$() + "island/talk.txt")
 if talk$ = "" then
   println "island/talk.txt: it is empty, or not there"
@@ -84,7 +86,7 @@ give_sound@ = sound@(g@, "island/give.wav")
 ouch_sound@ = sound@(g@, "island/ouch.wav")
 light_sound@ = sound@(g@, "island/light.wav")
 music_volume@(g@, 25)
-music_play@(g@, "island/tune.ogg", true)
+music_play@(g@, "island/tune.ogg", true, 3)  : rem grows for three seconds
 
 beings@ = pdim@()
 bag@ = dict@()                               : rem how many of each thing
@@ -93,7 +95,8 @@ met@ = dict@()                               : rem 1 for who was met, 2 for who 
 pages@ = sdim@()                             : rem what is still to be said
 icons@ = pdim@()                             : rem what is in the bag, as it is shown
 for n = 1 to wordcount(THINGS$, " ")
-  arr_push@(icons@, sprite_layer@(sprite_frame@(sprite_copy@(item@), n), 7))
+  icon@ = sprite_frame@(sprite_copy@(item@), n)
+  arr_push@(icons@, sprite_layer@(sprite_camera@(icon@, 0, 0), 7))
   dict_set@(bag@, word$(THINGS$, n, " "), 0)
 next
 randomize()                                  : rem or the hens would always walk alike
@@ -132,7 +135,8 @@ sub enter(name$) local b@, column, row, n
   for n = SEA to SEA + 15
     tilemap_solid@(ground@, n, true)
   next
-  tilemap_solid@(ground@, WAVES, true)
+  rem The open sea has a second picture, the tile before it.
+  tilemap_animate@(ground@, SEA, SEA - 1, 2)
   for n = SEA + 16 to CAVE_IN - 1
     tilemap_solid@(things@, n, true)
   next
@@ -540,16 +544,12 @@ sub show(dt) local x, y, i, n, name$, dusk
   camx = int(max(0, min(columns * TILE - WIDE, x - WIDE / 2)))
   camy = int(max(0, min(rows * TILE - HIGH, y - HIGH / 2)))
   game_camera@(g@, camx, camy)
-  if int(clock * 2) <> tide then
-    tide = int(clock * 2)
-    move_sea()
-  endif
 
   sprite_move@(dark@, sprite_x(hero@), sprite_y(hero@))
   rem It gets darker with everything that is done.
   dusk = helped * 24
   sprite_visible@(evening@, place$ = "island" and dusk > 0)
-  sprite_opacity@(sprite_move@(evening@, camx + WIDE / 2, camy + HIGH / 2), min(130, dusk))
+  sprite_opacity@(evening@, min(130, dusk))
   sprite_visible@(beam@, lit? and place$ = "island")
   sprite_turn@(sprite_move@(beam@, LAMPX, LAMPY), 40 * dt)
 
@@ -558,7 +558,7 @@ sub show(dt) local x, y, i, n, name$, dusk
     name$ = word$(THINGS$, i, " ")
     sprite_visible@(icons@[i], dict_get(bag@, name$) > 0 and not chart?)
     if dict_get(bag@, name$) > 0 then
-      sprite_move@(icons@[i], camx + 14 + n * 22, camy + 14)
+      sprite_move@(icons@[i], 14 + n * 22, 14)
       if dict_get(bag@, name$) > 1 and not chart? then draw_text@(g@, 18 + n * 22, 16, str$(dict_get(bag@, name$)), WHITE)
       n += 1
     endif
@@ -580,21 +580,10 @@ sub show(dt) local x, y, i, n, name$, dusk
   endif
 endsub
 
-rem The open sea that can be seen changes its picture twice a second. A
-rem map of thousands of places costs only what is looked at.
-sub move_sea() local column, row, old, new
-  if place$ <> "island" then return
-  if tide mod 2 = 0 then new = SEA else new = WAVES
-  old = SEA + WAVES - new
-  for row = max(1, column_of(camy)) to min(rows, column_of(camy + HIGH))
-    for column = max(1, column_of(camx)) to min(columns, column_of(camx + WIDE))
-      if tilemap_get(ground@, column, row) = old then tilemap_set@(ground@, column, row, new)
-    next
-  next
-endsub
-
 sub draw_page()
+  draw_opacity@(g@, 220)                     : rem one sees a little through it
   draw_fillrect@(g@, 8, HIGH - 68, WIDE - 16, 60, INK)
+  draw_opacity@(g@, 255)
   draw_rect@(g@, 10, HIGH - 66, WIDE - 20, 56, WHITE)
   draw_text@(g@, 20, HIGH - 58, left$(said$, int(shown)), WHITE)
   if shown >= len(said$) and int(clock * 3) mod 2 = 0 then draw_fillrect@(g@, WIDE - 24, HIGH - 20, 6, 6, GOLD)
@@ -635,7 +624,7 @@ sub draw_chart() local column, row, n, tint, left, top, b@
     for column = 1 to columns
       n = tilemap_get(ground@, column, row)
       tint = 5025375                         : rem grass
-      if n >= SEA or n = WAVES then tint = 13141564
+      if n >= SEA then tint = 13141564
       if n = 4 or n = 7 then tint = 7911640
       if n = 5 or n = 6 then tint = 10147820
       if n = 8 or n = 9 then tint = 6836314

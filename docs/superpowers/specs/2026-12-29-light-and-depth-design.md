@@ -1,6 +1,6 @@
 # Light and depth in 2D games — design
 
-Status: **accepted by the owner on 2026-12-29**, with one remark, under Non-goals; being built. It continues
+Status: **accepted by the owner on 2026-12-29**, with one remark, under Non-goals. **Built** on the branch `light-and-depth`. It continues
 [charts, images and 2D games](2026-12-28-charts-and-games-design.md); what that one decided
 holds here.
 
@@ -115,6 +115,12 @@ Eight new names, and two that exist gain a way to be called; no call that is val
 - 1,000 sprites with three shares cost no more than 5% over today; a sea of moving tiles over the
   whole window keeps 60 steps a second with no card.
 - Three judges and a refuter, as for every production; Windows, Linux, the Mac and the CI.
+
+As built: Swarm's sky and Island's sea, bag, evening and beam use what is new, and are shorter for
+it. The evening itself is still a sprite, now one that stays in the window: the bag and the light
+are sprites too, and a drawing would be in front of them. A tune that begins in so many
+seconds makes the one before fade in the same time, which was not in the list above. 200,000
+sprites cost about 3% more than before.
 
 ## Documentation
 

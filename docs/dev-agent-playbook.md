@@ -1525,6 +1525,23 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · particles, and a gallery of the examples.** Judged in four phases, each against
+  what was written beforehand; the design alone, on paper, took two rounds, and the code after it had
+  one blocker.
+  **What is thrown away is counted too, or takes nothing.** Particles born and dead within a step took
+  room and time and were in no total. Where a loop skips, ask what the skipped ones used up.
+  **Copy it as told, into something that is not like it.** The scenes of `sparks.bas` worked where they
+  were. Copied by their own instructions into another example they lacked two constants, shared a
+  global with it, and stayed behind when its camera moved. Sample code is tested where it will go.
+  **Ask where the reader is.** The gallery was written for those who downloaded the archive, linked and
+  gated, and was not in the archive. `check-crossrefs.py` now follows what the release packs.
+  **A test near its time limit is failing already.** `07_sound` took 19 of its 20 seconds, and passed on
+  every quiet machine. Time the tests when one is added; at half of the limit it is split.
+  **A time is not measured in steps.** A sum of whole steps says how long the steps were. The check
+  that a piece of 25 ms is heard passed at 33 and failed at 26, and was wrong both times.
+  **A harness that ran nothing prints nothing.** A mutation run called the wrong `bash` and showed four
+  empty lines, which read like four survivors. Print what passed as well as what failed.
+
 - **2026-12-29 · light and depth in games, and two games more.** One blocker and three majors,
   all in what was new, and nothing that used to work.
   **A thing that takes time can be interrupted by itself.** Every fade was tested from rest. The

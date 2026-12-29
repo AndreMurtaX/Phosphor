@@ -100,7 +100,7 @@ rem --- fireworks ----------------------------------------------------
 rem Before the loop:   works@ = make_fireworks@()
 rem At every step:     fly_rocket(works@, game_delta(g@))
 rem A rocket is only a place that rises: its tail is what is seen of it.
-rem To end it:         put_out(works@.sources@)
+rem To end it:         put_out(works@.sources@), and fly_rocket no more
 rem With the mouse button held, the rockets go up where the mouse is.
 rem They fly in the window, wherever a camera is.
 type fireworks
@@ -251,6 +251,7 @@ sub draw_fountain(fountain@, x, y)
 endsub
 
 rem --- any of them, to end it ---------------------------------------
+rem What is written at every step is then not said any more.
 sub put_out(all@) local p@
   for each p@ in all@
     particles_free@(p@)

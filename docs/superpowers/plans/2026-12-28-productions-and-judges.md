@@ -187,3 +187,30 @@ against a model of the judge's own; light and shade against the arithmetic in 42
 All are corrected, each with a check, and no judge has read these corrections. A card rounds a
 place with a fraction otherwise than SDL's own drawing without one, so the box is compared with
 the solid one on four kinds of card as well.
+
+## Particles and the gallery, 2026-12-29
+
+Four phases, each with what makes it done written before it, and judged until nothing serious stood:
+judges, one who tries to refute them, a builder who corrects, and one more judge for the corrections.
+
+**1. The design: a pass after two rounds**, on paper, before any code.
+
+**2. The library: a pass after two rounds.** One blocker: a fast flow of particles that live a hundredth of
+a second gave none at all, for those already dead took the room of the living. Three majors: the
+same dead were worked on and not counted, so that a step took 10 seconds against a limit of one; a dot of
+2 pixels was a square in a window four times as large; and spin and other rules could be broken with
+the test green. Clean: 375 random scenes against sprites placed by the judge's own arithmetic, and 400
+old programs, 2,400 pictures, the same bytes. The second round left four rules without a check; they have
+one, seen to fail.
+
+**3 and 4. The examples and the gallery: a pass after three rounds.** Five majors: the header of `sparks.bas`
+said how to copy a scene and left out half of what it needs; the gallery was not in the archives of a
+release, where its readers are; it said that a chart can be printed, and it cannot; and its gate died of
+a letter it could not write. The second round copied the scenes into `swarm.bas` and `cave.bas` and found
+two more: a variable called `rest` that both had, and logs left behind by a camera. The third found
+one minor thing, a sentence. A program played Swarm to its end, and all 19 first changes of the
+gallery were made and run where no window is needed.
+
+**By the way**: GitHub's Mac, which seldom has a machine to give, had one, and a check of a short MP3
+failed there. It added the length of the steps in which something was heard, and one step of 26 ms held it
+all. What is heard is measured now.

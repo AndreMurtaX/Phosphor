@@ -1,6 +1,7 @@
 # Particles, and a gallery of the examples — design
 
-Status: **to be built on the branch `particles`**, by the owner's word of 2026-12-29: go on alone to
+Status: **built on the branch `particles`**, every phase judged
+([the rounds](../plans/2026-12-28-productions-and-judges.md)), by the owner's word of 2026-12-29: go on alone to
 the end, each phase judged by rules written before it. It continues
 [light and depth](2026-12-29-light-and-depth-design.md); what the earlier designs decided holds
 here.

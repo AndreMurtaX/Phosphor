@@ -164,7 +164,8 @@ assert_int(game_clearerror(), 1, "no such game")
 rem ----- damaged files --------------------------------------------------------------
 sound_stop@(s@)
 music_play@(g@, "tests/games/tone.wav", true)
-for i = 1 to 6
+for i = 1 to 7
+  if i = 7 then n$ = "noise.bin"
   if i = 5 then n$ = "tag_hurt.ogg"
   if i = 6 then n$ = "tag_nobody.wav"
   if i = 1 then n$ = "nobody.wav"
@@ -185,19 +186,29 @@ sound_play@(sound@(g@, "tests/games/list.wav"))
 assert_int(game_error(), 0, "a damaged list of loops: " + game_errmsg$())
 listen@(g@, 20)
 rem Nor in an OGG: this one says for ever, by nothing.
-for i = 1 to 6
+for i = 1 to 9
+  if i = 7 then n$ = "ape.ogg"
+  if i = 8 then n$ = "inside.wav"
+  if i = 9 then n$ = "open.ogg"
   if i = 1 then n$ = "loops.ogg"
   if i = 2 then n$ = "tag_tone.ogg"
   if i = 3 then n$ = "after.ogg"
   if i = 4 then n$ = "middle.mp3"
   if i = 5 then n$ = "double.wav"
-  if i = 6 then n$ = "nowhere.wav"
+  if i = 6 then n$ = "click.mp3"
   music_play@(g@, "tests/games/" + n$, false)
   assert_int(game_error(), 0, game_errmsg$())
   h@ = listen@(g@, 20)
   assert_true(h@.left > 0.45 and h@.left < 0.6, n$ + " is heard: " + str$(h@.left))
   assert_false(music_playing?(g@), n$ + " ends")
 next
+rem Four channels, and what sounds is in the last two.
+music_play@(g@, "tests/games/four.wav", false)
+h@ = listen@(g@, 20)
+music_play@(g@, "tests/games/nowhere.wav", false)
+k@ = listen@(g@, 20)
+assert_true(h@.left > 0.2, "heard, with nothing said of loudspeakers")
+assert_eq(k@.left, h@.left, "and as loud when they are said to be none")
 rem The end of one with 64 bits was once no number at all.
 music_play@(g@, "tests/games/double.wav", false)
 n$ = ""

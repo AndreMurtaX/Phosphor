@@ -22,7 +22,13 @@ tag_nobody.wav  is a sound.
 tag_tone.ogg
 loops.ogg       tone.ogg with comments that tell it to loop for ever, by 0 samples.
 double.wav      a sine of half height in 64-bit samples, as numpy writes them, one channel.
-nowhere.wav     tone.wav, twice, with its channels given to no loudspeaker.
+nowhere.wav     tone.wav in the last two channels of four, given to no loudspeaker, and
+four.wav        the same with nothing said of loudspeakers.
+click.mp3       the first three pieces of tone.mp3 and a tag after them.
+ape.ogg         tone.ogg behind an APE tag.
+inside.wav      tone.mp3 in a WAV.
+open.ogg        tone.ogg without the mark of its last page.
+noise.bin       no sound, but forty times in it what begins a piece of an MP3 of no stated length.
 middle.mp3      tone.mp3 from the middle of its first piece.
 after.ogg       tone.ogg with a tag after its end.
 """
@@ -130,5 +136,38 @@ def wav(name, form, samples):
 
 
 wav('double.wav', struct.pack('<HHIIHH', 3, 1, 22050, 22050 * 8, 8, 64), struct.pack('<4410d', *[0.5 * math.sin(2 * math.pi * 500 * i / 22050) for i in range(4410)]))
-wav('nowhere.wav', struct.pack('<HHIIHHHHI', 0xfffe, 2, RATE, RATE * 4, 4, 16, 22, 16, 0) +
-    bytes.fromhex('0100000000001000800000aa00389b71'), struct.pack('<%dh' % (FRAMES * 2), *[v for s in square for v in (s, s)]))
+four = struct.pack('<%dh' % (FRAMES * 4), *[v for s in square for v in (0, 0, s, s)])
+wav('nowhere.wav', struct.pack('<HHIIHHHHI', 0xfffe, 4, RATE, RATE * 8, 8, 16, 22, 16, 0) +
+    bytes.fromhex('0100000000001000800000aa00389b71'), four)
+wav('four.wav', struct.pack('<HHIIHH', 1, 4, RATE, RATE * 8, 8, 16), four)
+with open(os.path.join(HERE, 'tone.mp3'), 'rb') as f:
+    mp3 = f.read()
+wav('inside.wav', struct.pack('<HHIIHHH', 0x55, 1, RATE, 16000, 1, 0, 0), mp3 + bytes(len(mp3) % 2))
+
+
+def pieces(data, count):
+    """Of layer 3, MPEG 1, 48 kHz, which is what soundfile writes for tone.mp3."""
+    at = 0
+    for _ in range(count):
+        assert data[at] == 0xff and data[at + 1] & 0xfe == 0xfa and data[at + 2] & 0x0c == 4
+        kilobits = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)[data[at + 2] >> 4]
+        at += 144 * kilobits // 48 + (data[at + 2] >> 1 & 1)
+    return data[:at]
+
+
+damage('tone.mp3', 'click.mp3', lambda data: pieces(data, 3) + b'TAG' + bytes(125))
+damage('tone.ogg', 'ape.ogg', lambda data: b'APETAGEX' + struct.pack('<IIII8x', 2000, 0, 0, 1 << 31) + data)
+damage('tone.mp3', 'noise.bin', lambda data: b'MZ' + bytes(98) + b''.join(
+    b'\xff\xfb\x04\xc0' + bytes((i * j * 7 + i) % 251 for i in range(200)) for j in range(40)))
+
+
+def opened(data):
+    start = data.rindex(b'OggS')
+    page = data[start:]
+    page[5] &= 0xfb
+    page[22:26] = bytes(4)
+    page[22:26] = struct.pack('<I', ogg_sum(page))
+    return data[:start] + page
+
+
+damage('tone.ogg', 'open.ogg', opened)

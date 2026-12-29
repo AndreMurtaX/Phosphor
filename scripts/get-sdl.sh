@@ -68,7 +68,18 @@ else
     "$CMAKE" --install "$to" --strip >> "$to.log" 2>&1 ||
       { tail -20 "$to.log" >&2; echo "$src did not build: $work/$to.log" >&2; exit 1; }
   }
-  build "SDL3-$SDL" build-sdl -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+  # A part of X11 whose headers are missing stops SDL's configuration, which names the
+  # option that leaves it out. A game does without it, so here it is left out and said.
+  without=()
+  while [ -z "${SDL_ALL:-}" ] && [ "${#without[@]}" -lt 12 ]; do
+    "$CMAKE" -S "SDL3-$SDL" -B build-sdl -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+      ${without[@]+"${without[@]}"} > build-sdl.log 2>&1 && break
+    option="$(sed -n 's/.*configure with \(-DSDL_X11_[A-Z0-9_]*=OFF\).*/\1/p' build-sdl.log | head -1)"
+    [ -n "$option" ] || break
+    echo "SDL is built with $option: its headers are not here (docs/building.md)" >&2
+    without+=("$option")
+  done
+  build "SDL3-$SDL" build-sdl -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF ${without[@]+"${without[@]}"}
   # A driver whose headers are missing is left out without a word, and a game made
   # with this library is then silent, or finds no Wayland, on somebody else's machine.
   missing=""

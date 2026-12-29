@@ -87,15 +87,20 @@ begin
   { A GIF is ours to read: the widgetset's reader never comes back from one cut short. }
   if IsGifFile(A[1].Str) then
   begin
-    b := BitmapOfFile('picture', A[1].Str, ERR_FILE_NOT_FOUND, ERR_LOAD_FAILED, E);
-    if b = nil then Exit;
-    try
-      if GuiChargeSet(TImage(c), 'picture', GuiObjectBytes(b), E) then
+    { The picture there is gives its room to the one that takes its place, and has it
+      back if none does: each charge below is of room just given up. }
+    held := GuiObjectBytes(TImage(c));
+    GuiCredit(c);
+    b := BitmapOfFile('picture', A[1].Str, ERR_FILE_NOT_FOUND, ERR_LOAD_FAILED, False, E);
+    if b <> nil then
+      try
+        held := GuiObjectBytes(b);
         TImage(c).Picture.Assign(BitmapSource(b));
-    finally
-      GuiCredit(b);
-      b.Free;
-    end;
+      finally
+        GuiCredit(b);
+        b.Free;
+      end;
+    GuiChargeSet(TImage(c), 'picture', held, E2);
     Exit;
   end;
   held := GuiObjectBytes(TImage(c));
@@ -285,7 +290,7 @@ begin
   try
     if IsGifFile(A[1].Str) then                  // as in image_load@
     begin
-      gif := BitmapOfFile('image list entry', A[1].Str, 1, 1, E);
+      gif := BitmapOfFile('image list entry', A[1].Str, 1, 1, False, E);
       if gif = nil then Exit;
       cost.Bytes := 0;                            // gif is on the ledger itself
     end
@@ -332,6 +337,8 @@ begin
     // moment the picture does, whichever way out of this function was taken.
     GuiCredit(pic);
     pic.Free;
+    GuiCredit(gif);
+    gif.Free;
   end;
 end;
 

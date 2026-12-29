@@ -22,8 +22,8 @@ unit PhosphorChartLib;
 interface
 
 uses
-  SysUtils, Classes, Types, Math, Controls, Graphics,
-  TADrawUtils, TAGeometry, TATextElements, TACustomSource, TASources, TAGraph, TACustomSeries, TASeries, TARadialSeries, TAChartUtils, TAChartAxisUtils, TATypes, TALegend,
+  SysUtils, Classes, Types, Math, Controls, Graphics, FPCanvas,
+  TADrawUtils, TADrawerCanvas, TAGeometry, TATextElements, TACustomSource, TASources, TAGraph, TACustomSeries, TASeries, TARadialSeries, TAChartUtils, TAChartAxisUtils, TATypes, TALegend,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore, PhosphorBitmapLib;
 
 procedure RegisterChartFuncs(Reg: TPhosphorRegistry);
@@ -51,7 +51,8 @@ type
     widths, and those of the wider one covered the other's. }
   TBarSeries = class(TASeries.TBarSeries)
   private
-    FHalf, FShift, FReach: Double;        // half a bar, from its value to it, half the room
+    FHalf, FReach: Double;                // half a bar, half the room
+    FBeside, FPlace: Integer;             // how many share the room, and which it is
   public
     constructor Create(AOwner: TComponent); override;
     procedure Draw(ADrawer: IChartDrawer); override;
@@ -60,14 +61,27 @@ type
 
   { Of the points that fall one after the other on one column of pixels, a line and an
     area draw four: the first, the lowest, the highest and the last. The picture is the
-    same. And the line goes to the system in pieces: the time Windows takes for a wide
+    same. And we send the line to the system in pieces: the time Windows takes for a wide
     one grows with the square of its points, and 20,000 took half a minute. }
   TLineSeries = class(TASeries.TLineSeries)
-  protected
-    procedure PrepareGraphPoints(const AExtent: TDoubleRect; AFilterByExtent: Boolean); override;
+  public
+    procedure Draw(ADrawer: IChartDrawer); override;
   end;
 
+  { A slice of nothing has no name: it would lie on another's. }
+  TPieSeries = class(TASeries.TPieSeries)
+  private
+    procedure NameOf(ASeries: TChartSeries; APointIndex, AXIndex, AYIndex: Integer;
+                     var AText: String);
+  public
+    constructor Create(AOwner: TComponent); override;
+  end;
+
+  { Half transparent, by our own hand: TAChart's way turns the whole picture black under
+    gtk2, axes and all. }
   TAreaSeries = class(TASeries.TAreaSeries)
+  private
+    procedure DrawVeiled(ADrawer: IChartDrawer; const ACorners: array of TDoublePoint);
   public
     procedure Draw(ADrawer: IChartDrawer); override;
   end;
@@ -84,6 +98,7 @@ type
     procedure Arrange;
   public
     constructor Create(AOwner: TComponent); override;
+    procedure Apart(ASender: TChartTextElement; const ABox: TRect; var APolygon: TPointArray);
     procedure Paint; override;
   end;
 
@@ -119,14 +134,17 @@ begin
   inherited Create(AOwner);
   FHalf := BARS_WIDTH / 200;
   FReach := 0.5;
+  FBeside := 1;
 end;
 
 function TBarSeries.Extent: TDoubleRect;
 begin
   Result := Source.BasicExtent;
   if IsEmpty() then Exit;
-  Result.a.Y := Min(Result.a.Y, 0);
-  Result.b.Y := Max(Result.b.Y, 0);
+  { Not Min(it, 0): with an integer beside it, the one for Singles is taken, and past
+    3.4e38 a Single is infinite. }
+  if Result.a.Y > 0 then Result.a.Y := 0;
+  if Result.b.Y < 0 then Result.b.Y := 0;
   Result.a.X := Result.a.X - FReach;
   Result.b.X := Result.b.X + FReach;
 end;
@@ -135,14 +153,13 @@ procedure TBarSeries.Draw(ADrawer: IChartDrawer);
 var
   view: TDoubleRect;
   bar: TRect;
-  i: Integer;
-  x, y, slackX, slackY: Double;
+  i, wide, group, edge, shared: Integer;
+  x, y, scale, origin, slackX, slackY, left: Double;
 
-  function Seen(AX, AY: Double): TPoint;
+  function RowOf(AY: Double): Integer;
   begin
-    Result := FChart.GraphToImage(DoublePoint(
-      EnsureRange(AX, view.a.X - slackX, view.b.X + slackX),
-      EnsureRange(AY, view.a.Y - slackY, view.b.Y + slackY)));
+    Result := FChart.GraphToImage(DoublePoint(view.a.X,
+      EnsureRange(AY, view.a.Y - slackY, view.b.Y + slackY))).Y;
   end;
 
 begin
@@ -150,23 +167,35 @@ begin
   view := FChart.CurrentExtent;
   { A little past what is seen, so that an edge out of sight is not drawn in it; and no
     further, since a place has to fit an Integer. }
-  slackX := (view.b.X - view.a.X) / 10;
   slackY := (view.b.Y - view.a.Y) / 10;
+  { The bars that stand together are placed in whole pixels, as one: each the same number
+    of them, and none on another's. }
+  origin := FChart.GraphToImage(view.a).X;
+  scale := (FChart.GraphToImage(view.b).X - origin) / (view.b.X - view.a.X);
+  slackX := FChart.ClipRect.Width / 10 + 10;
+  group := Round(EnsureRange(Abs(FHalf * 2 * FBeside * scale), 1, 1e8));
+  wide := Max(1, group div FBeside);
+  if group >= FBeside then edge := (group - wide * FBeside) div 2 + FPlace * wide
+  else edge := FPlace * group div FBeside;
+  if wide <= 3 then shared := 0 else shared := 1;           // the edge between two
   for i := 0 to Count - 1 do
   begin
-    x := Source[i]^.X + FShift;
+    x := Source[i]^.X;
     y := Source[i]^.Y;
     if IsNan(x) or IsNan(y) or (y = 0) then Continue;
-    if (x + FHalf < view.a.X) or (x - FHalf > view.b.X) then Continue;
-    bar.TopLeft := Seen(x - FHalf, Max(y, 0));
-    bar.BottomRight := Seen(x + FHalf, Min(y, 0));
-    if bar.Right = bar.Left then Inc(bar.Right);
+    left := origin + (x - view.a.X) * scale - Abs(FHalf * FBeside * scale);
+    if (left + edge + wide < FChart.ClipRect.Left - slackX) or
+       (left + edge > FChart.ClipRect.Right + slackX) then Continue;
+    bar.Left := Round(Max(left + edge, FChart.ClipRect.Left - slackX));
+    bar.Right := Round(Min(left + edge + wide, FChart.ClipRect.Right + slackX)) + shared;
+    if y > 0 then begin bar.Top := RowOf(y); bar.Bottom := RowOf(0); end
+    else begin bar.Top := RowOf(0); bar.Bottom := RowOf(y); end;
     if bar.Bottom = bar.Top then Dec(bar.Top);
     ADrawer.Pen := BarPen;
     ADrawer.Brush := BarBrush;
-    if (bar.Right - bar.Left <= 3) or (bar.Bottom - bar.Top <= 3) then
+    if (shared = 0) or (bar.Bottom - bar.Top <= 3) then
       ADrawer.SetPenParams(psSolid, SeriesColor);           // no room for an edge
-    ADrawer.Rectangle(bar.Left, bar.Top, bar.Right + 1, bar.Bottom + 1);
+    ADrawer.Rectangle(bar.Left, bar.Top, bar.Right, bar.Bottom + 1);
   end;
 end;
 
@@ -231,74 +260,227 @@ begin
   Result := True;
 end;
 
-{ An area reads its values again while it draws, so what is thinned is not the list of
-  places, as in a line, but what it reads. }
-procedure TAreaSeries.Draw(ADrawer: IChartDrawer);
+{ A line through APoints, in pieces the system draws at once. One that is not a number
+  is a gap. }
+procedure DrawInPieces(ADrawer: IChartDrawer; const APoints: array of TDoublePoint;
+                       APen: TFPCustomPen; AChart: TAGraph.TChart);
+const
+  PIECE = 100;
 var
-  all, few: TPointsToDraw;
-  thin: TListChartSource;
-  i: Integer;
-begin
-  all := nil;
-  if Active and (Count >= 1000) then
+  some: array of TPoint;
+  a, b: TDoublePoint;
+  i, n: Integer;
+  start, till: TPoint;
+
+  procedure Send;
   begin
-    SetLength(all, Count);
-    for i := 0 to High(all) do all[i] := DoublePoint(Source[i]^.X, Source[i]^.Y);
+    if n > 1 then ADrawer.Polyline(some, 0, n);
+    n := 0;
   end;
-  if (all = nil) or not AllNumbers(all) then
+
+begin
+  ADrawer.SetBrushParams(bsClear, clTAColor);
+  ADrawer.Pen := APen;
+  n := 0;
+  some := nil;
+  SetLength(some, PIECE + 1);
+  for i := 1 to High(APoints) do
+  begin
+    a := APoints[i - 1];
+    b := APoints[i];
+    { This leaves of the two what is in sight: the rest may not even fit an Integer. }
+    if IsNan(a) or IsNan(b) or not LineIntersectsRect(a, b, AChart.CurrentExtent) then Continue;
+    start := AChart.GraphToImage(a);
+    till := AChart.GraphToImage(b);
+    if start = till then Continue;
+    if (n = 0) or (start <> some[n - 1]) then
+    begin
+      Send();
+      some[0] := start;
+      n := 1;
+    end;
+    some[n] := till;
+    Inc(n);
+    if n > PIECE then
+    begin
+      Send();
+      some[0] := till;
+      n := 1;
+    end;
+  end;
+  Send();
+end;
+
+{ What the closed line AEdge has inside, in black. The system's own way with a polygon
+  takes a time that grows with the square of its corners. Here each side changes, on every
+  row it crosses, what is to the right of it. }
+procedure FillInside(ACanvas: TCanvas; const AEdge: array of TDoublePoint; AWidth, AHeight: Integer;
+                     AChart: TAGraph.TChart);
+var
+  turns: array of Boolean;
+  view: TDoubleRect;
+  zero: TPoint;
+  scaleX, scaleY, x1, y1, x2, y2, slope: Double;
+  i, row, col, from: Integer;
+  inside: Boolean;
+
+  procedure Swap(var A, B: Double);
+  var
+    c: Double;
+  begin
+    c := A;
+    A := B;
+    B := c;
+  end;
+
+  function RowOf(AY: Double): Integer;
+  begin
+    Result := Round(EnsureRange(AY, 0.0, Double(AHeight)));
+  end;
+
+begin
+  turns := nil;
+  SetLength(turns, (AWidth + 1) * AHeight);
+  view := AChart.CurrentExtent;
+  zero := AChart.GraphToImage(view.a);
+  scaleX := (AChart.GraphToImage(view.b).X - zero.X) / (view.b.X - view.a.X);
+  scaleY := (AChart.GraphToImage(view.b).Y - zero.Y) / (view.b.Y - view.a.Y);
+  for i := 0 to High(AEdge) do
+  begin
+    x1 := zero.X + (AEdge[i].X - view.a.X) * scaleX;
+    y1 := zero.Y + (AEdge[i].Y - view.a.Y) * scaleY;
+    with AEdge[(i + 1) mod Length(AEdge)] do
+    begin
+      x2 := zero.X + (X - view.a.X) * scaleX;
+      y2 := zero.Y + (Y - view.a.Y) * scaleY;
+    end;
+    if y1 > y2 then begin Swap(x1, x2); Swap(y1, y2); end;
+    if RowOf(y1) = RowOf(y2) then Continue;
+    slope := (x2 - x1) / (y2 - y1);
+    for row := RowOf(y1) to RowOf(y2) - 1 do
+    begin
+      col := Round(EnsureRange(EnsureRange(x1 + (row - y1) * slope, Min(x1, x2), Max(x1, x2)),
+                               0.0, Double(AWidth)));
+      col := row * (AWidth + 1) + col;
+      turns[col] := not turns[col];
+    end;
+  end;
+  ACanvas.Brush.Color := clBlack;
+  for row := 0 to AHeight - 1 do
+  begin
+    inside := False;
+    from := 0;
+    for col := 0 to AWidth do
+      if turns[row * (AWidth + 1) + col] then
+      begin
+        if inside then ACanvas.FillRect(from, row, col, row + 1);
+        inside := not inside;
+        from := col;
+      end;
+  end;
+end;
+
+{ ACorners, closed, is what to draw when it is too much for the system; none is as
+  TAChart draws it. }
+procedure TAreaSeries.DrawVeiled(ADrawer: IChartDrawer; const ACorners: array of TDoublePoint);
+const
+  HALF = 127;
+var
+  there: IChartTCanvasDrawer;
+  shape: TBitmap;
+  pen: IChartDrawer;
+  within: TRect;
+begin
+  within := FChart.ClipRect;
+  if not Supports(ADrawer, IChartTCanvasDrawer, there) or (within.Right < 1) or (within.Bottom < 1) then
   begin
     inherited Draw(ADrawer);
     Exit;
   end;
-  few := Thinned(all, FChart);
-  FChart.DisableRedrawing();
-  thin := TListChartSource.Create(nil);
+  shape := TBitmap.Create;
   try
-    thin.BeginUpdate();
-    for i := 0 to High(few) do thin.Add(few[i].X, few[i].Y);
-    thin.EndUpdate();
-    Source := thin;
+    shape.SetSize(within.Right + 1, within.Bottom + 1);
+    shape.Canvas.Brush.Color := clWhite;
+    shape.Canvas.FillRect(0, 0, shape.Width, shape.Height);
+    pen := TCanvasDrawer.Create(shape.Canvas);
+    pen.SetMonochromeColor(clBlack);
+    if Length(ACorners) = 0 then inherited Draw(pen)
+    else
+    begin
+      FillInside(shape.Canvas, ACorners, shape.Width, shape.Height, FChart);
+      if AreaContourPen.Style <> psClear then DrawInPieces(pen, ACorners, AreaContourPen, FChart);
+    end;
+    pen := nil;
+    DrawVeil(there.Canvas, shape, within, AreaBrush.Color, HALF);
+  finally
+    shape.Free;
+  end;
+end;
+
+procedure TAreaSeries.Draw(ADrawer: IChartDrawer);
+var
+  all: TPointsToDraw;
+  i, n: Integer;
+begin
+  if not Active then Exit;
+  all := nil;
+  if (Count >= 1000) and (ConnectType = ctLine) and (Source.YCount = 1) and
+     not Marks.IsMarkLabelsVisible() then
+  begin
+    SetLength(all, Count);
+    for i := 0 to High(all) do all[i] := DoublePoint(Source[i]^.X, Source[i]^.Y);
+    if AllNumbers(all) then all := Thinned(all, FChart) else all := nil;
+  end;
+  if all <> nil then
+  begin
+    n := Length(all);
+    SetLength(all, n + 3);                             // down to 0 at both ends, and back
+    all[n] := DoublePoint(all[n - 1].X, 0);
+    all[n + 1] := DoublePoint(all[0].X, 0);
+    all[n + 2] := all[0];
+  end;
+  DrawVeiled(ADrawer, all);
+end;
+
+{ Without its line TAChart draws the marks, if there are any, and nothing else. }
+procedure TLineSeries.Draw(ADrawer: IChartDrawer);
+var
+  all: TPointsToDraw;
+  i: Integer;
+begin
+  if not Active or (Count < 2) or (LineType <> ltFromPrevious) or (LinePen.Color = clDefault) then
+  begin
+    inherited Draw(ADrawer);
+    Exit;
+  end;
+  all := nil;
+  SetLength(all, Count);
+  for i := 0 to High(all) do all[i] := DoublePoint(Source[i]^.X, Source[i]^.Y);
+  if AllNumbers(all) then all := Thinned(all, FChart);
+  DrawInPieces(ADrawer, all, LinePen, FChart);
+  if not ShowPoints and not Marks.IsMarkLabelsVisible() then Exit;
+  FChart.DisableRedrawing();
+  try
+    LineType := ltNone;
     inherited Draw(ADrawer);
   finally
-    Source := nil;                                   // its own again
-    thin.Free;
+    LineType := ltFromPrevious;
     FChart.EnableRedrawing();
   end;
 end;
 
-{ A point that is not a number ends a piece, and the last of one is the first of the
-  next, so nothing is missing. Only when nothing but the line is drawn: a mark is found
-  by the place of its point in this list. }
-procedure TLineSeries.PrepareGraphPoints(const AExtent: TDoubleRect; AFilterByExtent: Boolean);
-const
-  PIECE = 100;
-var
-  whole: TPointsToDraw;
-  i, n: Integer;
+// --- pies --------------------------------------------------------------------
+
+constructor TPieSeries.Create(AOwner: TComponent);
 begin
-  whole := nil;
-  inherited PrepareGraphPoints(AExtent, AFilterByExtent);
-  if (Length(FGraphPoints) <= PIECE) or ShowPoints then Exit;
-  if AllNumbers(FGraphPoints) then whole := Thinned(FGraphPoints, FChart)
-  else
-  begin
-    SetLength(whole, Length(FGraphPoints));
-    for i := 0 to High(whole) do whole[i] := FGraphPoints[i];
-  end;
-  SetLength(FGraphPoints, Length(whole) + (Length(whole) div PIECE) * 2);
-  n := 0;
-  for i := 0 to High(whole) do
-  begin
-    if (i > 0) and (i mod PIECE = 0) then
-    begin
-      FGraphPoints[n] := DoublePoint(NaN, NaN);
-      FGraphPoints[n + 1] := whole[i - 1];
-      Inc(n, 2);
-    end;
-    FGraphPoints[n] := whole[i];
-    Inc(n);
-  end;
-  SetLength(FGraphPoints, n);
+  inherited Create(AOwner);
+  OnGetMarkText := @NameOf;
+end;
+
+procedure TPieSeries.NameOf(ASeries: TChartSeries; APointIndex, AXIndex, AYIndex: Integer;
+                            var AText: String);
+begin
+  if Source[APointIndex]^.Y = 0 then AText := '';
 end;
 
 // --- what depends on every series ----------------------------------------------
@@ -307,6 +489,16 @@ constructor TChart.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   FAxes := True;
+end;
+
+{ What a name on the bottom axis takes up, for the one beside it: a space each side. }
+procedure TChart.Apart(ASender: TChartTextElement; const ABox: TRect; var APolygon: TPointArray);
+var
+  box: TRect;
+begin
+  box := ABox;
+  box.Inflate(3, 0);
+  APolygon := TesselateRect(box);
 end;
 
 procedure TChart.Paint;
@@ -390,7 +582,8 @@ begin
     begin
       b := TBarSeries(Series[i]);
       b.FHalf := room * BARS_WIDTH / 200 / n;
-      b.FShift := (2 * k - (n - 1)) * b.FHalf;
+      b.FBeside := n;
+      b.FPlace := k;
       b.FReach := room / 2;
       Inc(k);
     end;
@@ -510,6 +703,7 @@ begin
   c.Legend.ColumnCount := 0;              // as many as fit
   TChartAxisMarks(TChartBasicAxis(c.LeftAxis).Marks).OverlapPolicy := opHideNeighbour;
   TChartAxisMarks(TChartBasicAxis(c.BottomAxis).Marks).OverlapPolicy := opHideNeighbour;
+  TChartAxisMarks(TChartBasicAxis(c.BottomAxis).Marks).OnGetShape := @c.Apart;
   Result := ValHandle(GuiRegister(c, False));
 end;
 
@@ -612,13 +806,13 @@ begin
       TAreaSeries(s).AreaLinesPen.Style := psClear;
       TAreaSeries(s).AreaContourPen.Width := 2;
       TAreaSeries(s).UseZeroLevel := True;
-      TAreaSeries(s).Transparency := 128;
     end;
     ckPie:
     begin
       s := TPieSeries.Create(c);
       TPieSeries(s).EdgePen.Color := clWhite;
       TPieSeries(s).Marks.Style := smsCustom;
+      TPieSeries(s).Marks.OverlapPolicy := opHideNeighbour;
       TPieSeries(s).Marks.Format := '%2:s %1:.0f%%';
       TPieSeries(s).Marks.LabelBrush.Style := bsClear;
       TPieSeries(s).Marks.Frame.Visible := False;
@@ -735,6 +929,34 @@ begin
   if Series(A[0].Hnd, s) then Result := ValInt(s.Count);
 end;
 
+procedure CleanTools(ACanvas: TCanvas);
+var
+  pen: TPen;
+  brush: TBrush;
+  font: TFont;
+begin
+  pen := TPen.Create;
+  brush := TBrush.Create;
+  font := TFont.Create;
+  try
+    {$IFDEF DARWIN}
+    { Its LCL sets how a line ends only for a pen thicker than 1, and it stays so for the
+      thin ones after it. One line nobody sees, outside, with flat ends. }
+    ACanvas.Pen.Assign(pen);
+    ACanvas.Pen.EndCap := pecFlat;
+    ACanvas.Pen.Width := 2;
+    ACanvas.Line(-20, -20, -10, -20);
+    {$ENDIF}
+    ACanvas.Pen.Assign(pen);
+    ACanvas.Brush.Assign(brush);
+    ACanvas.Font.Assign(font);
+  finally
+    pen.Free;
+    brush.Free;
+    font.Free;
+  end;
+end;
+
 { At the bitmap's size, whatever size the control has: a report saves a chart that no
   window ever showed. }
 function f_draw(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -742,6 +964,9 @@ var
   c: TChart;
   o: TObject;
   b: TBitmap;
+  pen: TPen;
+  brush: TBrush;
+  font: TFont;
 begin
   E := NoError();
   Result := A[0];
@@ -751,7 +976,25 @@ begin
   if not BitmapDrawable(b) then Exit;
   if (b.Width < 1) or (b.Height < 1) then Exit;
   c.Arrange();
-  c.PaintOnAuxCanvas(b.Canvas, Types.Rect(0, 0, b.Width, b.Height));
+  { The bitmap's pen, brush and font are the program's: the chart draws with new ones, and
+    they are put back. TAChart does neither. }
+  pen := TPen.Create;
+  brush := TBrush.Create;
+  font := TFont.Create;
+  try
+    pen.Assign(b.Canvas.Pen);
+    brush.Assign(b.Canvas.Brush);
+    font.Assign(b.Canvas.Font);
+    CleanTools(b.Canvas);
+    c.PaintOnAuxCanvas(b.Canvas, Types.Rect(0, 0, b.Width, b.Height));
+  finally
+    b.Canvas.Pen.Assign(pen);
+    b.Canvas.Brush.Assign(brush);
+    b.Canvas.Font.Assign(font);
+    pen.Free;
+    brush.Free;
+    font.Free;
+  end;
 end;
 
 procedure RegisterChartFuncs(Reg: TPhosphorRegistry);

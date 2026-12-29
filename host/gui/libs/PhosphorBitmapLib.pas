@@ -54,6 +54,11 @@ function BitmapSource(B: TBitmap): TBitmap;
 { False, and gui_error 1, when B has transparency and so cannot be drawn on. }
 function BitmapDrawable(B: TBitmap): Boolean;
 
+{ AColor over ACanvas, half transparent as AOpacity says, wherever AShape is dark inside
+  AWithin. The two have one origin. }
+procedure DrawVeil(ACanvas: TCanvas; AShape: TBitmap; const AWithin: TRect; AColor: TColor;
+                   AOpacity: Byte);
+
 { The canvas of any surface canvas_* draws on; False, recorded, when there is none. }
 function GuiSurfaceCanvas(AId: Int64; out C: TCanvas): Boolean;
 
@@ -228,6 +233,51 @@ end;
 function BitmapSource(B: TBitmap): TBitmap;
 begin
   if B is TPhosphorBitmap then Result := TPhosphorBitmap(B).Source() else Result := B;
+end;
+
+procedure DrawVeil(ACanvas: TCanvas; AShape: TBitmap; const AWithin: TRect; AColor: TColor;
+                   AOpacity: Byte);
+var
+  img: TLazIntfImage;
+  veil: TBitmap;
+  x, y: Integer;
+  p: PPixel;
+  dark, any: Boolean;
+begin
+  if not HasPixels(AShape) then Exit;
+  any := False;
+  AColor := ColorToRGB(AColor);
+  img := PixelsOf(AShape);
+  try
+    for y := 0 to img.Height - 1 do
+    begin
+      p := RowOf(img, y);
+      for x := 0 to img.Width - 1 do
+      begin
+        dark := (p^.G < 128) and PtInRect(AWithin, Point(x, y));
+        any := any or dark;
+        p^ := Default(TPixel);
+        if dark then
+        begin
+          p^.R := Red(AColor);
+          p^.G := Green(AColor);
+          p^.B := Blue(AColor);
+          p^.A := AOpacity;
+        end;
+        Inc(p);
+      end;
+    end;
+    if not any then Exit;                // to some widgetsets, all clear is all black
+    veil := TBitmap.Create;
+    try
+      veil.LoadFromIntfImage(img);
+      ACanvas.Draw(0, 0, veil);
+    finally
+      veil.Free;
+    end;
+  finally
+    img.Free;
+  end;
 end;
 
 function BitmapDrawable(B: TBitmap): Boolean;

@@ -23,7 +23,7 @@ interface
 
 uses
   SysUtils, Classes, Types, Math, Controls, Graphics,
-  TADrawUtils, TAGeometry, TATextElements, TACustomSource, TASources, TAGraph, TACustomSeries, TASeries, TARadialSeries, TAChartUtils, TAChartAxisUtils, TATypes, TALegend,
+  TADrawUtils, TADrawerCanvas, TAGeometry, TATextElements, TACustomSource, TASources, TAGraph, TACustomSeries, TASeries, TARadialSeries, TAChartUtils, TAChartAxisUtils, TATypes, TALegend,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore, PhosphorBitmapLib;
 
 procedure RegisterChartFuncs(Reg: TPhosphorRegistry);
@@ -67,7 +67,11 @@ type
     procedure PrepareGraphPoints(const AExtent: TDoubleRect; AFilterByExtent: Boolean); override;
   end;
 
+  { Half transparent, by our own hand: TAChart's way turns the whole picture black under
+    gtk2, axes and all. }
   TAreaSeries = class(TASeries.TAreaSeries)
+  private
+    procedure DrawVeiled(ADrawer: IChartDrawer);
   public
     procedure Draw(ADrawer: IChartDrawer); override;
   end;
@@ -231,6 +235,36 @@ begin
   Result := True;
 end;
 
+procedure TAreaSeries.DrawVeiled(ADrawer: IChartDrawer);
+const
+  HALF = 127;
+var
+  there: IChartTCanvasDrawer;
+  shape: TBitmap;
+  pen: IChartDrawer;
+  within: TRect;
+begin
+  within := FChart.ClipRect;
+  if not Supports(ADrawer, IChartTCanvasDrawer, there) or (within.Right < 1) or (within.Bottom < 1) then
+  begin
+    inherited Draw(ADrawer);
+    Exit;
+  end;
+  shape := TBitmap.Create;
+  try
+    shape.SetSize(within.Right + 1, within.Bottom + 1);
+    shape.Canvas.Brush.Color := clWhite;
+    shape.Canvas.FillRect(0, 0, shape.Width, shape.Height);
+    pen := TCanvasDrawer.Create(shape.Canvas);
+    pen.SetMonochromeColor(clBlack);
+    inherited Draw(pen);
+    pen := nil;
+    DrawVeil(there.Canvas, shape, within, AreaBrush.Color, HALF);
+  finally
+    shape.Free;
+  end;
+end;
+
 { An area reads its values again while it draws, so what is thinned is not the list of
   places, as in a line, but what it reads. }
 procedure TAreaSeries.Draw(ADrawer: IChartDrawer);
@@ -247,7 +281,7 @@ begin
   end;
   if (all = nil) or not AllNumbers(all) then
   begin
-    inherited Draw(ADrawer);
+    DrawVeiled(ADrawer);
     Exit;
   end;
   few := Thinned(all, FChart);
@@ -258,7 +292,7 @@ begin
     for i := 0 to High(few) do thin.Add(few[i].X, few[i].Y);
     thin.EndUpdate();
     Source := thin;
-    inherited Draw(ADrawer);
+    DrawVeiled(ADrawer);
   finally
     Source := nil;                                   // its own again
     thin.Free;
@@ -612,7 +646,6 @@ begin
       TAreaSeries(s).AreaLinesPen.Style := psClear;
       TAreaSeries(s).AreaContourPen.Width := 2;
       TAreaSeries(s).UseZeroLevel := True;
-      TAreaSeries(s).Transparency := 128;
     end;
     ckPie:
     begin

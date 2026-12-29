@@ -275,3 +275,16 @@ assert_eq(picture, once, "the same chart on a used bitmap")
 b@ = other@
 drawn(c@)
 assert_eq(picture, once, "and on a new one")
+
+rem ----- an area lets the grid through, and leaves the rest alone ------------------
+rem Half of $E07D25 (blue, green, red) over white, 127 parts in 255:
+rem 224 -> 239.56, 125 -> 190.25, 37 -> 146.42. Within one, for who rounds and who cuts.
+c@ = chart@(f@)
+series_add@(series_add@(chart_series@(c@, "area", "a"), 1, 10), 2, 10)
+chart_draw@(c@, b@)
+p = bitmap_pixel(b@, 200, 145)
+assert_true(abs(int(p / 65536) - 239.5) <= 1, "blue: " + str$(int(p / 65536)))
+assert_true(abs(int(p / 256) mod 256 - 190) <= 1, "green: " + str$(int(p / 256) mod 256))
+assert_true(abs(p mod 256 - 146) <= 1, "red: " + str$(p mod 256))
+assert_int(bitmap_pixel(b@, 2, 2), white, "white around it")
+assert_true(ink(0, 280, 399, 299) > 30, "and its numbers below")

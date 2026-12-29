@@ -232,6 +232,8 @@ lasts("other_rate.mp3", 0.19)
 lasts("other_kind.mp3", 0.19)
 lasts("two_rates.mp3", 0.38)
 lasts("cut.mp3", 0.38)
+rem A whole file begins with how many pieces it has. Joined to another it says too few.
+lasts("twice.mp3", 0.38)
 rem Four channels, and what sounds is in the last two.
 music_play@(g@, "tests/games/four.wav", false)
 h@ = listen@(g@, 20)

@@ -111,8 +111,8 @@ as large as the game, a sprite of 40 covers 80 pixels. Ask for 80 and say `sprit
 
 | | |
 | --- | --- |
-| drawn | paths, rectangles, circles, ellipses, lines, polygons, groups; what `use` repeats; fill and stroke with colours and with linear and radial gradients; width, dashes, joins and ends of a stroke; opacity; transforms and their origin; `viewBox`, and a drawing inside another; clip paths and masks; a style sheet whose rules name a tag, classes or an id, and what it keeps for a screen (`@media screen`) |
-| left out, and the rest drawn | text, pictures inside the file, filters (soft shadows), patterns, markers, blend modes, animation, scripts, `transform-box`, and rules of a style sheet that name one thing inside another, or stand under any other `@` |
+| drawn | paths, rectangles, circles, ellipses, lines, polygons, groups; what `use` repeats; fill and stroke with colours and with linear and radial gradients; width, dashes, joins and ends of a stroke; opacity; transforms and their origin; `viewBox`, and a drawing inside another; clip paths and masks; a style sheet whose rules name a tag, classes, an id or `:root`, with `!important`, custom properties (`--name`, used by `var`) and `@media` (a light screen, as large as the drawing says it is) |
+| left out, and the rest drawn | text, pictures inside the file, filters (soft shadows), patterns, markers, blend modes, animation, scripts, `transform-box`; in a style, `calc`, `translate:`, `rotate:` and `scale:` outside `transform`, a clip path that is a shape (`circle`), and colours other than names, `#`, `rgb` and `hsl`; rules that name one thing inside another, or say `:not`, `[...]` or any other `@`; elements written inside a `DOCTYPE`; `color-interpolation`; a radial gradient's focus outside its circle, which is moved to its border. A file in UTF-16 is refused |
 
 An editor's "convert text to paths" turns text into something that is drawn. Nothing outside the file is
 read, and no address in it is followed.
@@ -123,6 +123,9 @@ differ clearly), and of the 24 others the ones looked at use something of the se
 stretched by Edge and not here (2026-12-28). A file that is no SVG, or is damaged, is `game_error()` 3. One that would
 take more than some ten seconds to draw, or more than 768 MB of memory at the size asked for,
 **raises**.
+
+Of a colour that is not known here, the one said before it is used: programs write a plain
+colour first and then the rare one.
 
 ### Several images in one picture
 

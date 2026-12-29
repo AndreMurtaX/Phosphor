@@ -396,6 +396,7 @@ const
      (32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256),       // 2, layer 1
      (8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160));           // 2, layers 2 and 3
   LOOK = 65536;
+  OFFSETS: array[0..3] of Integer = (32, 17, 9, 32);
 var
   p: PByte;
   size, at, next: Int64;
@@ -447,6 +448,62 @@ var
   begin
     Result := (Long(APlace) > 0) and ((p[APlace + 1] xor p[AOther + 1]) and $FE = 0) and
               ((p[APlace + 2] xor p[AOther + 2]) and $0C = 0);
+  end;
+
+  { How many pieces follow, as the first one of a file may say; it holds no sound. 0: this one
+    is not of that kind. }
+  function Counted(APlace: Int64): Int64;
+  var
+    k: Integer;
+    at_: Int64;
+  begin
+    Result := 0;
+    for k := 0 to 7 do
+    begin
+      { Behind what a piece of its kind has first: 32, 17 or 9 bytes, and 2 of a checksum. }
+      at_ := APlace + 4 + OFFSETS[k and 3] + (k shr 2) * 2;
+      if at_ + 18 > size then Continue;
+      if CompareMem(p + at_, PAnsiChar('Xing'), 4) or CompareMem(p + at_, PAnsiChar('Info'), 4) then
+      begin
+        if p[at_ + 7] and 1 = 0 then Exit(High(Int64));
+        Exit(1 + BEtoN(PLongWord(p + at_ + 8)^));
+      end;
+      if CompareMem(p + at_, PAnsiChar('VBRI'), 4) then
+        Exit(1 + BEtoN(PLongWord(p + at_ + 14)^));
+    end;
+  end;
+
+  { A file that begins with its count, joined to another: the reader stops at that count, and
+    what follows is never heard. If there are more pieces than it says, all counts are taken
+    out. The end is answered. }
+  function Uncounted(AFrom, ATill: Int64): Int64;
+  var
+    says, look: Int64;
+    n, long_: Integer;
+  begin
+    Result := ATill;
+    says := Counted(AFrom);
+    if says = 0 then Exit;
+    n := 0;
+    look := AFrom;
+    while (look < ATill) and (Long(look) > 0) do
+    begin
+      look := look + Long(look);
+      Inc(n);
+    end;
+    if n <= says + 1 then Exit;
+    Result := AFrom;
+    look := AFrom;
+    while (look < ATill) and (Long(look) > 0) do
+    begin
+      long_ := Min(Long(look), ATill - look);
+      if Counted(look) = 0 then
+      begin
+        if Result <> look then Move(p[look], p[Result], long_);
+        Result := Result + long_;
+      end;
+      look := look + long_;
+    end;
   end;
 
   { Leaves the pieces of the sound, from AFrom on, and nothing between or after them: the
@@ -539,6 +596,7 @@ var
       if into <> part[i].From then Move(p[part[i].From], p[into], part[i].Till - part[i].From);
       into := into + part[i].Till - part[i].From;
     end;
+    into := Uncounted(AFrom, into);
     SetLength(ABytes, p - PByte(ABytes) + into);
   end;
 

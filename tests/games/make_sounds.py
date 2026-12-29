@@ -34,6 +34,8 @@ short_gap.mp3   the first four pieces of tone.mp3, some text, and four more.
 other_rate.mp3  ten silent pieces at 44.1 kHz and then tone.mp3, and
 other_kind.mp3  ten at its own rate, but of the kind that has a checksum, and then tone.mp3.
 two_rates.mp3   tone.mp3, a tag, three silent pieces at 44.1 kHz, and tone.mp3 again.
+twice.mp3       tone.mp3 whole, a tag, and tone.mp3 whole again. Its first piece says how
+                many follow, and there are twice as many.
 cut.mp3         tone.mp3 cut in the middle of its last piece, and tone.mp3 again.
 click.mp3       the first three pieces of tone.mp3 and a tag after them.
 ape.ogg         tone.ogg behind an APE tag.
@@ -180,6 +182,7 @@ damage('tone.mp3', 'gap.mp3', lambda data:
 damage('tone.mp3', 'short_gap.mp3', lambda data: (lambda bare:
        pieces(bare, 4) + b'nothing that sounds' + bare[len(pieces(bare, 4)):len(pieces(bare, 8))])(
        data[len(pieces(data, 1)):]))
+damage('tone.mp3', 'twice.mp3', lambda data: data + b'TAG' + bytes(125) + data)
 damage('tone.mp3', 'cut.mp3', lambda data: data[len(pieces(data, 1)):-60] + data[len(pieces(data, 1)):])
 SILENT_44 = b'\xff\xfb\x90\xc4' + bytes(413)
 SILENT_SUM = b'\xff\xfa\x94\xc4' + bytes(380)

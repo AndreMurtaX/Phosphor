@@ -99,7 +99,9 @@ endsub
 rem --- a level: the map, and the things its numbers stand for ---
 sub load_level() local text$, line$, column, row, n
   text$ = file_readalltext$(game_folder$() + "factory/level" + str$(level) + ".csv")
+  if text$ = "" then stop_with("level" + str$(level) + ".csv", "it is empty, or not there")
   clear_level()
+  game_clearerror()                          : rem a sound that failed is no fault of the map
   line$ = word$(text$, 1, chr$(10))
   rows = 0
   while word$(text$, rows + 1, chr$(10)) <> ""
@@ -112,13 +114,10 @@ sub load_level() local text$, line$, column, row, n
   rem The first map made is the one at the back: the wall far behind.
   wall@ = tilemap@(g@, "factory/tiles.png", TILE, TILE, 60, 24)
   tilemap_load@(wall@, file_readalltext$(game_folder$() + "factory/wall.csv"))
+  if game_error() <> 0 then stop_with("wall.csv", game_errmsg$())
   map@ = tilemap@(g@, "factory/tiles.png", TILE, TILE, columns, rows)
   tilemap_load@(map@, text$)
-  if game_error() <> 0 then
-    println "level" + str$(level) + ".csv: " + game_errmsg$()
-    game_close@(g@)
-    end
-  endif
+  if game_error() <> 0 then stop_with("level" + str$(level) + ".csv", game_errmsg$())
   for n = 1 to 3
     tilemap_solid@(map@, n, true)
   next
@@ -140,6 +139,12 @@ sub load_level() local text$, line$, column, row, n
   climbing? = false
   camx = -1
   said = 0
+endsub
+
+sub stop_with(file$, why$)
+  println file$ + ": " + why$
+  game_close@(g@)
+  end
 endsub
 
 sub clear_level() local t@, s@

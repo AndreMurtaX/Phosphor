@@ -50,6 +50,7 @@ const
   SUBROWS = 8;
   MOST_BYTES = 768 * 1024 * 1024;   // held at once by layers and masks
   MOST_POINTS = 2000000;            // of one shape
+  MOST_ATTRS = 1000;                // of one element
   DEEPEST = 256;                    // elements within elements
   DEEPEST_DRAWN = 320;              // and with what <use> goes into
   LARGEST = 1e12;                   // a number in a file, either way
@@ -80,11 +81,18 @@ type
     procedure Put(const AName, AValue: String);
   end;
 
+  TDeclaration = record
+    Name, Value: String;
+    Important: Boolean;
+  end;
+  TDeclarations = array of TDeclaration;
+
   TRule = record
     Tag, Id: String;
     Cls: array of String;           // each between blanks; it must have them all
+    Root: Boolean;                  // :root, the outermost element
     Weight: Integer;
-    Body: String;
+    Says: TDeclarations;
   end;
 
   TPaintKind = (pkNone, pkColor, pkGradient);
@@ -119,12 +127,15 @@ type
     Smooth: array of Boolean;       // a point inside a curve
     Count: Integer;
     Closed: Boolean;
+    Drawn: Boolean;                 // more than the moveto it begins with
   end;
 
   TPath = class
     Subs: array of TSubPath;
     Count: Integer;
+    Total: Integer;                 // points of them all, and some for each
     Scale: Double;                  // pixels to a unit: how fine a curve is cut
+    function Shown(AIndex: Integer): Boolean;
     procedure Start(AX, AY: Double);
     procedure Add(AX, AY: Double; ASmooth: Boolean);
     procedure Close;
@@ -141,7 +152,7 @@ type
   TGradient = record
     Radial, Ready: Boolean;
     Back: TMatrix;                  // from pixels to the gradient's own space
-    X1, Y1, X2, Y2, R: Double;      // of a radial one: the middle, the focus, the radius
+    X1, Y1, X2, Y2, R, R0: Double;  // of a radial one: the middle, the focus, the radii
     Spread: (spPad, spReflect, spRepeat);
     Table: array[0..255] of TColor4;
     Before: TColor4;                // the first stop's, which another may cover at once
@@ -157,10 +168,14 @@ type
     FSheet: String;
     FRules: array of TRule;
     FRuleCount: Integer;
+    FImportant: Boolean;            // some rule says so
     FMay: TSvgMay;
     FWork, FDone, FHeld: Int64;
     FW, FH: Integer;
+    FClips: Integer;                // clip paths within clip paths, now
+    FWide, FHigh: Double;           // the size the file gives itself
     FPixels: array of Word;         // R G B A, each colour times its opacity
+    FTouched: TRect;                // what of FPixels is not empty: Right and Bottom beyond it
     FEdges: array of TEdge;
     FEdgeCount: Integer;
     FCross: array of TCrossing;
@@ -178,6 +193,9 @@ type
     function Element(ADepth: Integer): TNode;
     procedure ReadSheet;
     procedure ReadRules(const S: String; ADepth: Integer);
+    function OnScreen(const AMedia: String): Boolean;
+    function Declarations(const S: String): TDeclarations;
+    function Filled(const S: String; ANode: TNode; ADepth: Integer; out AGood: Boolean): String;
     procedure Dress(ANode: TNode);
     function ById(const ARef: String): TNode;
     // the shapes
@@ -192,7 +210,8 @@ type
     procedure Row(Y, AFrom, ATo: Integer; const APaint: TPaint; const AGradient: TGradient;
                   AOpacity: Double; const AClip: TMask; var AMask: TMask; AToMask: Boolean);
     function GradientOf(const ARef: String; const M: TMatrix; const ABox: TBox;
-                        const S: TState; out AGradient: TGradient; out AFlat: TPaint): Boolean;
+                        const S: TState; const ABehind: TColor4; out AGradient: TGradient;
+                        out AFlat: TPaint): Boolean;
     function PathOf(ANode: TNode; const S: TState): TPath;
     // the drawing
     procedure Inherit(ANode: TNode; var S: TState);
@@ -205,7 +224,7 @@ type
     procedure DrawSolid(ANode: TNode; S: TState; AShare: Double; ADepth: Integer; AUser: TNode);
     procedure Viewport(ANode, AUser: TNode; const S: TState; out X, Y, W, H: Double);
     procedure Cut(ANode, AUser: TNode; const AOuter: TState; var S: TState; X, Y, W, H: Double; ADepth: Integer);
-    function UsedPlace(ANode: TNode; var S: TState): TNode;
+    function UsedBy(ANode: TNode): TNode;
     procedure BoxOf(ANode, AUser: TNode; S: TState; const ABack: TMatrix; AInk: Boolean;
                     ADepth: Integer; var ABox: TBox);
     procedure BoxInside(ANode, AUser: TNode; const S: TState; const ABack: TMatrix; AInk: Boolean;
@@ -436,6 +455,10 @@ begin
     'in': Result := 96;
     'em', 'rem': Result := AFont;
     'ex': Result := AFont / 2;
+    { Angles, in degrees. }
+    'rad': Result := 180 / Pi;
+    'grad': Result := 0.9;
+    'turn': Result := 360;
   end;
 end;
 
@@ -696,12 +719,13 @@ begin
   end;
 end;
 
-{ A list of transforms, the first of them the last to act. }
-function TransformOf(const S: String): TMatrix;
+{ A list of transforms, the first of them the last to act. AWide and AHigh are what a
+  percentage is of. AGood: all of it was understood. }
+function TransformOf(const S: String; AWide, AHigh, AFont: Double; out AGood: Boolean): TMatrix;
 var
   i, j, k: Integer;
-  word_: String;
-  n: TNumbers;
+  word_, inner: String;
+  n, up: TNumbers;
   m: TMatrix;
   a, c, w: Double;
 
@@ -710,50 +734,80 @@ var
     if AIndex <= High(n) then Result := n[AIndex] else Result := ADefault;
   end;
 
+  function Slope(AAngle: Double): Double;
+  begin
+    Result := Tan(DegToRad(Within(AAngle, -89.9, 89.9)));
+  end;
+
 begin
   Result := Unmoved;
+  AGood := False;
   i := 1;
   while i <= Length(S) do
   begin
     j := i;
     while (j <= Length(S)) and (S[j] <> '(') do Inc(j);
-    if j > Length(S) then Exit;
     word_ := LowerCase(Trim(StringReplace(Copy(S, i, j - i), ',', ' ', [rfReplaceAll])));
+    if j > Length(S) then
+    begin
+      AGood := (word_ = '') or (word_ = 'none');
+      Exit;
+    end;
     k := j;
     while (k <= Length(S)) and (S[k] <> ')') do Inc(k);
-    n := NumbersOf(Copy(S, j + 1, k - j - 1));
+    inner := Copy(S, j + 1, k - j - 1);
+    if Copy(word_, 1, 5) = 'scale' then n := LengthsOf(inner, 1, AFont)
+    else n := LengthsOf(inner, AWide, AFont);
     i := k + 1;
     m := Unmoved;
-    if word_ = 'translate' then m := Matrix(1, 0, 0, 1, N_(0, 0), N_(1, 0))
-    else if word_ = 'scale' then m := Matrix(N_(0, 1), 0, 0, N_(1, N_(0, 1)), 0, 0)
-    else if word_ = 'matrix' then
-    begin
-      if Length(n) = 6 then m := Matrix(n[0], n[1], n[2], n[3], n[4], n[5]);
-    end
-    else if word_ = 'rotate' then
-    begin
-      w := DegToRad(FMod(N_(0, 0), 360.0));
-      a := Sin(w);
-      c := Cos(w);
-      m := Times(Matrix(1, 0, 0, 1, N_(1, 0), N_(2, 0)),
-                 Times(Matrix(c, a, -a, c, 0, 0), Matrix(1, 0, 0, 1, -N_(1, 0), -N_(2, 0))));
-    end
-    else if word_ = 'skewx' then m := Matrix(1, 0, Tan(DegToRad(Within(N_(0, 0), -89.9, 89.9))), 1, 0, 0)
-    else if word_ = 'skewy' then m := Matrix(1, Tan(DegToRad(Within(N_(0, 0), -89.9, 89.9))), 0, 1, 0, 0);
+    if n = nil then Exit;
+    case word_ of
+      'translate', 'translate3d', 'translatey':
+      begin
+        up := LengthsOf(inner, AHigh, AFont);
+        if word_ = 'translatey' then m.F := up[0]
+        else
+        begin
+          m.E := n[0];
+          if Length(up) > 1 then m.F := up[1];
+        end;
+      end;
+      'translatex': m.E := n[0];
+      'scale', 'scale3d': m := Matrix(n[0], 0, 0, N_(1, n[0]), 0, 0);
+      'scalex': m.A := n[0];
+      'scaley': m.D := n[0];
+      'matrix': if Length(n) = 6 then m := Matrix(n[0], n[1], n[2], n[3], n[4], n[5]) else Exit;
+      'rotate', 'rotatez':
+      begin
+        w := DegToRad(FMod(n[0], 360.0));
+        a := Sin(w);
+        c := Cos(w);
+        m := Times(Matrix(1, 0, 0, 1, N_(1, 0), N_(2, 0)),
+                   Times(Matrix(c, a, -a, c, 0, 0), Matrix(1, 0, 0, 1, -N_(1, 0), -N_(2, 0))));
+      end;
+      'skewx': m.C := Slope(n[0]);
+      'skewy': m.B := Slope(n[0]);
+      'skew': m := Matrix(1, Slope(N_(1, 0)), Slope(n[0]), 1, 0, 0);
+    else
+      Exit;
+    end;
     Result := Times(Result, m);
   end;
+  AGood := True;
 end;
 
-{ The transform of ANode, round the place its transform-origin names. }
+{ The transform of ANode, round the place its transform-origin names; the outermost element
+  turns round its middle if it names none. }
 function TransformAt(ANode: TNode; const S: TState): TMatrix;
 var
   origin, one: String;
   place: array[0..1] of Double;
   i, k: Integer;
+  good: Boolean;
 begin
-  Result := TransformOf(ANode.Get('transform'));
+  Result := TransformOf(ANode.Get('transform'), S.ViewW, S.ViewH, S.FontSize, good);
   origin := Trim(LowerCase(ANode.Get('transform-origin')));
-  if origin = '' then Exit;
+  if (origin = '') and (ANode.Above <> nil) then Exit;
   place[0] := S.ViewW / 2;
   place[1] := S.ViewH / 2;
   k := 0;
@@ -780,25 +834,37 @@ end;
 
 procedure TPath.Start(AX, AY: Double);
 begin
+  { A moveto right after another takes its place. }
+  if (Count > 0) and not Shown(Count - 1) then Dec(Count);
   if Count > High(Subs) then SetLength(Subs, Count * 2 + 4);
   Subs[Count] := Default(TSubPath);
   Inc(Count);
+  Inc(Total, 4);
   Add(AX, AY, False);
+  Subs[Count - 1].Drawn := False;
+end;
+
+{ A moveto alone draws nothing, not even the round end of a line. }
+function TPath.Shown(AIndex: Integer): Boolean;
+begin
+  Result := Subs[AIndex].Drawn or Subs[AIndex].Closed;
 end;
 
 procedure TPath.Add(AX, AY: Double; ASmooth: Boolean);
 begin
+  if Total >= MOST_POINTS then TooMuch();
+  Inc(Total);
   with Subs[Count - 1] do
   begin
-    if Count >= MOST_POINTS then TooMuch();
     if Count > High(Pts) then
     begin
-      SetLength(Pts, Count * 2 + 8);
+      SetLength(Pts, Count * 2 + 4);
       SetLength(Smooth, Length(Pts));
     end;
     Pts[Count] := Pt(AX, AY);
     Smooth[Count] := ASmooth;
     Inc(Count);
+    Drawn := True;
   end;
 end;
 
@@ -895,7 +961,8 @@ var
 begin
   Result := Default(TBox);
   for i := 0 to Count - 1 do
-    for j := 0 to Subs[i].Count - 1 do Stretch(Result, Subs[i].Pts[j].X, Subs[i].Pts[j].Y);
+    if Shown(i) then
+      for j := 0 to Subs[i].Count - 1 do Stretch(Result, Subs[i].Pts[j].X, Subs[i].Pts[j].Y);
 end;
 
 { The "d" of a path. What it means ends at the first mistake, and that much is drawn. }
@@ -1151,7 +1218,7 @@ procedure TSvg.Hold(ABytes: Int64);
 begin
   FHeld := FHeld + ABytes;
   if FHeld > MOST_BYTES then
-    raise EPictureRefused.Create('the drawing asks for too much memory at that size');
+    raise EPictureRefused.Create('the drawing asks for too much memory');
 end;
 
 function TSvg.Peek(const AText: String): Boolean;
@@ -1303,12 +1370,14 @@ function TSvg.Element(ADepth: Integer): TNode;
 var
   n, close_: String;
   q: Char;
-  from, used, i: Integer;
+  from, used, link: Integer;
   attrs: array of TAttr;
   kid: TNode;
+  media: String;
 
   procedure Put(const AName, AValue: String);
   begin
+    if used >= MOST_ATTRS then TooMuch();
     if used > High(attrs) then SetLength(attrs, used * 2 + 8);
     attrs[used].Name := AName;
     attrs[used].Value := AValue;
@@ -1330,6 +1399,7 @@ begin
     Result.Name := Bare(close_);
     attrs := nil;
     used := 0;
+    link := -1;
     while True do
     begin
       Blank();
@@ -1349,16 +1419,19 @@ begin
       if Pos(':', n) = 0 then
       begin
         { It wins over the older xlink:href, wherever each is written. }
-        if n = 'href' then
-          for i := 0 to used - 1 do if attrs[i].Name = 'href' then attrs[i].Name := '';
+        if (n = 'href') and (link >= 0) then attrs[link].Name := '';
         Put(n, Decoded(Copy(FText, from, FAt - from)));
       end
       else if (Bare(n) = 'href') and (Copy(n, 1, 6) <> 'xmlns:') then
+      begin
+        link := used;
         Put('href', Decoded(Copy(FText, from, FAt - from)));
+      end;
       Inc(FAt);
     end;
     SetLength(attrs, used);
     Result.Attrs := attrs;
+    Hold(200 + used * 64);
     { Of two with one name, the first. }
     if Result.Has('id') and not FIds.Find(Result.Get('id'), from) then
     begin
@@ -1403,106 +1476,355 @@ begin
         Inc(Result.KidCount);
       end;
     end;
-    if Result.Name = 'style' then FSheet := FSheet + Result.Text + LineEnding;
+    if (Result.Name = 'style') and (LowerCase(Result.Get('type', 'text/css')) = 'text/css') then
+    begin
+      media := Trim(Result.Get('media'));
+      if media = '' then FSheet := FSheet + Result.Text + LineEnding
+      else FSheet := FSheet + '@media ' + media + '{' + Result.Text + '}' + LineEnding;
+    end;
   except
     Result.Free;
     raise;
   end;
 end;
 
+// --- the style sheet --------------------------------------------------------------
+
+{ Past what begins at AAt: a text between quotes, what stands between brackets, or one
+  character. In them a semicolon or a brace ends nothing: url(https://x?a;b). }
+procedure Past(const S: String; var AAt: Integer);
+var
+  q: Char;
+  open_: Integer;
+begin
+  open_ := 0;
+  repeat
+    q := S[AAt];
+    Inc(AAt);
+    case q of
+      '\': Inc(AAt);
+      '(': Inc(open_);
+      ')': if open_ > 0 then Dec(open_);
+      '"', '''':
+      begin
+        while (AAt <= Length(S)) and (S[AAt] <> q) do
+        begin
+          if S[AAt] = '\' then Inc(AAt);
+          Inc(AAt);
+        end;
+        Inc(AAt);
+      end;
+    end;
+  until (open_ = 0) or (AAt > Length(S));
+end;
+
+{ And past a block, AAt at what follows the brace that opens it. }
+procedure PastBlock(const S: String; var AAt: Integer);
+var
+  open_: Integer;
+begin
+  open_ := 1;
+  while (AAt <= Length(S)) and (open_ > 0) do
+  begin
+    if S[AAt] = '{' then Inc(open_) else if S[AAt] = '}' then Dec(open_);
+    Past(S, AAt);
+  end;
+end;
+
+{ Without its comments. What looks like one between quotes is text. }
+function Uncommented(const S: String): String;
+var
+  i, from, n: Integer;
+  q: Char;
+begin
+  if Pos('/*', S) = 0 then Exit(S);
+  Result := '';
+  SetLength(Result, Length(S));
+  n := 0;
+  i := 1;
+  while i <= Length(S) do
+  begin
+    if (S[i] = '/') and (i < Length(S)) and (S[i + 1] = '*') then
+    begin
+      i := Pos('*/', S, i + 2);
+      if i = 0 then Break;
+      i := i + 2;
+      Inc(n);
+      Result[n] := ' ';
+      Continue;
+    end;
+    from := i;
+    q := S[i];
+    Inc(i);
+    if q in ['"', ''''] then
+    begin
+      while (i <= Length(S)) and (S[i] <> q) and (S[i] <> #10) do Inc(i);
+      if i <= Length(S) then Inc(i);
+    end;
+    Move(S[from], Result[n + 1], i - from);
+    n := n + i - from;
+  end;
+  SetLength(Result, n);
+end;
+
+{ The commas that stand outside brackets and quotes part it. }
+procedure Parted(const S: String; AList: TStringList);
+var
+  i, from: Integer;
+begin
+  AList.Clear;
+  from := 1;
+  i := 1;
+  while i <= Length(S) do
+    if S[i] = ',' then
+    begin
+      AList.Add(Trim(Copy(S, from, i - from)));
+      Inc(i);
+      from := i;
+    end
+    else Past(S, i);
+  AList.Add(Trim(Copy(S, from, MaxInt)));
+end;
+
+{ Is the value one that ANamed can have, and one that is known here? One that is not leaves
+  what was said before: that is why a program writes a plain colour, and then a rare one. }
+function Meant(const AName, AValue: String): Boolean;
+var
+  v: String;
+  c: TColor4;
+  x: Double;
+  at: Integer;
+begin
+  v := LowerCase(AValue);
+  if (v = '') then Exit(False);
+  if (v = 'inherit') or (Pos('var(', v) > 0) then Exit(True);
+  case AName of
+    'fill', 'stroke':
+      Result := (v = 'none') or (Copy(v, 1, 4) = 'url(') or ColorOf(v, Black, c);
+    'color', 'stop-color': Result := ColorOf(v, Black, c);
+    'fill-rule', 'clip-rule': Result := (v = 'nonzero') or (v = 'evenodd');
+    'stroke-linecap': Result := (v = 'butt') or (v = 'round') or (v = 'square');
+    'stroke-linejoin': Result := (v = 'miter') or (v = 'round') or (v = 'bevel');
+    'visibility': Result := (v = 'visible') or (v = 'hidden') or (v = 'collapse');
+    'clip-path', 'mask': Result := (v = 'none') or (Copy(v, 1, 4) = 'url(');
+    'transform': TransformOf(v, 1, 1, 16, Result);
+    'transform-origin', 'display', 'overflow', 'paint-order', 'vector-effect', 'mask-type':
+      Result := True;
+    'opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'stroke-miterlimit',
+    'stroke-dashoffset', 'stroke-width', 'stroke-dasharray', 'font-size',
+    'x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry':
+    begin
+      if (v = 'none') and (AName = 'stroke-dasharray') then Exit(True);
+      if (v = 'auto') and ((AName = 'rx') or (AName = 'ry')) then Exit(True);
+      at := 1;
+      Result := NextNumber(v, at, x);
+      if not Result or (AName = 'stroke-dasharray') then Exit;
+      v := Trim(Copy(v, at, 8));
+      Result := (v = '') or (v = 'px') or (UnitOf(v, 50, 10) <> 1) and (v <> 'rad') and
+                (v <> 'grad') and (v <> 'turn');
+      if (x < 0) and (AName <> 'stroke-dashoffset') and (AName <> 'x') and (AName <> 'y') and
+         (AName <> 'cx') and (AName <> 'cy') and (Pos('opacity', AName) = 0) then Result := False;
+    end;
+  else
+    Result := Copy(AName, 1, 2) = '--';
+  end;
+end;
+
+{ What a property is when nothing was said of it. }
+function Initially(const AName: String): String;
+begin
+  case AName of
+    'fill', 'color', 'stop-color': Result := 'black';
+    'stroke', 'clip-path', 'mask', 'transform', 'stroke-dasharray': Result := 'none';
+    'fill-rule', 'clip-rule': Result := 'nonzero';
+    'stroke-linecap': Result := 'butt';
+    'stroke-linejoin': Result := 'miter';
+    'visibility', 'overflow': Result := 'visible';
+    'display': Result := 'inline';
+    'stroke-dashoffset': Result := '0';
+    'stroke-miterlimit': Result := '4';
+    'font-size': Result := '16px';
+    'opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'stroke-width': Result := '1';
+  else
+    Result := '';
+  end;
+end;
+
+{ name: value; name: value !important; ... }
+function TSvg.Declarations(const S: String): TDeclarations;
+var
+  i, from, colon, n, mark: Integer;
+  one: TDeclaration;
+begin
+  Result := nil;
+  Spend(Length(S));
+  n := 0;
+  i := 1;
+  while i <= Length(S) do
+  begin
+    from := i;
+    colon := 0;
+    while (i <= Length(S)) and (S[i] <> ';') and (S[i] <> '{') do
+    begin
+      if (S[i] = ':') and (colon = 0) then colon := i;
+      Past(S, i);
+    end;
+    if (i <= Length(S)) and (S[i] = '{') then                // a rule within a rule
+    begin
+      Inc(i);
+      PastBlock(S, i);
+      Continue;
+    end;
+    Inc(i);
+    if colon = 0 then Continue;
+    one.Name := Trim(Copy(S, from, colon - from));
+    if Copy(one.Name, 1, 2) <> '--' then one.Name := LowerCase(one.Name);
+    one.Value := Trim(Copy(S, colon + 1, i - colon - 2));
+    one.Important := False;
+    mark := RPos('!', one.Value);
+    if (mark > 0) and (LowerCase(Trim(Copy(one.Value, mark + 1, 12))) = 'important') then
+    begin
+      one.Important := True;
+      one.Value := TrimRight(Copy(one.Value, 1, mark - 1));
+    end;
+    case LowerCase(one.Value) of
+      'initial': one.Value := Initially(one.Name);
+      'unset', 'revert', 'revert-layer': one.Value := 'inherit';
+    end;
+    Spend(40);
+    if (one.Name = 'd') and (LowerCase(Copy(one.Value, 1, 5)) = 'path(') then
+      one.Value := ExtractWord(2, one.Value, ['"', ''''])
+    else if not Meant(one.Name, one.Value) then Continue;
+    if n > High(Result) then SetLength(Result, n * 2 + 4);
+    Result[n] := one;
+    Inc(n);
+  end;
+  SetLength(Result, n);
+end;
+
+{ Is it for a screen, a light one, as large as the drawing? }
+function TSvg.OnScreen(const AMedia: String): Boolean;
+var
+  one, part: String;
+  list: TStringList;
+  not_, good: Boolean;
+  i: Integer;
+  w, h: Double;
+
+  function Feature(const S: String): Boolean;
+  var
+    colon: Integer;
+    name_, value: String;
+    x: Double;
+  begin
+    colon := Pos(':', S);
+    if colon = 0 then Exit(False);
+    name_ := Trim(Copy(S, 1, colon - 1));
+    value := Trim(Copy(S, colon + 1, MaxInt));
+    x := LengthOf(value, 1, 16, 0);
+    case name_ of
+      'min-width': Result := w >= x;
+      'max-width': Result := w <= x;
+      'min-height': Result := h >= x;
+      'max-height': Result := h <= x;
+      'prefers-color-scheme': Result := value = 'light';
+    else
+      Result := False;
+    end;
+  end;
+
+begin
+  Size(w, h);
+  one := LowerCase(AMedia);
+  for i := 1 to Length(one) do if one[i] < ' ' then one[i] := ' ';
+  if Trim(one) = '' then Exit(True);
+  Result := False;
+  if Length(one) > 1000 then Exit;
+  list := TStringList.Create;
+  try
+    Parted(one, list);
+    for i := 0 to list.Count - 1 do
+    begin
+      one := StringReplace(list[i], ')and', ') and', [rfReplaceAll]);
+      not_ := Copy(one, 1, 4) = 'not ';
+      if not_ then Delete(one, 1, 4);
+      if Copy(one, 1, 5) = 'only ' then Delete(one, 1, 5);
+      good := True;
+      while good and (Trim(one) <> '') do
+      begin
+        part := Trim(Copy2SymbDel(one, #0));
+        if Pos(' and ', part) > 0 then
+        begin
+          one := Copy(part, Pos(' and ', part) + 5, MaxInt);
+          part := Trim(Copy(part, 1, Pos(' and ', part) - 1));
+        end;
+        if (part <> '') and (part[1] = '(') then
+          good := Feature(Trim(Copy(part, 2, Pos(')', part + ')') - 2)))
+        else good := (part = 'screen') or (part = 'all');
+      end;
+      if good <> not_ then Exit(True);
+    end;
+  finally
+    list.Free;
+  end;
+end;
+
 { The sheet without its comments, and then its rules. }
 procedure TSvg.ReadSheet;
-var
-  s: String;
-  i, j: Integer;
 begin
-  s := '';
-  i := 1;
-  while i <= Length(FSheet) do
-  begin
-    j := Pos('/*', FSheet, i);
-    if j = 0 then j := Length(FSheet) + 1;
-    s := s + Copy(FSheet, i, j - i);
-    i := Pos('*/', FSheet, j);
-    if i = 0 then Break;
-    i := i + 2;
-  end;
-  ReadRules(s, 0);
+  ReadRules(Uncommented(FSheet), 0);
 end;
 
 { A rule for each plain selector. One with a space, a '>' or a ':' asks for more than is
-  looked at here, and is left out; so is what is behind an '@', but for the rules every
-  screen has. }
+  looked at here, and is left out; so is what is behind an '@', but for the rules of the
+  screen. }
 procedure TSvg.ReadRules(const S: String; ADepth: Integer);
 var
-  body, one, media: String;
-  i, j, k, n: Integer;
+  one: String;
+  says: TDeclarations;
+  i, j, k: Integer;
   list: TStringList;
   r: TRule;
-
-  { Past the text between quotes that begins at AAt, or past one character. }
-  procedure Past(var AAt: Integer);
-  var
-    q: Char;
-  begin
-    q := S[AAt];
-    Inc(AAt);
-    if not (q in ['"', '''']) then Exit;
-    while (AAt <= Length(S)) and (S[AAt] <> q) do Inc(AAt);
-    Inc(AAt);
-  end;
-
 begin
   i := 1;
   list := TStringList.Create;
   try
-    list.StrictDelimiter := True;
-    list.Delimiter := ',';
-    list.QuoteChar := #0;
     while i <= Length(S) do
     begin
-      while (i <= Length(S)) and (S[i] <= ' ') do Inc(i);
+      while (i <= Length(S)) and ((S[i] <= ' ') or (S[i] = '}')) do Inc(i);
+      { What the oldest programs hid a sheet with. }
+      if Copy(S, i, 4) = '<!--' then begin i := i + 4; Continue; end;
+      if Copy(S, i, 3) = '-->' then begin i := i + 3; Continue; end;
       if i > Length(S) then Exit;
       j := i;
+      while (j <= Length(S)) and (S[j] <> '{') and ((S[i] <> '@') or (S[j] <> ';')) do Past(S, j);
+      if j > Length(S) then Exit;
+      if S[j] = ';' then begin i := j + 1; Continue; end;
+      k := j + 1;
+      PastBlock(S, k);
       if S[i] = '@' then
       begin
-        while (j <= Length(S)) and not (S[j] in [';', '{']) do Past(j);
-        if (j > Length(S)) or (S[j] = ';') then begin i := j + 1; Continue; end;
-        media := LowerCase(Trim(Copy(S, i, j - i)));
-        k := j + 1;
-        n := 1;
-        while (k <= Length(S)) and (n > 0) do
+        one := LowerCase(Copy(S, i, 6));
+        if (one = '@media') and (ADepth < 8) and OnScreen(Copy(S, i + 6, j - i - 6)) then
         begin
-          if S[k] = '{' then Inc(n) else if S[k] = '}' then Dec(n);
-          Past(k);
-        end;
-        if Copy(media, 1, 7) = '@media ' then
-        begin
-          list.DelimitedText := Copy(media, 8, MaxInt);
-          for one in list do
-            if (ADepth < 8) and ((Trim(one) = 'screen') or (Trim(one) = 'all')) then
-            begin
-              Spend(k - j);
-              ReadRules(Copy(S, j + 1, k - j - 2), ADepth + 1);
-              Break;
-            end;
+          Spend(k - j);
+          ReadRules(Copy(S, j + 1, k - j - 2), ADepth + 1);
         end;
         i := k;
         Continue;
       end;
-      j := Pos('{', S, i);
-      if j = 0 then Exit;
-      k := Pos('}', S, j);
-      if k = 0 then k := Length(S) + 1;
-      body := Copy(S, j + 1, k - j - 1);
-      list.DelimitedText := Trim(Copy(S, i, j - i));
-      i := k + 1;
+      says := Declarations(Copy(S, j + 1, k - j - 1 - Ord(S[Min(k - 1, Length(S))] = '}')));
+      Parted(Copy(S, i, j - i), list);
+      i := k;
+      if says = nil then Continue;
       for one in list do
       begin
         r := Default(TRule);
-        r.Body := body;
-        r.Tag := Trim(one);
-        if (r.Tag = '') or (LastDelimiter(' >+~:[' + #9#10#13, r.Tag) > 0) then Continue;
+        r.Says := says;
+        r.Tag := one;
+        r.Root := one = ':root';
+        if r.Root then r.Tag := '';
+        if (one = '') or (LastDelimiter(' >+~:[()&' + #9#10#13, r.Tag) > 0) then Continue;
         { From its end: each '.' begins a class and the '#' the name. }
         k := LastDelimiter('.#', r.Tag);
         while k > 0 do
@@ -1517,8 +1839,11 @@ begin
           k := LastDelimiter('.#', r.Tag);
         end;
         if r.Tag = '*' then r.Tag := '';
-        r.Weight := Ord(r.Tag <> '') + 100 * Min(99, Length(r.Cls)) + 10000 * Ord(r.Id <> '');
+        r.Weight := Ord(r.Tag <> '') + 100 * Min(99, Length(r.Cls) + Ord(r.Root)) +
+                    10000 * Ord(r.Id <> '');
+        for k := 0 to High(says) do FImportant := FImportant or says[k].Important;
         if FRuleCount > High(FRules) then SetLength(FRules, FRuleCount * 2 + 8);
+        Hold(SizeOf(TRule));
         { Kept in the order they win in: the weightier, and of two the later, last. }
         k := FRuleCount;
         while (k > 0) and (FRules[k - 1].Weight > r.Weight) do
@@ -1529,7 +1854,7 @@ begin
         end;
         FRules[k] := r;
         Inc(FRuleCount);
-        Spend(100);
+        Spend(100 + Length(says));
       end;
     end;
   finally
@@ -1537,11 +1862,54 @@ begin
   end;
 end;
 
+{ S with what its var(--name) stand for, looked up from ANode outwards. }
+function TSvg.Filled(const S: String; ANode: TNode; ADepth: Integer; out AGood: Boolean): String;
+var
+  at, till, comma: Integer;
+  name_, value: String;
+  n: TNode;
+begin
+  Result := S;
+  AGood := False;
+  repeat
+    at := Pos('var(', Result);
+    if at = 0 then begin AGood := True; Exit; end;
+    if (ADepth > 8) or (Length(Result) > 100000) then Exit;
+    till := at + 3;
+    Past(Result, till);
+    name_ := Copy(Result, at + 4, till - at - 5);
+    comma := Pos(',', name_);
+    value := '';
+    if comma > 0 then
+    begin
+      value := Trim(Copy(name_, comma + 1, MaxInt));
+      name_ := Copy(name_, 1, comma - 1);
+    end;
+    name_ := Trim(name_);
+    n := ANode;
+    while n <> nil do
+    begin
+      Spend(10 + Length(n.Attrs));
+      if n.Has(name_) then begin value := n.Get(name_); Break; end;
+      n := n.Above;
+    end;
+    if value = '' then Exit;
+    value := Filled(value, ANode, ADepth + 1, AGood);
+    if not AGood then Exit;
+    AGood := False;
+    Spend(Length(Result) + Length(value));
+    Result := Copy(Result, 1, at - 1) + value + Copy(Result, till, MaxInt);
+  until False;
+end;
+
 { What the sheet and the style attribute say, written over the attributes. }
 procedure TSvg.Dress(ANode: TNode);
 var
-  classes: String;
-  i: Integer;
+  classes, value: String;
+  mine: TDeclarations;
+  rules: array of Integer;
+  i, count: Integer;
+  good: Boolean;
 
   function InAll(const AList: array of String): Boolean;
   var
@@ -1555,39 +1923,25 @@ var
     Result := True;
   end;
 
-  procedure Say(const ABody: String);
+  procedure Say(const ASaid: TDeclarations; AImportant: Boolean);
   var
-    from, till, colon, next: Integer;
-    value: String;
+    k: Integer;
   begin
-    { Each element keeps its own copy, and one rule may be of all of them. }
-    Spend(Length(ABody) div 2);
-    Hold(Length(ABody));
-    from := 1;
-    next := 0;
-    while from <= Length(ABody) do
-    begin
-      till := Pos(';', ABody, from);
-      if till = 0 then till := Length(ABody) + 1;
-      if next < from then next := Pos(':', ABody, from);
-      if next = 0 then Exit;
-      colon := next;
-      if colon < till then
+    for k := 0 to High(ASaid) do
+      if ASaid[k].Important = AImportant then
       begin
-        value := Trim(Copy(ABody, colon + 1, till - colon - 1));
-        colon := colon - from;
-        if Pos('!', value) > 0 then value := Trim(Copy(value, 1, Pos('!', value) - 1));
-        { A value the page around may set: what to take when there is no page. }
-        if (Copy(value, 1, 4) = 'var(') and (Pos(',', value) > 0) then
-          value := Trim(Copy(value, Pos(',', value) + 1, RPos(')', value) - Pos(',', value) - 1));
         Spend(30 + Length(ANode.Attrs));
-        if value <> '' then ANode.Put(LowerCase(Trim(Copy(ABody, from, colon))), value);
+        if (ASaid[k].Name = 'transform') and (RightStr(ANode.Name, 8) = 'Gradient') then
+          ANode.Put('gradientTransform', ASaid[k].Value)
+        else ANode.Put(ASaid[k].Name, ASaid[k].Value);
       end;
-      from := till + 1;
-    end;
   end;
 
 begin
+  mine := nil;
+  if ANode.Has('style') then mine := Declarations(Uncommented(ANode.Get('style')));
+  rules := nil;
+  count := 0;
   if FRuleCount > 0 then
   begin
     classes := ' ' + ANode.Get('class') + ' ';
@@ -1597,9 +1951,25 @@ begin
       with FRules[i] do
         if ((Tag = '') or (Tag = ANode.Name)) and
            ((Id = '') or (Id = ANode.Get('id'))) and
-           InAll(Cls) then Say(Body);
+           (not Root or (ANode = FRoot)) and InAll(Cls) then
+        begin
+          if count > High(rules) then SetLength(rules, count * 2 + 4);
+          rules[count] := i;
+          Inc(count);
+        end;
   end;
-  if ANode.Has('style') then Say(ANode.Get('style'));
+  for i := 0 to count - 1 do Say(FRules[rules[i]].Says, False);
+  Say(mine, False);
+  if FImportant then
+    for i := 0 to count - 1 do Say(FRules[rules[i]].Says, True);
+  Say(mine, True);
+  for i := 0 to High(ANode.Attrs) do
+    if (Copy(ANode.Attrs[i].Name, 1, 2) <> '--') and (Pos('var(', ANode.Attrs[i].Value) > 0) then
+    begin
+      value := Trim(Filled(ANode.Attrs[i].Value, ANode, 0, good));
+      if not good or not Meant(ANode.Attrs[i].Name, value) then value := 'inherit';
+      ANode.Attrs[i].Value := value;
+    end;
   for i := 0 to ANode.KidCount - 1 do Dress(ANode.Kids[i]);
 end;
 
@@ -1701,6 +2071,27 @@ var
     AddPolygon(S.M, c, sides, True);
   end;
 
+  { A slice of it, from A round AAt by ATurn. A whole one would stand out beyond the flat end
+    of a line that ends near the corner. }
+  procedure Slice(const AAt, A: TPt; ATurn: Double);
+  var
+    c: TPts;
+    k, n: Integer;
+    x, y: Double;
+  begin
+    n := Ceil(Within(Pi / Sqrt(2 * TOLERANCE / Max(half * AScale, 0.05)), 8.0, 180.0) *
+              Within(Abs(ATurn) / (2 * Pi), 0.0, 1.0)) + 1;
+    c := nil;
+    SetLength(c, n + 2);
+    c[0] := AAt;
+    x := A.X - AAt.X;
+    y := A.Y - AAt.Y;
+    for k := 0 to n do
+      c[k + 1] := Pt(AAt.X + x * Cos(ATurn * k / n) - y * Sin(ATurn * k / n),
+                     AAt.Y + x * Sin(ATurn * k / n) + y * Cos(ATurn * k / n));
+    AddPolygon(S.M, c, n + 2, True);
+  end;
+
   procedure Corner(AIndex: Integer; const AIn, AOut: TPt; ASmoothOne: Boolean);
   var
     cross, dot_, side, k: Double;
@@ -1710,9 +2101,13 @@ var
     cross := AIn.X * AOut.Y - AIn.Y * AOut.X;
     dot_ := AIn.X * AOut.X + AIn.Y * AOut.Y;
     if (Abs(cross) < 1e-9) and (dot_ > 0) then Exit;
-    if (S.Join = jnRound) or (ASmoothOne and (dot_ < 0.5)) then begin Dot(at); Exit; end;
     if cross > 0 then side := -half else side := half;           // the outer side
     a := Pt(at.X - AIn.Y * side, at.Y + AIn.X * side);
+    if (S.Join = jnRound) or (ASmoothOne and (dot_ < 0.5)) then
+    begin
+      Slice(at, a, ArcTan2(cross, dot_));
+      Exit;
+    end;
     b := Pt(at.X - AOut.Y * side, at.Y + AOut.X * side);
     if not ASmoothOne and (S.Join = jnMiter) and (dot_ > -0.999999) and
        (Sqrt(2 / (1 + dot_)) <= S.Miter) then
@@ -1818,7 +2213,7 @@ begin
   piece := nil;
   smooth := nil;
   for i := 0 to APath.Count - 1 do
-    with APath.Subs[i] do
+    if APath.Shown(i) then with APath.Subs[i] do
     begin
       { Dashes finer than the eye are a line, and so are more of them than any eye saw. }
       long := 0;
@@ -1884,7 +2279,15 @@ begin
     b := G.Y2 - G.Y1;
     c := G.R * G.R - a * a - b * b;                  // > 0: the focus is inside
     d := dx * dx + dy * dy;
-    t := (a * dx + b * dy + Sqrt(Max(0.0, Sqr(a * dx + b * dy) + d * c))) / c;
+    if G.R0 > 0 then
+    begin
+      { From one circle to the other. }
+      c := Sqr(G.R - G.R0) - a * a - b * b;
+      a := G.R0 * (G.R - G.R0) - a * dx - b * dy;
+      t := (Sqrt(Max(0.0, a * a + c * (d - G.R0 * G.R0))) - a) / c;
+    end
+    else
+      t := (a * dx + b * dy + Sqrt(Max(0.0, Sqr(a * dx + b * dy) + d * c))) / c;
   end
   else
   begin
@@ -1919,6 +2322,14 @@ var
 begin
   run := 0;
   c := APaint.Color;
+  if not AToMask then
+    with FTouched do
+    begin
+      if AFrom < Left then Left := AFrom;
+      if ATo >= Right then Right := ATo + 1;
+      if Y < Top then Top := Y;
+      if Y >= Bottom then Bottom := Y + 1;
+    end;
   for x := AFrom to ATo do
   begin
     run := run + FSteps[x];
@@ -2006,7 +2417,7 @@ begin
   begin
     if AOpacity <= 0 then Exit;
     if paint_.Kind = pkGradient then
-      if GradientOf(APaint.Ref, S.M, ABox, S, g, paint_) then g.Ready := True;
+      if GradientOf(APaint.Ref, S.M, ABox, S, APaint.Color, g, paint_) then g.Ready := True;
     if paint_.Kind = pkNone then Exit;
   end;
   top := FEdges[0].Y1;
@@ -2036,7 +2447,8 @@ begin
         Inc(starts[k + 2]);
         Inc(total);
       end;
-    Spend(FEdgeCount + total * 2);
+    { And they are sorted, line by line. }
+    Spend(FEdgeCount * 2 + total * (3 + Round(Log2(1 + total / lines) / 3)));
     if total > Length(FCross) then SetLength(FCross, total + total div 2);
     for k := 2 to lines + 1 do starts[k] := starts[k] + starts[k - 1];
     for i := 0 to FEdgeCount - 1 do
@@ -2093,7 +2505,7 @@ begin
       if left <= right then
       begin
         Row(r, left, right, paint_, g, AOpacity, S.Clip, AMask, AToMask);
-        Spend((right - left) * (1 + 4 * Ord(g.Ready)));
+        Spend((right - left) * (2 + 4 * Ord(g.Ready)) + 20);
       end
       else
       begin
@@ -2108,7 +2520,8 @@ end;
 { False, with AFlat what to paint in its place, when there is no such gradient or it comes
   to one colour. }
 function TSvg.GradientOf(const ARef: String; const M: TMatrix; const ABox: TBox;
-                         const S: TState; out AGradient: TGradient; out AFlat: TPaint): Boolean;
+                         const S: TState; const ABehind: TColor4; out AGradient: TGradient;
+                         out AFlat: TPaint): Boolean;
 var
   n, m_: TNode;
   chain: array[0..7] of TNode;
@@ -2119,6 +2532,21 @@ var
   own, box: TMatrix;
   w, h, d, f: Double;
   c: TColor4;
+  good: Boolean;
+
+  { "currentColor" of a stop is of where the stop is written. }
+  function ColorAt(ANode: TNode): TColor4;
+  begin
+    Result := Black;
+    while ANode <> nil do
+    begin
+      Spend(10 + Length(ANode.Attrs));
+      if ColorOf(ANode.Get('color'), Black, Result) and
+         (LowerCase(ANode.Get('color')) <> 'currentcolor') then Exit;
+      Result := Black;
+      ANode := ANode.Above;
+    end;
+  end;
 
   function Attr(const AName, ADefault: String): String;
   var
@@ -2148,9 +2576,7 @@ begin
   begin
     { A pattern, or nothing: the colour written behind the reference, if any. }
     AFlat.Kind := pkColor;
-    AFlat.Color := Rgba(0, 0, 0, 0);
-    if (S.Fill.Ref = ARef) and (S.Fill.Kind = pkGradient) then AFlat.Color := S.Fill.Color
-    else if (S.Stroke.Ref = ARef) and (S.Stroke.Kind = pkGradient) then AFlat.Color := S.Stroke.Color;
+    AFlat.Color := ABehind;
     Exit;
   end;
   kind := n.Name;
@@ -2180,23 +2606,25 @@ begin
     begin
       at[count] := Fraction(m_.Kids[k].Get('offset', '0'), 0);
       if (count > 0) and (at[count] < at[count - 1]) then at[count] := at[count - 1];
-      if not ColorOf(m_.Kids[k].Get('stop-color', 'black'), S.Color, colors[count]) then
+      if LowerCase(m_.Kids[k].Get('stop-color')) = 'currentcolor' then
+        colors[count] := ColorAt(m_.Kids[k])
+      else if not ColorOf(m_.Kids[k].Get('stop-color', 'black'), Black, colors[count]) then
         colors[count] := Black;
       colors[count].A := colors[count].A * Fraction(m_.Kids[k].Get('stop-opacity', '1'), 1);
       Inc(count);
     end;
-  Spend(Int64(m_.KidCount) * 100 + 1000);
+  Spend(Int64(m_.KidCount) * 120 + 1000);
   AFlat.Kind := pkColor;
   AFlat.Color := colors[count - 1];
   if count = 1 then Exit;
   units := Attr('gradientUnits', 'objectBoundingBox');
   w := ABox.X2 - ABox.X1;
   h := ABox.Y2 - ABox.Y1;
-  own := TransformOf(Attr('gradientTransform', ''));
+  own := TransformOf(Attr('gradientTransform', ''), S.ViewW, S.ViewH, S.FontSize, good);
   box := M;
   if units <> 'userSpaceOnUse' then
   begin
-    if not (w > 0) or not (h > 0) then begin AFlat := Default(TPaint); Exit; end;
+    if not (w > 0) or not (h > 0) then begin AFlat.Color := ABehind; Exit; end;
     box := Times(M, Matrix(w, 0, 0, h, ABox.X1, ABox.Y1));
   end;
   if not Undo(Times(box, own), AGradient.Back) then Exit;
@@ -2212,6 +2640,8 @@ begin
     AGradient.X2 := Coord('fx', Attr('cx', '50%'), S.ViewW);
     AGradient.Y2 := Coord('fy', Attr('cy', '50%'), S.ViewH);
     if not (AGradient.R > 1e-9) then Exit;
+    AGradient.R0 := Coord('fr', '0%', Sqrt((Sqr(S.ViewW) + Sqr(S.ViewH)) / 2));
+    if AGradient.R0 >= AGradient.R * 0.999 then Exit;
     { A focus outside the circle is brought to just inside it. }
     d := Hypot(AGradient.X2 - AGradient.X1, AGradient.Y2 - AGradient.Y1);
     if d > AGradient.R * 0.99 then
@@ -2219,7 +2649,9 @@ begin
       f := AGradient.R * 0.99 / d;
       AGradient.X2 := AGradient.X1 + (AGradient.X2 - AGradient.X1) * f;
       AGradient.Y2 := AGradient.Y1 + (AGradient.Y2 - AGradient.Y1) * f;
+      d := AGradient.R * 0.99;
     end;
+    if d + AGradient.R0 > AGradient.R * 0.995 then AGradient.R0 := Max(0.0, AGradient.R * 0.995 - d);
   end
   else
   begin
@@ -2277,25 +2709,32 @@ var
   c: TColor4;
   sum: Double;
   d: TNumbers;
+  t: TState;
 begin
-  { The colour first: the paints may be "currentColor". }
+  { The colour first: the paints may be "currentColor". And the font: a length may be in its
+    size. }
   v := ANode.Get('color');
   if (v <> '') and ColorOf(v, S.Color, c) then S.Color := c;
+  v := ANode.Get('font-size');
+  if v <> '' then S.FontSize := Within(LengthOf(v, S.FontSize, S.FontSize, S.FontSize), 0.0, 1e6);
   for i := 0 to High(ANode.Attrs) do
   begin
     v := ANode.Attrs[i].Value;
     if v = 'inherit' then Continue;
     { A style can give one long text to every element. The two of a shape are charged there. }
-    if (ANode.Attrs[i].Name <> 'd') and (ANode.Attrs[i].Name <> 'points') then Spend(Length(v) * 4);
+    if (ANode.Attrs[i].Name <> 'd') and (ANode.Attrs[i].Name <> 'points') then Spend(Length(v) * 8);
     case ANode.Attrs[i].Name of
       'fill': PaintFrom(v, S.Color, S.Fill);
       'stroke': PaintFrom(v, S.Color, S.Stroke);
       'fill-opacity': S.FillOpacity := Fraction(v, S.FillOpacity);
       'stroke-opacity': S.StrokeOpacity := Fraction(v, S.StrokeOpacity);
-      'stroke-width': S.Width := LengthOf(v, Sqrt((Sqr(S.ViewW) + Sqr(S.ViewH)) / 2), S.FontSize, S.Width);
+      'stroke-width':
+      begin
+        sum := LengthOf(v, Sqrt((Sqr(S.ViewW) + Sqr(S.ViewH)) / 2), S.FontSize, S.Width);
+        if sum >= 0 then S.Width := sum;
+      end;
       'stroke-miterlimit': S.Miter := Max(1.0, LengthOf(v, 1, 1, S.Miter));
       'stroke-dashoffset': S.DashOffset := Within(LengthOf(v, S.ViewW, S.FontSize, 0), -1e9, 1e9);
-      'font-size': S.FontSize := Within(LengthOf(v, S.FontSize, S.FontSize, S.FontSize), 0.0, 1e6);
       'fill-rule': S.EvenOdd := v = 'evenodd';
       'clip-rule': S.ClipEvenOdd := v = 'evenodd';
       'visibility': S.Visible := v = 'visible';
@@ -2332,9 +2771,22 @@ begin
         end;
       end;
       'transform':
-        if ANode.Name <> 'svg' then S.M := Times(S.M, TransformAt(ANode, S));
+        if ANode <> FRoot then S.M := Times(S.M, TransformAt(ANode, S))
+        else
+        begin
+          { Said in the size the file has, and done in the one that is asked for. }
+          t := S;
+          t.ViewW := FWide;
+          t.ViewH := FHigh;
+          S.M := Times(S.M, Times(Matrix(FW / FWide, 0, 0, FH / FHigh, 0, 0),
+            Times(TransformAt(ANode, t), Matrix(FWide / FW, 0, 0, FHigh / FH, 0, 0))));
+        end;
     end;
   end;
+  { Its place is the last of its transforms: what cuts it is in that place too. }
+  if ANode.Name = 'use' then
+    S.M := Times(S.M, Matrix(1, 0, 0, 1, LengthOf(ANode.Get('x'), S.ViewW, S.FontSize, 0),
+                             LengthOf(ANode.Get('y'), S.ViewH, S.FontSize, 0)));
 end;
 
 function TSvg.PathOf(ANode: TNode; const S: TState): TPath;
@@ -2444,7 +2896,7 @@ begin
     if ANode.Name = 'use' then
     begin
       if ANode.Has('clip-path') then Narrow(ANode, S, Default(TBox), ADepth);
-      target := UsedPlace(ANode, S);
+      target := UsedBy(ANode);
       if target <> nil then ClipPart(target, S, AMask, ADepth + 1);
       Exit;
     end;
@@ -2488,18 +2940,20 @@ begin
   Result := S.Clip;
   n := ById(RefOf(ARef, rest));
   if (n = nil) or (n.Name <> 'clipPath') or n.Busy then Exit;
-  Spend(Int64(FW) * FH);
+  if FClips >= DEEPEST then TooMuch();
+  Spend(1000 + Int64(FW) * FH div 32);
   Hold(Int64(FW) * FH);
   Result := nil;
   SetLength(Result, Int64(FW) * FH);
   t := S;
   Outset(n, t);
-  if n.Has('transform') then t.M := Times(t.M, TransformAt(n, t));
+  Inherit(n, t);
   if (n.Get('clippathunits', n.Get('clipPathUnits')) = 'objectBoundingBox') and ABox.Any then
     t.M := Times(t.M, Matrix(ABox.X2 - ABox.X1, 0, 0, ABox.Y2 - ABox.Y1, ABox.X1, ABox.Y1));
   t.Clip := nil;
   other := S.Clip;
   n.Busy := True;
+  Inc(FClips);
   try
     for i := 0 to n.KidCount - 1 do ClipPart(n.Kids[i], t, Result, 1);
     { It may be cut by another in its turn. }
@@ -2509,10 +2963,13 @@ begin
       other := ClipOf(n.Get('clip-path'), t, ABox);
     end;
   finally
+    Dec(FClips);
     n.Busy := False;
   end;
-  if other <> nil then
-    for i := 0 to High(Result) do Result[i] := (Result[i] * other[i] + 127) div 255;
+  if other = nil then Exit;
+  Spend(Int64(FW) * FH div 4);
+  for i := 0 to High(Result) do
+    if Result[i] > 0 then Result[i] := (Result[i] * other[i] + 127) div 255;
 end;
 
 { The same of a mask: it is drawn by itself, and where it is light and solid the rest
@@ -2523,8 +2980,10 @@ var
   n: TNode;
   t: TState;
   i: Int64;
+  r, c: Integer;
   rest: String;
   mine, none: TMask;
+  touched: TRect;
   outside: array of Word;
   p: PWord;
   x, y, w, h, bw, bh: Double;
@@ -2534,7 +2993,7 @@ begin
   Result := S.Clip;
   n := ById(RefOf(ARef, rest));
   if (n = nil) or (n.Name <> 'mask') or n.Busy then Exit;
-  Spend(Int64(FW) * FH * 2);
+  Spend(1000 + Int64(FW) * FH div 2);
   Hold(Int64(FW) * FH * 10);
   t := S;
   Outset(n, t);
@@ -2575,6 +3034,8 @@ begin
     t.M := Times(t.M, Matrix(ABox.X2 - ABox.X1, 0, 0, ABox.Y2 - ABox.Y1, ABox.X1, ABox.Y1));
   outside := FPixels;
   FPixels := nil;
+  touched := FTouched;
+  FTouched := Rect(FW, FH, 0, 0);
   n.Busy := True;
   try
     SetLength(FPixels, Int64(FW) * FH * 4);
@@ -2584,19 +3045,46 @@ begin
     Result := nil;
     SetLength(Result, Int64(FW) * FH);
     alpha := n.Get('mask-type') = 'alpha';
-    p := @FPixels[0];
-    for i := 0 to High(Result) do
+    for r := FTouched.Top to FTouched.Bottom - 1 do
     begin
-      if alpha then Result[i] := p[3] div 257
-      else Result[i] := (Int64(p[0]) * 2126 + Int64(p[1]) * 7152 + Int64(p[2]) * 722) div 2570000;
-      if none <> nil then Result[i] := (Result[i] * none[i] + 127) div 255;
-      Inc(p, 4);
+      i := Int64(r) * FW + FTouched.Left;
+      p := @FPixels[i * 4];
+      for c := FTouched.Left to FTouched.Right - 1 do
+      begin
+        if alpha then Result[i] := p[3] div 257
+        else Result[i] := (Int64(p[0]) * 2126 + Int64(p[1]) * 7152 + Int64(p[2]) * 722) div 2570000;
+        if none <> nil then Result[i] := (Result[i] * none[i] + 127) div 255;
+        Inc(p, 4);
+        Inc(i);
+      end;
+      Spend((FTouched.Right - FTouched.Left) * 2);
     end;
   finally
     n.Busy := False;
     FPixels := outside;
+    FTouched := touched;
     Hold(-Int64(FW) * FH * 9);
   end;
+end;
+
+{ An element may ask for a program's own ways, or for a reader of another language. }
+function Allowed(ANode: TNode): Boolean;
+begin
+  Result := (ANode.Get('requiredExtensions') = '') and
+            (Pos('en', ANode.Get('systemLanguage', 'en')) > 0);
+end;
+
+{ Of a <switch> the first that may be shown. }
+function Chosen(ASwitch: TNode): TNode;
+var
+  i: Integer;
+begin
+  for i := 0 to ASwitch.KidCount - 1 do
+  begin
+    Result := ASwitch.Kids[i];
+    if (Result.Name <> 'foreignObject') and Allowed(Result) then Exit;
+  end;
+  Result := nil;
 end;
 
 { S is ANode's own already. ABox is a shape's; a group's is looked for only if it is asked
@@ -2631,7 +3119,7 @@ procedure TSvg.BoxOf(ANode, AUser: TNode; S: TState; const ABack: TMatrix; AInk:
                      ADepth: Integer; var ABox: TBox);
 begin
   if ADepth > DEEPEST_DRAWN then TooMuch();
-  if ANode.Busy or (ANode.Get('display') = 'none') then Exit;
+  if ANode.Busy or (ANode.Get('display') = 'none') or not Allowed(ANode) then Exit;
   Spend(150 + Length(ANode.Attrs) * 4);
   Inherit(ANode, S);
   ANode.Busy := True;
@@ -2649,18 +3137,23 @@ var
   t: TState;
   m: TMatrix;
   i, j: Integer;
+  target: TNode;
   x, y, w, h, more: Double;
   at: TPt;
 begin
   case ANode.Name of
-    'g', 'a', 'switch':
+    'g', 'a':
       for i := 0 to ANode.KidCount - 1 do
         BoxOf(ANode.Kids[i], nil, S, ABack, AInk, ADepth + 1, ABox);
+    'switch':
+    begin
+      target := Chosen(ANode);
+      if target <> nil then BoxOf(target, nil, S, ABack, AInk, ADepth + 1, ABox);
+    end;
     'use':
     begin
-      t := S;
-      ANode := UsedPlace(ANode, t);
-      if ANode <> nil then BoxOf(ANode, AUser, t, ABack, AInk, ADepth + 1, ABox);
+      target := UsedBy(ANode);
+      if target <> nil then BoxOf(target, ANode, S, ABack, AInk, ADepth + 1, ABox);
     end;
     'svg', 'symbol':
     begin
@@ -2681,6 +3174,7 @@ begin
           more := S.Width / 2 * Max(1.5, S.Miter) * Max(Hypot(m.A, m.B), Hypot(m.C, m.D));
         for i := 0 to p.Count - 1 do
         begin
+          if not p.Shown(i) then Continue;
           Spend(p.Subs[i].Count);
           for j := 0 to p.Subs[i].Count - 1 do
           begin
@@ -2805,13 +3299,11 @@ begin
   for i := 0 to ANode.KidCount - 1 do Draw(ANode.Kids[i], S, ADepth + 1);
 end;
 
-{ The place of what a <use> repeats, and that. nil: nothing; nothing outside is fetched. }
-function TSvg.UsedPlace(ANode: TNode; var S: TState): TNode;
+{ What a <use> repeats. nil: nothing; nothing outside is fetched. }
+function TSvg.UsedBy(ANode: TNode): TNode;
 begin
   Result := nil;
   if Copy(ANode.Get('href'), 1, 1) = '#' then Result := ById(Copy(ANode.Get('href'), 2, MaxInt));
-  S.M := Times(S.M, Matrix(1, 0, 0, 1, LengthOf(ANode.Get('x'), S.ViewW, S.FontSize, 0),
-                           LengthOf(ANode.Get('y'), S.ViewH, S.FontSize, 0)));
 end;
 
 { Opacity is of the whole: what overlaps inside does not show through itself. So it is
@@ -2821,12 +3313,13 @@ var
   under, over: array of Word;
   share: Double;
   t: TState;
-  i, held_: Int64;
-  k: Integer;
+  held_: Int64;
+  k, r, c: Integer;
   p, q: PWord;
+  touched: TRect;
 begin
   share := Fraction(ANode.Get('opacity', '1'), 1);
-  if ANode.Busy or (share <= 0) or (ANode.Get('display') = 'none') then Exit;
+  if ANode.Busy or (share <= 0) or (ANode.Get('display') = 'none') or not Allowed(ANode) then Exit;
   if ADepth > DEEPEST_DRAWN then TooMuch();
   if share = 1 then begin DrawSolid(ANode, S, 1, ADepth, AUser); Exit; end;
   if (ANode.Name <> 'g') and (ANode.Name <> 'use') and (ANode.KidCount = 0) then
@@ -2840,12 +3333,14 @@ begin
       Exit;
     end;
   end;
-  Spend(Int64(FW) * FH);
+  Spend(1000 + Int64(FW) * FH div 4);
   held_ := FHeld;
   Hold(Int64(FW) * FH * 8);
   under := FPixels;
   over := nil;
   FPixels := nil;
+  touched := FTouched;
+  FTouched := Rect(FW, FH, 0, 0);
   try
     SetLength(FPixels, Int64(FW) * FH * 4);
     DrawSolid(ANode, S, 1, ADepth, AUser);
@@ -2853,15 +3348,23 @@ begin
   finally
     FPixels := under;
   end;
-  p := @FPixels[0];
-  q := @over[0];
-  for i := 1 to Int64(FW) * FH do
+  for r := FTouched.Top to FTouched.Bottom - 1 do
   begin
-    if q[3] > 0 then
-      for k := 0 to 3 do p[k] := Round(p[k] * (1 - share * q[3] / 65535) + share * q[k]);
-    Inc(p, 4);
-    Inc(q, 4);
+    p := @FPixels[(Int64(r) * FW + FTouched.Left) * 4];
+    q := @over[(Int64(r) * FW + FTouched.Left) * 4];
+    for c := FTouched.Left to FTouched.Right - 1 do
+    begin
+      if q[3] > 0 then
+        for k := 0 to 3 do p[k] := Round(p[k] * (1 - share * q[3] / 65535) + share * q[k]);
+      Inc(p, 4);
+      Inc(q, 4);
+    end;
+    Spend(FTouched.Right - FTouched.Left);
   end;
+  FTouched.Left := Min(FTouched.Left, touched.Left);
+  FTouched.Top := Min(FTouched.Top, touched.Top);
+  FTouched.Right := Max(FTouched.Right, touched.Right);
+  FTouched.Bottom := Max(FTouched.Bottom, touched.Bottom);
   FHeld := held_;
 end;
 
@@ -2936,13 +3439,6 @@ var
     end;
   end;
 
-  { Of a <switch> the first that may be shown; what asks for a program's own is not. }
-  function Chosen(AKid: TNode): Boolean;
-  begin
-    Result := (AKid.Get('requiredExtensions') = '') and (AKid.Name <> 'foreignObject') and
-              (Pos('en', AKid.Get('systemLanguage', 'en')) > 0);
-  end;
-
 begin
   held_ := FHeld;
   Spend(150 + Length(ANode.Attrs) * 4);
@@ -2955,13 +3451,13 @@ begin
         Narrow(ANode, S, Default(TBox), ADepth);
         if ANode.Name = 'use' then
         begin
-          target := UsedPlace(ANode, S);
+          target := UsedBy(ANode);
           if target <> nil then Draw(target, S, ADepth + 1, ANode);
         end
         else if ANode.Name = 'switch' then
         begin
-          for i := 0 to ANode.KidCount - 1 do
-            if Chosen(ANode.Kids[i]) then begin Draw(ANode.Kids[i], S, ADepth + 1); Break; end;
+          target := Chosen(ANode);
+          if target <> nil then Draw(target, S, ADepth + 1);
         end
         else
           DrawKids(ANode, S, ADepth);
@@ -3052,7 +3548,10 @@ begin
   s := Default(TState);
   s.M := Unmoved;
   s := Plain(s);
+  FTouched := Rect(FW, FH, 0, 0);
   Size(w, h);
+  FWide := w;
+  FHigh := h;
   { Without a viewBox, the file's own size is what fills the picture. With a point, whatever
     this machine writes between a number and its fraction. }
   if Length(NumbersOf(FRoot.Get('viewBox'))) <> 4 then

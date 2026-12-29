@@ -1525,6 +1525,17 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · SVG, judged a second time** (15 serious findings, all true).
+  **Correcting what a judge names is correcting the instance.** The round before had listed
+  eleven faults and got eleven corrections, two of which brought faults of their own; the next
+  judges found fifteen more of the same kinds. What ended it was the class: a drawing for every
+  feature, 554 of them, compared as one set with another program that draws SVG, and each
+  difference either corrected or written where the reader looks.
+  **A correction has a price too.** A loop added to settle a repeated attribute was squared in
+  the file's size. Every loop a correction adds is asked the question the first ones were.
+  **A program must not blame the wrong file.** `factory.bas` read an error left by its sounds
+  after loading its map. Clear an error before the step that will be asked about it.
+
 - **2026-12-29 · the documentation, read as a newcomer.** The gates were green and the README
   did not say that Phosphor has charts, games or records; four of its numbers were stale beside
   one a gate held (`coverage.py` holds them all now); the release left out a page that another

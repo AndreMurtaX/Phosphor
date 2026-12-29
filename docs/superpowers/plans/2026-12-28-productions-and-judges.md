@@ -118,3 +118,20 @@ drawer of the judge's own, 8,620 damaged files, hits on a map, packing, the sand
 
 All are corrected on the branch `judged-1`, each with a test that fails without its correction,
 except those of the example games, which were played by a program before and after.
+
+**Round 2, of those corrections: not a pass.** Fifteen serious findings, and all stood when a
+second judge tried to refute them. Two blockers: whole MP3 files joined end to end stopped after
+the first (its first piece says how many follow), and an element with many `href` took time by
+their square, which round 1's own correction had brought in. The other of our making: without
+sound, `factory.bas` stopped and blamed its map. The rest is of SVG: a clip path on a `use`
+in the wrong place, the box of a used symbol, a colour nobody knows taken for black,
+`!important`, `var()`, `@media` conditions, transforms as a style writes them, round joins that
+stood out of flat ends, and prices too low or too high. Clean: 44,740 SVG files of the PC drawn
+as before or better, 327 programs compiled to the same bytes, 1.78 million steps of the maze.
+
+**Changed here:** no longer one fault at a time. The judges' 554 small drawings, one for each
+feature, are compared with Microsoft Edge as a set; what still differs is in the list of what is
+left out, or is a file Edge refuses, or is one of these: a clip path on an element that has a
+`viewBox` is measured inside it, as SVG 1.1 says, and Edge measures it outside; and
+`display="none"` on the outermost element hides the drawing here. More than forty new checks fail on the version the
+judges read.

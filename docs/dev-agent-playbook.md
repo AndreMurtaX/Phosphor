@@ -1525,6 +1525,22 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-28 · charts, picture files, transparency** (stage 1 of the graphics design).
+  **What the widgetset does with an alpha channel is five answers, not one.** So the
+  channel is ours (`TPhosphorBitmap.FAlpha`), the surface a program draws on stays plain,
+  and the two meet only in the picture handed out to be drawn.
+  **One pixel, by arithmetic, on each system.** Half a red over green is (128, 127, 0);
+  the Mac said (255, 127, 0). Windows and Linux were green, and every picture with
+  soft edges would have glowed on the Mac alone. The cause is in the LCL: for Cocoa it
+  multiplies the colours by the alpha when the red byte comes first and not when the blue
+  does. A test that only asked "did it draw" would have passed.
+  **A chart alive when the program halts is freed after its own unit is gone.** TAChart
+  keeps lists in unit variables; `TLiveCharts` empties itself before they go. Ask what
+  happens at `end` with the object still alive, for every library with units of its own.
+  **An untyped `1e100` is another number on Linux**: 80 bits there, 64 on Windows, and the
+  comparison with a Double is no longer equal. Type the constant.
+  **A unit another package brings is a unit to find on every machine**: TAChart names
+  IDEIntf, LazControls and BuildIntf, and the CI's Mac compiles its own LCL.
 - **2026-12-28 · shorter syntax, growing arrays, records.** Three productions, each read
   by judges who had not written it (docs/superpowers/plans/2026-12-28-productions-and-judges.md).
   **A better message is a claim about every other failure too.** An unclosed `(` was to be

@@ -108,6 +108,15 @@ notarised; the program inside survives it:
 codesign --force --options runtime --sign "Developer ID Application: ..." Notes.app
 ```
 
+## The icon
+
+Every window shows the icon of the program it belongs to: Phosphor's own under `phosphor
+run`, and a light green one for an executable made by `pack`. The file itself keeps
+Phosphor's icon in Explorer. For a bundle of your own on macOS, put an `.icns` in its
+`Contents/Resources` and name it in `Info.plist`; `pack` never overwrites that file. The
+drawings, with those for `.bas` and `.pbc` files, are in
+[assets/icons](../assets/icons/README.md).
+
 ## A first program with some shape to it
 
 Data that belongs together goes in a `type`; a list of it goes in an array that grows;
@@ -172,9 +181,10 @@ ceiling unless a host that embeds Phosphor sets one (see
   SQLite, HTTP, zip, regex, GUI, and more.
 - [embedding.md](embedding.md) -- linking the engine into your own Free Pascal
   program, with the execution ceilings a host can set.
-- `examples/` in the archive -- runnable programs, including three windowed ones
-  that wait for you to close them: `gui_demo.bas`; `sales_chart.bas`, a chart that is
-  saved as a PNG too; and `contact_manager.bas`, a
+- [try-it.md](try-it.md) -- what is new, tried by hand in a few minutes.
+- `examples/` in the archive -- runnable programs, `inventory.bas` for records and lists
+  among them, and four windowed ones that wait for you to close them: `gui_demo.bas`;
+  `taskbar.bas`; `sales_chart.bas`, a chart that is saved as a PNG too; and `contact_manager.bas`, a
   whole application -- suppliers, customers, their contacts and the history of
   what was said to them, in SQLite, behind a login. Run it with
   `phosphor examples/contact_manager.bas`; it needs the SQLite runtime

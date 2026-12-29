@@ -1,5 +1,10 @@
 # Phosphor BASIC
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/logo-on-dark.svg">
+  <img alt="Phosphor" src="assets/icons/logo-on-light.svg" width="420">
+</picture>
+
 An embeddable BASIC interpreter written in Free Pascal (FPC 3.2.2 / Lazarus).
 Desktop only — Windows, Linux and macOS (Apple silicon). MIT licensed.
 
@@ -171,7 +176,7 @@ together still do not bound.
 
 **One binary, and it decides at startup.** `phosphor` links the LCL and asks a
 single question when it starts: is a graphical session reachable? If it is, it brings
-the widgetset up and registers the 456 LCL GUI functions alongside everything else; if
+the widgetset up and registers the 459 LCL GUI functions alongside everything else; if
 it is not, it registers none of them and is a plain console interpreter. A GUI program
 therefore needs no flag and no second file, and a `.bas` that never opens a window runs
 identically on a desktop, over a pipe, in CI and on a headless server.
@@ -257,11 +262,13 @@ window; to embed the engine in your own Pascal program, see
   runnable examples. Start here.
 - **[docs/function-reference.md](docs/function-reference.md)** — the complete catalog
   of every built-in, by library.
+- **[docs/try-it.md](docs/try-it.md)** — what is new, tried by hand: what to run and
+  what you should see.
 - **[docs/debugging.md](docs/debugging.md)** — `phosphor debug`: stepping, the call
   stack and variables in the terminal, the socket protocol an editor attaches to,
   and five things to try with the output each should produce.
 - **[examples/](examples/)** — runnable programs (`crt_demo.bas`, `crt_dashboard.bas`,
-  `gui_demo.bas`, `sales_chart.bas`, …). The largest is
+  `inventory.bas`, `gui_demo.bas`, `sales_chart.bas`, `taskbar.bas`, …). The largest is
   [`contact_manager.bas`](examples/contact_manager.bas): a desktop application for
   suppliers, customers and their contacts, kept in SQLite behind a login with
   hashed passwords, in one file of BASIC — and it tests itself. Its tour, with

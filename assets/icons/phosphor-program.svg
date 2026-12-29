@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<title>A program made with Phosphor</title>
+<defs><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9CF7BE"/><stop offset="1" stop-color="#22C76A"/></linearGradient><linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050D0A"/><stop offset="1" stop-color="#17352A"/></linearGradient><linearGradient id="cursor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B5A34"/><stop offset="1" stop-color="#0B5A34"/></linearGradient></defs>
+<rect x="32" y="32" width="960" height="960" rx="224" fill="url(#glass)"/>
+<rect x="38" y="38" width="948" height="948" rx="218" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="12"/>
+<path fill-rule="evenodd" fill="url(#light)" d="M340 214 C468 200 596 200 664 212 C746 226 782 262 790 330 C797 392 797 446 790 508 C782 578 746 614 664 628 C606 638 510 640 432 637 L432 776 Q432 810 398 810 L334 810 Q300 810 300 776 L300 254 Q300 218 340 214 Z M432 330 L432 519 C510 523 584 521 632 513 C658 508 668 496 671 470 C675 436 675 402 671 370 C668 344 658 332 632 328 C584 320 510 322 432 330 Z"/><rect x="506" y="706" width="284" height="104" rx="26" fill="url(#cursor)"/>
+</svg>

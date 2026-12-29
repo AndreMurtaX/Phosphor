@@ -1,0 +1,73 @@
+# Trying the new features
+
+A few minutes with each thing that is new, by hand: what to run, and what you should see.
+The automatic tests are another matter ([building.md](building.md)); this page is for
+eyes and a mouse.
+
+Everything runs from the top folder of the repository. On Windows the program is
+`bin\phosphor.exe` and on Linux and macOS `bin/phosphor`; it is written `phosphor` below.
+To build it: `powershell -NoProfile -File scripts\build.ps1`, or `bash scripts/build.sh`.
+
+## The language: records, growing arrays, `for each`, `sub`
+
+```
+phosphor examples/inventory.bas
+```
+
+It prints three items, marks the coffee "buy more", and ends with "and the coffee is now
+the second". Then break it, to see what is caught before anything runs: change one
+`it@.quantity` to `it@.quantty`, and the compiler names the line and the field.
+
+Reference: [records](language-reference.md#records-type), [arrays](language-reference.md#arrays),
+[loops](language-reference.md#loops).
+
+## Charts
+
+```
+phosphor examples/sales_chart.bas
+```
+
+A window opens with bars for two regions, a legend and titles. Resize it: the chart follows.
+`sales_chart.png`, the same chart, is in the folder you started from. In the program, change
+`"bar"` to `"line"`, `"area"` or `"scatter"` and run it again.
+
+Reference: [gui-chart](libraries/gui-chart.md).
+
+## Pictures and transparency
+
+With the picture the last example saved, this one is a window with the chart at half
+strength over a colour. Save it as `faded.bas` in the same folder and run it:
+
+```basic
+f@ = form@("Faded", 720, 480)
+canvas@ = bitmap@(720, 480)
+canvas_brushcolor@(canvas@, 65535)              : rem yellow
+canvas_fillrect@(canvas@, 0, 0, 720, 480)
+canvas_draw@(canvas@, bitmap_load@("sales_chart.png"), 60, 40, 600, 400, 128)
+view@ = image@(f@)
+control_align@(view@, 5)
+image_setbitmap@(view@, canvas@)
+form_show@(f@)
+app_run()
+```
+
+Reference: [gui-bitmap](libraries/gui-bitmap.md).
+
+## The taskbar and the icon
+
+```
+phosphor examples/taskbar.bas
+```
+
+Two windows open and only one has a button on the taskbar, with Phosphor's icon. Untick the
+box: the button goes, and the window stays. Tick it again and it is back. On Linux the
+window manager decides, and on macOS nothing changes: the Dock shows programs, not windows.
+
+Then pack a program of your own and look at its icon, which is another:
+
+```
+phosphor compile examples/taskbar.bas taskbar.pbc
+phosphor pack taskbar.pbc Taskbar.exe
+```
+
+Reference: [gui-form](libraries/gui-form.md#on-the-taskbar), [the icons](../assets/icons/README.md).

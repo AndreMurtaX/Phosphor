@@ -15,4 +15,6 @@ crt_keys|run
 file_report|run
 gui_demo|compile
 interactive|input
+inventory|run
 sales_chart|selftest
+taskbar|compile

@@ -26,6 +26,7 @@ program phosphorguitest;
 
 uses
   {$ifdef unix} BaseUnix, {$endif}   // fpExit, for the watchdog's immediate exit
+  {$ifdef windows} Windows, InterfaceBase, {$endif}   // gui_test_taskbar? asks Windows itself
   Interfaces,   // the LCL widgetset (win32 / gtk2 / cocoa), selected at build time
   {$ifdef darwin} PhosphorCocoa, {$endif}   // a window of ours must take the focus
   Forms, Clipbrd, LCLType, ExtCtrls, StdCtrls, ComCtrls, Controls, Dialogs, System.UITypes,
@@ -399,6 +400,35 @@ begin
   Result := ValInt(Length(GModalFns) - GModalHead);
 end;
 
+{ gui_test_taskbar?(f@) -- would the system give this window a button on the taskbar?
+  Asked of the window and not of the library: on Windows it is made (never shown) and
+  judged by the shell's own rule -- a window nobody owns that is not a tool window,
+  or one with WS_EX_APPWINDOW. Elsewhere the form's property is all there is to ask. }
+{$ifdef windows}
+type
+  TWidgetSetAccess = class(TWidgetSet);   // GetAppHandle is protected
+{$endif}
+
+function f_gui_test_taskbar(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  c: TComponent;
+  {$ifdef windows}h: HWND; ex: PtrInt;{$endif}
+begin
+  Err := NoError;
+  Result := ValBool(False);
+  if not GuiResolve(Args[0].Hnd, TForm, c) then Exit;
+  {$ifdef windows}
+  h := TForm(c).Handle;
+  ex := GetWindowLongPtr(h, GWL_EXSTYLE);
+  Result := ValBool(((ex and WS_EX_APPWINDOW) <> 0) or
+    ((GetWindow(h, GW_OWNER) = 0) and ((ex and WS_EX_TOOLWINDOW) = 0)) or
+    // the LCL's own window, which would show a button in the place of this one's
+    (TForm(c).Showing and IsWindowVisible(TWidgetSetAccess(WidgetSet).GetAppHandle)));
+  {$else}
+  Result := ValBool(TForm(c).ShowInTaskBar = stAlways);
+  {$endif}
+end;
+
 { gui_test_pending() -- how many frees are waiting for a safe moment. Test only:
   what the in-modal flush KEEPS (anything born before the session) is otherwise
   invisible to a script, whose handle died at control_free, and a use after
@@ -766,6 +796,7 @@ begin
     eng.Registry.Add('gui_test_answer:n$', @f_gui_test_answer);      // test only: the modals
     eng.Registry.Add('gui_test_modal:$', @f_gui_test_modal);         // test only: modal forms
     eng.Registry.Add('gui_test_pending:', @f_gui_test_pending);      // test only: deferred frees
+    eng.Registry.Add('gui_test_taskbar?:@', @f_gui_test_taskbar);   // test only: asks the window
     eng.Registry.Add('gui_test_answer:n$$', @f_gui_test_answer_kind);
     eng.Registry.Add('gui_test_selection:@', @f_gui_test_selection);
     eng.Registry.Add('gui_test_acknowledge:', @f_gui_test_acknowledge);

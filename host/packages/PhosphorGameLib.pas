@@ -45,6 +45,8 @@ var
   GameFolder: String = '';
   { Asked before a window opens. False, with E, refuses: a form is showing. }
   GameMayOpen: function(out E: TPhosphorError): Boolean = nil;
+  { May this step be taken here? Not inside an event of a form. }
+  GameMayStep: function(out E: TPhosphorError): Boolean = nil;
 
 { Whether a game's window is open now. }
 function GameIsOpen: Boolean;
@@ -57,6 +59,7 @@ function GameSpriteOf(const AWhat: String; AGame: Int64; APixels: TPicturePixels
 function GamePictureFits(const AWhat: String; AWidth, AHeight: Int64;
                          out E: TPhosphorError): Boolean;
 procedure GameFail(ACode: Integer; const AText: String);
+procedure GameNoSuch(const V: TValue; const AText: String);
 
 { For the package that adds sound to a game (PhosphorGameAudio). }
 function GameHandleOk(const AWhat: String; const V: TValue): Boolean;
@@ -96,6 +99,9 @@ const
     ns; a sprite is some 500 ns of BASIC's time a step. }
   MILLI_PER_PIXEL = 5120;
   MILLI_PER_DRAW = 64000;
+  MILLI_PER_PAINT = 320;            // 2.5 ns, a pixel drawn with no card
+  TURNED = 8;                       // what a turned one costs, in those
+  TILED = 1;                        // and one of a map
   MILLI_PER_LOOK = 2560;            // one sprite asked whether it is hit
   MILLI_PER_TILE = 12800;           // drawn
   MILLI_PER_SVG = 1280;             // ten nanoseconds, which is what PhosphorSvg counts
@@ -133,6 +139,7 @@ type
   TSprite = class
     Game: TGame;
     Hnd: Int64;
+    Place: Integer;                 // in Game.Sprites
     Serial: Int64;
     Picture: TGamePicture;
     X, Y, Angle, Scale: Double;
@@ -241,6 +248,7 @@ type
     procedure ComposeMaps;
     procedure Compose;
     procedure Play;
+    function Painting(AOnScreen: Boolean): Int64;
     procedure ReadInput;
   end;
 
@@ -260,6 +268,13 @@ procedure GameFail(ACode: Integer; const AText: String);
 begin
   GErr := ACode;
   GErrMsg := AText;
+end;
+
+{ A handle that is none. 0 is what a call that failed answered, and that call has said why:
+  sprite_move@(sprite@(g@, "missing.png"), 1, 1) is a missing file. }
+procedure GameNoSuch(const V: TValue; const AText: String);
+begin
+  if (V.Hnd <> 0) or (GErr = 0) then GameFail(GAME_ERR_HANDLE, AText);
 end;
 
 procedure SdlFailed(const AWhat: String);
@@ -307,6 +322,16 @@ begin
 end;
 
 { A number between two bounds, NaN being between none. }
+{ As BASIC writes it, whatever the machine's own point is. }
+function Plain(ANumber: Double): String;
+var
+  how: TFormatSettings;
+begin
+  how := DefaultFormatSettings;
+  how.DecimalSeparator := '.';
+  Result := FloatToStr(ANumber, how);
+end;
+
 function Num(const AWhat, AName: String; const V: TValue; ALow, AHigh: Double;
              out ANum: Double; var E: TPhosphorError): Boolean;
 begin
@@ -315,7 +340,7 @@ begin
   if not Result then
   begin
     E := MakeError(peRuntime, Format('%s: %s must be between %s and %s',
-      [AWhat, AName, FloatToStr(ALow, DefaultFormatSettings), FloatToStr(AHigh, DefaultFormatSettings)]));
+      [AWhat, AName, Plain(ALow), Plain(AHigh)]));
     ANum := 0;
   end;
 end;
@@ -350,7 +375,7 @@ begin
   else
   begin
     AGame := nil;
-    GameFail(GAME_ERR_HANDLE, AWhat + ': this is not an open game');
+    GameNoSuch(V, AWhat + ': this is not an open game');
   end;
 end;
 
@@ -364,7 +389,7 @@ begin
   else
   begin
     ASprite := nil;
-    GameFail(GAME_ERR_HANDLE, AWhat + ': this is not a sprite of an open game');
+    GameNoSuch(V, AWhat + ': this is not a sprite of an open game');
   end;
 end;
 
@@ -487,7 +512,8 @@ begin
   if not Playing then Exit;
   Played := Played + ASeconds;
   count := Abs(Last - First) + 1;
-  at := Trunc(Played * Fps + 1e-6);
+  { A step is not to the nanosecond, and 60 or 30 a second falls on whole ones. }
+  at := Trunc(Played * Fps + 0.01);
   if at >= count then
     if Loop then
     begin
@@ -518,7 +544,7 @@ begin
   Result.FrameW := APicture.Width;
   Result.FrameH := APicture.Height;
   Result.Frame := 1;
-  AGame.Sprites.Add(Result);
+  Result.Place := AGame.Sprites.Add(Result);
   AGame.Unordered := True;
   Result.Hnd := RegisterHandle(Result);
 end;
@@ -637,25 +663,10 @@ end;
 
 procedure TGame.Forget(ASprite: TSprite);
 var
-  lo, hi, m, i, n: Integer;
+  i, n: Integer;
 begin
-  { By creation is by Serial, and a hole keeps nothing to compare: step off it. }
-  lo := 0;
-  hi := Sprites.Count - 1;
-  while lo <= hi do
-  begin
-    m := (lo + hi) div 2;
-    i := m;
-    while (i <= hi) and (Sprites[i] = nil) do Inc(i);
-    if (i > hi) or (TSprite(Sprites[i]).Serial > ASprite.Serial) then hi := m - 1
-    else if TSprite(Sprites[i]).Serial < ASprite.Serial then lo := i + 1
-    else
-    begin
-      Sprites[i] := nil;
-      Inc(Holes);
-      Break;
-    end;
-  end;
+  Sprites[ASprite.Place] := nil;
+  Inc(Holes);
   Unordered := True;
   if (Holes > 32) and (Holes > Sprites.Count div 2) then
   begin
@@ -664,6 +675,7 @@ begin
       if Sprites[i] <> nil then
       begin
         Sprites[n] := Sprites[i];
+        TSprite(Sprites[n]).Place := n;
         Inc(n);
       end;
     Sprites.Count := n;
@@ -996,6 +1008,41 @@ begin
         ckText: SDL_RenderDebugText(Renderer, X, Y, PAnsiChar(Text));
       end;
     end;
+end;
+
+{ What Play is going to cost with no card, in pixels drawn upright. A card draws them all
+  in no time that counts. }
+function TGame.Painting(AOnScreen: Boolean): Int64;
+var
+  i, w, h: LongInt;
+  sum, times: Double;
+
+  function InSight(AX, AY, AWide, AHigh: Double): Double;
+  begin
+    Result := Max(0, Min(AX + AWide, Width) - Max(AX, 0)) * Max(0, Min(AY + AHigh, Height) - Max(AY, 0));
+  end;
+
+begin
+  Result := 0;
+  if not NoCard then Exit;
+  sum := Double(Width) * Height / 4;
+  for i := 0 to ShownCount - 1 do
+    with ShownSprites[i] do
+      if Angle = 0 then sum := sum + Double(Dst.w) * Dst.h
+      else sum := sum + Double(Dst.w) * Dst.h * TURNED;
+  for i := 0 to High(ShownMaps) do
+    with ShownMaps[i] do sum := sum + Double(Columns) * TileW * Rows * TileH * TILED;
+  for i := 0 to Shown.Count - 1 do
+    with Shown.Items[i] do
+      case Kind of
+        ckFillRect: sum := sum + InSight(X, Y, W, H) / 4;
+        ckFillCircle: sum := sum + InSight(X - W, Y - W, 2 * W, 2 * W) * TURNED;
+        ckPicture: sum := sum + Picture.Width * Picture.Height;
+      end;
+  times := 1;
+  if AOnScreen and SDL_GetRenderOutputSize(Renderer, @w, @h) then
+    times := Sqr(Min(w / Width, h / Height));           // the window may be larger than the game
+  Result := Trunc(Min(sum * times, 1e15));
 end;
 
 // --- input -------------------------------------------------------------------
@@ -1388,12 +1435,14 @@ begin
   E := NoError();
   Result := ValBool(False);
   if not GameOf('game_step?', A[0], g) then Exit;
+  if Assigned(GameMayStep) and not GameMayStep(E) then Exit;
   if g.Closed then Exit;
   if not BudgetLinearOk('game_step?', g.Sprites.Count + g.Drawing.Count + 1, MILLI_PER_DRAW, E) or
      not BudgetLinearOk('game_step?', g.TilesInSight(), MILLI_PER_TILE, E) then Exit;
   traps := SdlEnter();
   try
     g.Compose();
+    if not BudgetLinearOk('game_step?', g.Painting(True), MILLI_PER_PAINT, E) then Exit;
     g.Play();
     if not SDL_RenderPresent(g.Renderer) then SdlFailed('game_step?');
     now := SDL_GetTicksNS();
@@ -1622,7 +1671,8 @@ begin
     GameFail(GAME_ERR_FILE, WHAT + ': this program may not write "' + path + '"');
     Exit;
   end;
-  if not GamePictureFits(WHAT, g.Width, g.Height, E) then Exit;
+  if not GamePictureFits(WHAT, g.Width, g.Height, E) or
+     not BudgetLinearOk(WHAT, g.Painting(False), MILLI_PER_PAINT, E) then Exit;
   pix := TPicturePixels.Create(g.Width, g.Height);
   try
     got := nil;
@@ -2055,7 +2105,8 @@ var s: TSprite;
 begin
   E := NoError();
   Result := A[0];
-  if SpriteOf('sprite_stop@', A[0], s) then s.Playing := False;
+  if not SpriteOf('sprite_stop@', A[0], s) then Exit;
+  s.Playing := False;
 end;
 
 function f_playing(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -2076,6 +2127,8 @@ type
   end;
 
 function BodyOf(ASprite: TSprite): TBody;
+var
+  quarters: Double;
 begin
   Result.X := ASprite.X;
   Result.Y := ASprite.Y;
@@ -2100,8 +2153,21 @@ begin
         Exit;
       end;
   end;
-  if ASprite.Angle <> 0 then SinCos(DegToRad(ASprite.Angle), Result.S, Result.C);
+  if ASprite.Angle = 0 then Exit;
+  { A quarter of a turn is exact here, where the sine of pi is not 0. }
+  quarters := ASprite.Angle / 90;
+  if Frac(quarters) = 0 then
+    case ((Trunc(quarters) mod 4) + 4) mod 4 of
+      1: begin Result.S := 1; Result.C := 0; end;
+      2: Result.C := -1;
+      3: begin Result.S := -1; Result.C := 0; end;
+    end
+  else SinCos(DegToRad(ASprite.Angle), Result.S, Result.C);
 end;
+
+const
+  { What overlaps by less only touches: sines and sums are not exact. }
+  ROUNDING = 1e-9;
 
 { On the axes of A, is there a gap between them? }
 function Apart(const A, B: TBody): Boolean;
@@ -2112,8 +2178,8 @@ begin
   dy := B.Y - A.Y;
   c := Abs(A.C * B.C + A.S * B.S);
   s := Abs(A.C * B.S - A.S * B.C);
-  Result := (Abs(dx * A.C + dy * A.S) >= A.HW + B.HW * c + B.HH * s) or
-            (Abs(dy * A.C - dx * A.S) >= A.HH + B.HW * s + B.HH * c);
+  Result := (Abs(dx * A.C + dy * A.S) >= A.HW + B.HW * c + B.HH * s - ROUNDING) or
+            (Abs(dy * A.C - dx * A.S) >= A.HH + B.HW * s + B.HH * c - ROUNDING);
 end;
 
 function RoundHits(const ACircle, ABox: TBody): Boolean;
@@ -2124,7 +2190,7 @@ begin
   dy := ACircle.Y - ABox.Y;
   x := Max(Abs(dx * ABox.C + dy * ABox.S) - ABox.HW, 0);
   y := Max(Abs(dy * ABox.C - dx * ABox.S) - ABox.HH, 0);
-  Result := x * x + y * y < ACircle.HW * ACircle.HW;
+  Result := Hypot(x, y) < ACircle.HW - ROUNDING;
 end;
 
 { Edges that only touch do not hit: tiles side by side are not in each other. }
@@ -2136,7 +2202,7 @@ begin
   dy := A.Y - B.Y;
   reach := A.HW + A.HH + B.HW + B.HH;
   if (Abs(dx) > reach) or (Abs(dy) > reach) then Exit(False);
-  if A.Round and B.Round then Exit(dx * dx + dy * dy < Sqr(A.HW + B.HW));
+  if A.Round and B.Round then Exit(Hypot(dx, dy) < A.HW + B.HW - ROUNDING);
   if A.Round then Exit(RoundHits(A, B));
   if B.Round then Exit(RoundHits(B, A));
   Result := not Apart(A, B) and not Apart(B, A);
@@ -2232,7 +2298,7 @@ begin
   else
   begin
     AMap := nil;
-    GameFail(GAME_ERR_HANDLE, AWhat + ': this is not a map of an open game');
+    GameNoSuch(V, AWhat + ': this is not a map of an open game');
   end;
 end;
 
@@ -2823,7 +2889,7 @@ begin
   f := HandleObj(A[1].Hnd);
   if not (f is TGameFont) or (TGameFont(f).Game <> g) then
   begin
-    GameFail(GAME_ERR_HANDLE, WHAT + ': this is not a font of this game');
+    GameNoSuch(A[1], WHAT + ': this is not a font of this game');
     Exit;
   end;
   if not Place(WHAT, A[2], A[3], x, y, E) then Exit;
@@ -2922,6 +2988,8 @@ begin
   Reg.Add('sprite_scale:@', @f_scale);
   Reg.Add('sprite_flip@:@nn', @f_flip);
   Reg.Add('sprite_flip@:@??', @f_flip);
+  Reg.Add('sprite_flip@:@n?', @f_flip);
+  Reg.Add('sprite_flip@:@?n', @f_flip);
   Reg.Add('sprite_opacity@:@n', @f_opacity);
   Reg.Add('sprite_tint@:@n', @f_tint);
   Reg.Add('sprite_layer@:@n', @f_layer);

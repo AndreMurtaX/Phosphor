@@ -23,7 +23,9 @@
 - **2D games**: `game_open@`, `sprite@` and what goes with them (turning, scaling,
   transparency, layers, animation, who touches whom), text in any font, keyboard, mouse
   and game controllers, drawn by the graphics card through SDL3
-  ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game.
+  ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game. A record
+  type can no longer be called `sprite`, `font` or `sound`: it would hide `sprite@`, `font@`
+  or `sound@`.
 - **Maps and SVG in a game**: `tilemap@` with a CSV from a map editor and solid tiles, and
   `sprite_svg@`, which draws an SVG file at any size
   ([docs/libraries/game.md](docs/libraries/game.md#maps-of-tiles)). `examples/cave.bas` is

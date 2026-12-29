@@ -280,7 +280,7 @@ begin
   else
   begin
     ASound := nil;
-    GameFail(GAME_ERR_HANDLE, AWhat + ': this is not a sound of an open game');
+    GameNoSuch(V, AWhat + ': this is not a sound of an open game');
   end;
 end;
 

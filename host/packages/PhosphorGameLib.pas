@@ -263,7 +263,7 @@ type
     function TilesInSight: Int64;
     procedure ComposeMaps;
     procedure Compose;
-    function Play(const AWhat: String; var E: TPhosphorError): Boolean;
+    function Play(const AWhat: String; AInWindow: Boolean; var E: TPhosphorError): Boolean;
     function InPlace(ASprite: TSprite; out AX, AY, AWide, AHigh: Double): Boolean;
     procedure ReadInput;
   end;
@@ -1032,18 +1032,20 @@ end;
   wrong at one end or the other. The clock is asked before each drawing that is large and
   after so many small ones, so a run ends late by one drawing at the most, and one that
   alone is surely longer than what is left is not begun. }
-function TGame.Play(const AWhat: String; var E: TPhosphorError): Boolean;
+function TGame.Play(const AWhat: String; AInWindow: Boolean; var E: TPhosphorError): Boolean;
 var
   i: Integer;
-  since, least: Double;
+  since, least, times: Double;
+  outw, outh: LongInt;
 
-  { Before a drawing. APixels and ALeast: above, LOOK_EVERY and what follows it. }
+  { Before a drawing. APixels and ALeast: above, LOOK_EVERY and what follows it, in pixels
+    of the game. }
   function InTime(APixels, ALeast: Double): Boolean;
   begin
     Result := True;
     if not NoCard or not BudgetActive then Exit;
-    since := since + ONE_DRAWING + APixels;
-    least := least + LEAST_DRAWING + ALeast;
+    since := since + ONE_DRAWING + APixels * Max(times, 1.0);
+    least := least + LEAST_DRAWING + ALeast * times;
     if since < LOOK_EVERY then Exit;
     SDL_FlushRenderer(Renderer);                    // what was asked for so far is drawn now
     if not BudgetCharge(BudgetClockEvery) then
@@ -1090,6 +1092,10 @@ begin
   SDL_RenderClear(Renderer);
   since := 0;
   least := 0;
+  { The window may be larger than the game, or smaller, and is what is painted. }
+  times := 1;
+  if AInWindow and SDL_GetRenderOutputSize(Renderer, @outw, @outh) then
+    times := Sqr(Min(outw / Width, outh / Height));
   for i := 0 to High(ShownMaps) do
   begin
     with ShownMaps[i] do
@@ -1543,7 +1549,7 @@ begin
   try
     g.Sort();
     g.Compose();
-    if not g.Play('game_step?', E) then Exit;
+    if not g.Play('game_step?', True, E) then Exit;
     if not SDL_RenderPresent(g.Renderer) then SdlFailed('game_step?');
     now := SDL_GetTicksNS();
     g.Due := g.Due + FRAME_NS;
@@ -1784,7 +1790,7 @@ begin
       if target <> nil then
       begin
         SDL_SetRenderTarget(g.Renderer, target);
-        if g.Play(WHAT, E) then got := SDL_RenderReadPixels(g.Renderer, nil);
+        if g.Play(WHAT, False, E) then got := SDL_RenderReadPixels(g.Renderer, nil);
         SDL_SetRenderTarget(g.Renderer, nil);
         SDL_DestroyTexture(target);
       end;

@@ -70,6 +70,9 @@ One tune at a time. It is read from memory as it plays, so a long one costs its 
 - **One channel or two.** A file with more is played, but SDL3_mixer does not know every order
   they come in, and the voice in the middle may come from one side or be lost. The names of
   loudspeakers in a WAV are not followed: its channels are taken in their usual order.
+- **An MP3 joined from files of different rates** plays on, but what is not at the rate of its
+  beginning is heard too fast or too slow, and a part of less than half a second may be
+  left out. Give the files one rate before joining them.
 - **An MP3 of "free format"**, which hardly any program writes, is not read.
 - **Play files you trust.** The readers of SDL3_mixer were written for a game's own files, and
   one made to do harm might.

@@ -234,6 +234,24 @@ stopped(1, "turned")
 stopped(2, "mirrored")
 stopped(3, "lines")
 stopped(4, "circles")
+rem What a step paints is the window: a game of one pixel that fills the screen paints the
+rem whole of it with each letter, 3,000 of them for most of a minute.
+g@ = game_open@("small", 1, 1)
+game_fullscreen@(g@, true)
+ok? = game_step?(g@)
+for i = 1 to 3000
+  draw_text@(g@, 0, 0, "H", 255)
+next
+timed(300)
+assert_true(instr(m$, "game_step?: ") = 1, "a small game on the whole screen is stopped: " + m$)
+assert_true(t < 2, "soon after its time: " + str$(t))
+game_close@(g@)
+rem And a circle of 28 million pixels in a window that has less than one is no work.
+g@ = game_open@("wide", 8000, 6000)
+draw_fillcircle@(g@, 4000, 3000, 3000, 255)
+timed(400)
+assert_eq(m$, "", "a circle larger than the window has time")
+game_close@(g@)
 rem A save is drawn at the size of the game, whatever the window's.
 g@ = game_open@("saved", 5000, 4000)
 for i = 1 to 60

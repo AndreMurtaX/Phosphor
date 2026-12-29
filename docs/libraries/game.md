@@ -248,9 +248,11 @@ but not during:
 - **`game_step?` is where time passes.** A program that works for a second between two steps
   has a window that is frozen for a second.
 - **A time limit counts what is drawn.** With no graphics card a step takes time by the pixel,
-  about eight times as much for one that is turned, and so does `game_save@`. When the time
-  of the program is over in the middle of one it **raises** there, after the drawing it was
-  at; a single drawing that would take longer than what is left is not begun.
+  about eight times as much for one that is turned, and so does `game_save@`. The pixels of a
+  step are the window's, which may be larger than the game, and those of a save the game's.
+  When the time of the program is over in the middle of one it **raises** there, after the
+  drawing it was at: a single large one may end that much later. A turned sprite or a full
+  circle that is sure to take longer than what is left is not begun.
 - **Under a sandbox** (`--sandbox`) pictures, fonts and sounds are read, and `game_save@` writes, only
   inside its root.
 

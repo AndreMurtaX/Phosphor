@@ -30,6 +30,11 @@ zeros.mp3       the first three pieces of tone.mp3 and zeros after them, and
 trailer.mp3     all of them, with a line of text after them.
 gap.mp3         tone.mp3 twice, some text, and tone.mp3 again, without its first piece, which
                 says how many follow.
+short_gap.mp3   the first four pieces of tone.mp3, some text, and four more.
+other_rate.mp3  ten silent pieces at 44.1 kHz and then tone.mp3, and
+other_kind.mp3  ten at its own rate, but of the kind that has a checksum, and then tone.mp3.
+two_rates.mp3   tone.mp3, a tag, three silent pieces at 44.1 kHz, and tone.mp3 again.
+cut.mp3         tone.mp3 cut in the middle of its last piece, and tone.mp3 again.
 click.mp3       the first three pieces of tone.mp3 and a tag after them.
 ape.ogg         tone.ogg behind an APE tag.
 inside.wav      tone.mp3 in a WAV.
@@ -172,6 +177,16 @@ damage('tone.mp3', 'zeros.mp3', lambda data: pieces(data, 3) + bytes(128))
 damage('tone.mp3', 'trailer.mp3', lambda data: data + b'nothing that sounds')
 damage('tone.mp3', 'gap.mp3', lambda data:
        data[len(pieces(data, 1)):] * 2 + b'nothing that sounds' * 9 + data[len(pieces(data, 1)):])
+damage('tone.mp3', 'short_gap.mp3', lambda data: (lambda bare:
+       pieces(bare, 4) + b'nothing that sounds' + bare[len(pieces(bare, 4)):len(pieces(bare, 8))])(
+       data[len(pieces(data, 1)):]))
+damage('tone.mp3', 'cut.mp3', lambda data: data[len(pieces(data, 1)):-60] + data[len(pieces(data, 1)):])
+SILENT_44 = b'\xff\xfb\x90\xc4' + bytes(413)
+SILENT_SUM = b'\xff\xfa\x94\xc4' + bytes(380)
+damage('tone.mp3', 'other_rate.mp3', lambda data: SILENT_44 * 10 + data[len(pieces(data, 1)):])
+damage('tone.mp3', 'other_kind.mp3', lambda data: SILENT_SUM * 10 + data[len(pieces(data, 1)):])
+damage('tone.mp3', 'two_rates.mp3', lambda data: data[len(pieces(data, 1)):] + b'ID3' + bytes(40) +
+       SILENT_44 * 3 + data[len(pieces(data, 1)):])
 damage('tone.ogg', 'ape.ogg', lambda data: b'APETAGEX' + struct.pack('<IIII8x', 2000, 0, 0, 1 << 31) + data)
 damage('tone.mp3', 'noise.bin', lambda data: b'MZ' + bytes(98) + b''.join(
     b'\xff\xfb\x04\xc0' + bytes((i * j * 7 + i) % 251 for i in range(200)) for j in range(40)))

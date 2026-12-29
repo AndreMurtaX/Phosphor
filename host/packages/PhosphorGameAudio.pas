@@ -441,36 +441,110 @@ var
     end;
   end;
 
-  { Are they pieces of one file: the same kind, the same rate? }
+  { Are they pieces of one file: the same kind, the same rate? One may have a checksum and
+    the next none. }
   function Alike(APlace, AOther: Int64): Boolean;
   begin
-    Result := (Long(APlace) > 0) and (p[APlace + 1] = p[AOther + 1]) and
+    Result := (Long(APlace) > 0) and ((p[APlace + 1] xor p[AOther + 1]) and $FE = 0) and
               ((p[APlace + 2] xor p[AOther + 2]) and $0C = 0);
   end;
 
-  { Cuts what follows the last piece, whatever it is: its reader hears a piece only when it
-    is followed by another or by the end. AFrom is the first; what only interrupts the
-    sound, with three pieces somewhere after it, is left for the reader to step over. }
-  procedure CutAfter(AFrom: Int64);
+  { Leaves the pieces of the sound, from AFrom on, and nothing between or after them: the
+    reader hears a piece only when another follows it, or the end, and does not always find
+    its way over what interrupts them. After something else, three in a row that are alike
+    are sound again, and fewer are chance.
+
+    Files are joined, and the reader goes on into a part of another rate; but it passes over
+    a part of fewer than SURE pieces, or a little less, that another kind follows. Of two
+    such neighbours the shorter is left out here, or a crumb would silence what is before it. }
+  procedure OnlyPieces(AFrom: Int64);
+  const
+    SURE = 13;
+  type
+    TPart = record
+      From, Till: Int64;
+      Many: Integer;
+      Joined: Boolean;                              // one with the part before it
+    end;
   var
-    last, look, one, two: Int64;
+    part: array of TPart;
+    count, i, k: Integer;
+    look, one, last, into: Int64;
   begin
-    last := AFrom;
-    while Alike(last, AFrom) and (last + Long(last) <= size) do last := last + Long(last);
-    for look := last + 1 to size - 4 do
-      if p[look] = $FF then
+    part := nil;
+    count := 0;
+    look := AFrom;
+    repeat
+      if count = Length(part) then SetLength(part, count * 2 + 8);
+      with part[count] do
       begin
-        if not Alike(look, AFrom) then Continue;
-        one := look + Long(look);
-        if not Alike(one, AFrom) then Continue;
-        two := one + Long(one);
-        if Alike(two, AFrom) then Exit;
+        From := look;
+        Many := 0;
+        last := look;
+        while Alike(look, From) and (look + Long(look) <= size) do
+        begin
+          last := look;
+          look := look + Long(look);
+          Inc(Many);
+        end;
+        Till := look;
+        Joined := False;
+        { A file cut in the middle of a piece and joined to the next: that piece says it is
+          longer than it is, and the next file begins inside it. }
+        if (Many > 0) and (look < size) then look := last + 1;
       end;
-    SetLength(ABytes, p - PByte(ABytes) + last);
+      Inc(count);
+      while look <= size - 4 do
+      begin
+        if p[look] = $FF then
+        begin
+          one := look + Long(look);
+          if Alike(look, look) and Alike(one, look) and Alike(one + Long(one), look) then Break;
+        end;
+        Inc(look);
+      end;
+      if (look <= size - 4) and (look < part[count - 1].Till) then
+      begin
+        part[count - 1].Till := last;
+        Dec(part[count - 1].Many);
+      end;
+    until look > size - 4;
+    { k is the last part that stays. }
+    k := 0;
+    for i := 1 to count - 1 do
+    begin
+      if Alike(part[i].From, part[k].From) then
+      begin
+        part[i].Many := Min(SURE, part[i].Many) + Min(SURE, part[k].Many);
+        part[i].Joined := True;
+      end
+      else if (part[k].Many < SURE) and (part[i].Many < part[k].Many) then
+        Continue
+      else if part[k].Many < SURE then
+      begin
+        while part[k].Joined do Dec(k);
+        Dec(k);
+      end;
+      Inc(k);
+      part[k] := part[i];
+      if (k > 0) and not part[k].Joined and Alike(part[k].From, part[k - 1].From) then
+      begin
+        part[k].Many := Min(SURE, part[k].Many) + Min(SURE, part[k - 1].Many);
+        part[k].Joined := True;
+      end;
+    end;
+    into := AFrom;
+    for i := 0 to k do
+    begin
+      if into <> part[i].From then Move(p[part[i].From], p[into], part[i].Till - part[i].From);
+      into := into + part[i].Till - part[i].From;
+    end;
+    SetLength(ABytes, p - PByte(ABytes) + into);
   end;
 
 begin
   Result := True;
+  UniqueString(ABytes);
   p := PByte(ABytes);
   size := Length(ABytes);
   { Nothing but zeros may stand before it at any length. }
@@ -490,7 +564,7 @@ begin
     end;
     if (many = 4) or ((many > 0) and (next <= size) and Over(next)) or ((many > 1) and (next > size)) then
     begin
-      CutAfter(at);
+      OnlyPieces(at);
       Exit;
     end;
     Inc(at);

@@ -226,6 +226,12 @@ lasts("tone.mp3", 0.19)
 lasts("trailer.mp3", 0.19)
 rem And what only interrupts it does not end it.
 lasts("gap.mp3", 0.48)
+lasts("short_gap.mp3", 0.11)
+rem Nor do pieces of another rate, or of another kind: files are joined, and all is heard.
+lasts("other_rate.mp3", 0.19)
+lasts("other_kind.mp3", 0.19)
+lasts("two_rates.mp3", 0.38)
+lasts("cut.mp3", 0.38)
 rem Four channels, and what sounds is in the last two.
 music_play@(g@, "tests/games/four.wav", false)
 h@ = listen@(g@, 20)

@@ -22,4 +22,6 @@ cave|compile
 jewels|compile
 garden|compile
 factory|compile
+swarm|compile
+island|compile
 taskbar|compile

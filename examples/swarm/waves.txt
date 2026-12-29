@@ -1,0 +1,56 @@
+# The waves of SWARM. Change a number, save, run again.
+#
+# A stage begins with a line "stage" and its name. Each line after it is
+# a wave, with one space between the words:
+#
+#   second  who  how many  seconds between two of them  height
+#
+# The second counts from the beginning of the stage. The height is where
+# they come in, from 20, near the top, to 200, near the bottom; 0 is a
+# new height for each. Who: moth, dart, spinner, rock and queen, who is
+# the end of a stage. A wave destroyed whole, not one missed, leaves a
+# prize.
+
+stage THE DRIFT
+2 moth 5 0.4 60
+7 moth 5 0.4 150
+12 rock 8 0.7 0
+19 dart 5 0.6 0
+24 moth 8 0.3 100
+29 spinner 1 1 110
+33 dart 6 0.5 0
+38 moth 7 0.3 50
+39 moth 7 0.3 165
+45 rock 10 0.5 0
+46 spinner 2 1.5 0
+55 queen 1 1 108
+
+stage THE BELT
+2 rock 14 0.45 0
+6 dart 6 0.6 0
+12 spinner 2 1.2 0
+17 moth 10 0.25 70
+19 moth 10 0.25 150
+25 rock 16 0.35 0
+28 dart 8 0.5 0
+35 spinner 3 1 0
+41 moth 12 0.22 108
+43 dart 8 0.4 0
+50 rock 12 0.4 0
+52 moth 10 0.25 50
+58 queen 1 1 108
+
+stage THE NEST
+2 moth 12 0.2 50
+3 moth 12 0.2 165
+8 dart 12 0.35 0
+14 spinner 3 0.8 0
+20 rock 18 0.3 0
+22 moth 14 0.2 108
+28 dart 14 0.3 0
+33 spinner 4 0.8 0
+41 moth 16 0.18 60
+42 moth 16 0.18 155
+46 rock 14 0.35 0
+50 dart 12 0.3 0
+60 queen 1 1 108

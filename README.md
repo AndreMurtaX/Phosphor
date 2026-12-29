@@ -49,11 +49,11 @@ Releases page and start with [docs/getting-started.md](docs/getting-started.md).
 What changed in each version, and the limits to know before running a script
 you did not write, are in [CHANGELOG.md](CHANGELOG.md).
 
-Three of the games in [examples/](examples/), each one file of BASIC with its pictures
-beside it: a puzzle, a maze and a platform game
-([what to try in each](docs/try-it.md#three-games)).
+Five of the games in [examples/](examples/), each one file of BASIC with its pictures
+beside it: a puzzle, a maze, a platform game, a ship against a swarm and an adventure
+([what to try in each](docs/try-it.md#five-games)).
 
-<img src="docs/images/game-jewels.png" alt="Jewels: swap two neighbours to line up three alike" height="230"> <img src="docs/images/game-garden.png" alt="Garden: a bee takes every flower while three wasps chase it" height="230"> <img src="docs/images/game-factory.png" alt="Factory: a robot climbs ladders and rides lifts for batteries" height="230">
+<img src="docs/images/game-jewels.png" alt="Jewels: swap two neighbours to line up three alike" height="230"> <img src="docs/images/game-garden.png" alt="Garden: a bee takes every flower while three wasps chase it" height="230"> <img src="docs/images/game-factory.png" alt="Factory: a robot climbs ladders and rides lifts for batteries" height="230"> <img src="docs/images/game-swarm.png" alt="Swarm: a ship shoots at a queen among her shots" height="230"> <img src="docs/images/game-island.png" alt="Island: a fisher on the beach says what they want" height="230">
 
 ## Status — the whole oracle corpus, and where this language stops
 
@@ -310,9 +310,9 @@ window; to embed the engine in your own Pascal program, see
   stack and variables in the terminal, the socket protocol an editor attaches to,
   and five things to try with the output each should produce.
 - **[examples/](examples/)** — runnable programs (`crt_demo.bas`, `crt_dashboard.bas`,
-  `inventory.bas`, `gui_demo.bas`, `sales_chart.bas`, `taskbar.bas`, and five
-  games: `stars.bas` and `cave.bas`, which are small, and `jewels.bas`, `garden.bas` and
-  `factory.bas`, below, …). The largest is
+  `inventory.bas`, `gui_demo.bas`, `sales_chart.bas`, `taskbar.bas`, and seven
+  games: `stars.bas` and `cave.bas`, which are small, and `jewels.bas`, `garden.bas`,
+  `factory.bas`, `swarm.bas` and `island.bas`, above, …). The largest is
   [`contact_manager.bas`](examples/contact_manager.bas): a desktop application for
   suppliers, customers and their contacts, kept in SQLite behind a login with
   hashed passwords, in one file of BASIC — and it tests itself. Its tour, with

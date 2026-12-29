@@ -1,0 +1,69 @@
+# Everybody on the island, and what they say. Change it, save, run
+# again: the story is all here, and the program only reads it.
+#
+#   person NAME          begins somebody
+#   wants THING HOW-MANY what has to be brought, more than one if need be
+#   gives THING          what is given for it
+#   hello: ...           said the first time, a line for each page
+#   wait: ...            said until everything is brought
+#   thanks: ...          said when it is, and then the gift is given
+#   after: ...           said from then on
+#
+# The things: net shell hen lens oil wick hammer lantern. Where they lie
+# and where people stand is in the maps, island_things.csv and
+# cave_things.csv. The one called keeper ends the story.
+
+person keeper
+wants oil 1 wick 1 lens 1
+hello: The lighthouse is dark, and the boats come home tonight!
+hello: I need OIL to burn, a WICK to burn it with, and a LENS. Mine broke in the storm.
+hello: The fisher in the south always has oil. Ask the others for the rest, and hurry: night comes.
+wait: Oil, a wick and a lens. TAB shows you the island.
+thanks: You found it all! Quick, up the stairs...
+thanks: There! See how far it reaches. Every boat will find its way tonight.
+after: Listen. They are singing out there.
+
+person fisher
+wants net 1
+gives oil
+hello: Oil? I have plenty. What I do not have is my NET.
+hello: I left it to dry on the small island in the south-west, beyond the bridge.
+wait: My net is on the small island. Follow the path past the shepherd and go south.
+thanks: My net! And not one hole in it. Here is your OIL.
+after: Tell the keeper that I sail tonight.
+
+person shepherd
+wants hen 3
+gives wick
+hello: A wick? I can twist one out of wool. But I have no peace: my three HENS are gone!
+hello: One likes the beach in the west, one the meadow north of the wood, and one went far to the east.
+wait: Three hens. They do not run from you, only from me.
+thanks: All three! Bad hens. Good hens. Here, a WICK of the best wool.
+after: Sssh. They are asleep, all three.
+
+person child
+wants shell 1
+gives hammer
+hello: I am building a castle! It needs a pink SHELL at the top.
+hello: There is one on this beach, but I may not go so far alone.
+wait: A pink one! It is near the water, south of here.
+thanks: It is perfect! You can have my HAMMER. It is not mine, it is the smith's.
+after: The castle has a lighthouse too.
+
+person smith
+wants hammer 1
+gives lantern
+hello: No work today. Somebody took my HAMMER.
+hello: A lens, you say? There is glass in the old cave, in the north-west, clear as water. But nobody sees a hand in there.
+wait: No hammer, no work. I last saw it going to the beach in the east.
+thanks: Ha! That child again. Take my LANTERN: with it you can go into the cave.
+after: In the cave, keep away from the bats.
+
+person sign1
+hello: NORTH-EAST: the lighthouse. WEST: the shepherd, the wood, the cave. SOUTH: the beach. EAST: more beach.
+
+person sign2
+hello: THE OLD CAVE. Dark! Not without a light.
+
+person sign3
+hello: TO THE LIGHTHOUSE. Please wipe your feet.

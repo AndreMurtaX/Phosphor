@@ -116,7 +116,7 @@ the size the game asks for.
 
 Reference: [maps of tiles](libraries/game.md#maps-of-tiles).
 
-## Three games
+## Five games
 
 Each is one file of BASIC, with its pictures, sounds and levels in the folder of its name. All
 take the keys or a game controller, and ESC leaves.
@@ -155,3 +155,27 @@ A robot takes every battery and the door opens. Climb the ladders, ride the lift
 beetles; SPACE held longer jumps higher. The levels are `examples/factory/level1.csv` and
 `level2.csv`, where a number is a tile and those from 13 on are things: a battery, a beetle, a
 heart, a lift, the robot.
+
+```
+phosphor examples/swarm.bas
+```
+
+![Swarm](images/game-swarm.png)
+
+A ship against everything that comes, in three stages, each with a queen at its end. SPACE held
+shoots and B is a bomb. A wave destroyed whole leaves a prize: a better gun, a shield or a bomb.
+F1 says how many steps a second the game makes, and how many things it is moving. The waves are
+`examples/swarm/waves.txt`, a line for each: when, who, how many, how close together and at what
+height.
+
+```
+phosphor examples/island.bas
+```
+
+![Island](images/game-island.png)
+
+The lighthouse is dark, and the people of the island have what it needs, each for something in
+return. SPACE talks, TAB shows the island, and evening comes with everything that is done. It
+takes ten minutes or so. The story is `examples/island/talk.txt`: change what somebody says, wants or
+gives and run again, and it is another. The maps are four CSV files beside it, whose numbers from
+84 on are people and things.

@@ -98,6 +98,10 @@ const
   LARGEST = 16384;                  // a side: of the game, a picture, a sprite as drawn
   MOST_COMMANDS = 1000000;          // draw_ calls between two steps
   MOST_PADS = 8;
+  MOST_PARTICLES = 100000;          // of one game
+  SOURCE_BYTES = 512;
+  DOT_SIZES = 8;                    // of the dot, each twice the one before: 2 to 256
+  DOT_WIDTH = 8;                    // at scale 1
   STICK_REST = 0.15;                // a stick at rest is seldom at 0
   SPRITE_BYTES = 256;
   SMALLEST_TILE = 4;
@@ -108,6 +112,7 @@ const
     ns; a sprite is some 500 ns of BASIC's time a step. }
   MILLI_PER_PIXEL = 5120;
   MILLI_PER_DRAW = 64000;
+  MILLI_PER_PARTICLE = 12800;       // moved, and drawn or not
   { A step drawn with no card, in pixels of 2.5 ns. The first four only say when to look at
     the clock, and are on the high side; a look is due every 10 ms. }
   LOOK_EVERY = 4000000;
@@ -217,8 +222,45 @@ type
     Places: array of LongInt;
   end;
 
+  { What each particle has of its own, all of it since it was born. }
+  TParticle = record
+    X, Y: Double;                   // where it was born
+    SpeedX, SpeedY, PullX, PullY: Single;
+    Age, Life: Double;
+    Angle, Spin: Double;
+    Scale1, Scale2: Single;
+    Opacity1, Opacity2: Byte;
+    Tint1, Tint2: LongWord;
+  end;
+
+  TPair = record First, Last: Double; end;
+
+  { Where particles come from, and those it has thrown, the oldest first. }
+  TParticles = class
+    Game: TGame;
+    Hnd: Int64;
+    Serial, Layer: Int64;           // its place among the sprites
+    Picture: TGamePicture;          // nil: the dot
+    X, Y, AreaW, AreaH: Double;
+    Flow, Owed: Double;             // Owed: the part of one that has come since the last
+    Life, Speed, Way, Pull, Scale, Opacity, Spin: TPair;
+    Tint1, Tint2: LongWord;
+    ShareX, ShareY: Double;
+    Blend: TBlend;
+    Paused: Boolean;
+    Seed: QWord;
+    Items: array of TParticle;
+    Count: Integer;
+    destructor Destroy; override;
+    procedure Grow(ASeconds: Double);
+    procedure Give(ASeconds: Double);
+    procedure Throw(AMany: Integer; AFirstAge, ABetween: Double);
+    procedure Show;
+  end;
+
   TDrawn = record
     Picture: TGamePicture;
+    Soft: Boolean;                  // smooth whatever game_smooth@ says
     Src, Dst: TSdlFRect;
     Angle: Double;
     Flip: LongInt;
@@ -270,6 +312,10 @@ type
     Serials: Int64;
     Pictures: TFPList;
     Maps: TFPList;                  // back to front
+    Sources: TFPList;               // of particles, back to front
+    SourcesMade: Int64;
+    Particles: Integer;             // of all of them
+    Dots: array[0..DOT_SIZES - 1] of TGamePicture;
     Fonts: TFPList;
     Texts: TStringList;
     Drawing, Shown: TCommands;      // being asked for, and on the screen
@@ -288,6 +334,7 @@ type
     function RepeatedInSight: Int64;
     procedure PlaceMap(AMap: TTileMap);
     procedure ComposeMaps;
+    procedure MoveParticles;
     procedure Compose;
     function Play(const AWhat: String; AInWindow: Boolean; var E: TPhosphorError): Boolean;
     function InPlace(ASprite: TSprite; out AX, AY, AWide, AHigh: Double): Boolean;
@@ -644,6 +691,7 @@ begin
   Order := TFPList.Create;
   Pictures := TFPList.Create;
   Maps := TFPList.Create;
+  Sources := TFPList.Create;
   Fonts := TFPList.Create;
   Texts := TStringList.Create;
   Texts.Sorted := True;
@@ -688,6 +736,9 @@ begin
     for i := 0 to Sprites.Count - 1 do
       if Sprites[i] <> nil then TSprite(Sprites[i]).Game := nil;
     for i := 0 to Maps.Count - 1 do TTileMap(Maps[i]).Game := nil;
+    for i := 0 to Sources.Count - 1 do TParticles(Sources[i]).Game := nil;
+    for i := 0 to High(Dots) do
+      if Dots[i] <> nil then Dots[i].Refs := 0;
     for i := 0 to Texts.Count - 1 do CloseText(TGameText(Texts.Objects[i]));
     for i := 0 to Fonts.Count - 1 do
     begin
@@ -715,6 +766,7 @@ begin
   Order.Free;
   Pictures.Free;
   Maps.Free;
+  Sources.Free;
   Fonts.Free;
   Texts.Free;
   if GGame = Self then GGame := nil;
@@ -955,27 +1007,232 @@ begin
   Result := (AX + far >= 0) and (AY + far >= 0) and (AX - far <= Width) and (AY - far <= Height);
 end;
 
+// --- particles ---------------------------------------------------------------
+
+destructor TParticles.Destroy;
+begin
+  if Game <> nil then
+  begin
+    Game.Sources.Remove(Self);
+    Game.Particles := Game.Particles - Count;
+  end;
+  if Picture <> nil then Release(Picture);
+  GLedger := GLedger - SOURCE_BYTES;
+  inherited Destroy;
+end;
+
+{ They grow older, and those whose time is over are gone. The others keep their order. }
+procedure TParticles.Grow(ASeconds: Double);
+var
+  i, n: Integer;
+begin
+  if Paused then Exit;
+  n := 0;
+  for i := 0 to Count - 1 do
+  begin
+    Items[i].Age := Items[i].Age + ASeconds;
+    if Items[i].Age >= Items[i].Life then Continue;
+    if n < i then Items[n] := Items[i];
+    Inc(n);
+  end;
+  Game.Particles := Game.Particles - (Count - n);
+  Count := n;
+  if n = 0 then Items := nil;
+end;
+
+{ What has flowed in the last so many seconds, each as old as it is by now. }
+procedure TParticles.Give(ASeconds: Double);
+var
+  came, first: Double;
+begin
+  if Paused or (Flow <= 0) then Exit;
+  first := (1 - Owed) / Flow;                        // how long it was until the first
+  came := Owed + ASeconds * Flow;
+  Owed := Frac(came);
+  if came >= 1 then Throw(Trunc(Min(came, MOST_PARTICLES)), ASeconds - first, 1 / Flow);
+end;
+
+{ So many more, as far as there is room, each younger than the one before by ABetween. }
+procedure TParticles.Throw(AMany: Integer; AFirstAge, ABetween: Double);
+var
+  i, k: Integer;
+  r: array[0..6] of Double;
+  heading, pace: Double;
+
+  function Between(const APair: TPair; AShare: Double): Double;
+  begin
+    Result := APair.First + (APair.Last - APair.First) * AShare;
+  end;
+
+begin
+  AMany := Min(AMany, MOST_PARTICLES - Game.Particles);
+  if Length(Items) < Count + AMany then SetLength(Items, Count + AMany + (Count + AMany) div 2);
+  for i := 0 to AMany - 1 do
+  begin
+    { Always as many numbers, so the n-th is the same whatever the settings are. }
+    for k := 0 to High(r) do
+    begin
+      Seed := Seed xor (Seed shl 13);
+      Seed := Seed xor (Seed shr 7);
+      Seed := Seed xor (Seed shl 17);
+      r[k] := (Seed shr 11) / 9007199254740992.0;  // 2^53: from 0, and never 1
+    end;
+    with Items[Count] do
+    begin
+      Age := Max(AFirstAge - i * ABetween, 0.0);
+      Life := Between(Self.Life, r[0]);
+      if Age >= Life then Continue;                  // born and gone within the step
+      pace := Between(Self.Speed, r[1]);
+      heading := DegToRad(Self.Way.First + (r[2] - 0.5) * Self.Way.Last);
+      SpeedX := Cos(heading) * pace;
+      SpeedY := Sin(heading) * pace;
+      X := Self.X + (r[3] - 0.5) * AreaW;
+      Y := Self.Y + (r[4] - 0.5) * AreaH;
+      Spin := Between(Self.Spin, r[5]);
+      Angle := 0;
+      if (Self.Spin.First <> 0) or (Self.Spin.Last <> 0) then Angle := r[6] * 360;
+      PullX := Pull.First;
+      PullY := Pull.Last;
+      Scale1 := Scale.First;
+      Scale2 := Scale.Last;
+      Opacity1 := Round(Opacity.First);
+      Opacity2 := Round(Opacity.Last);
+      Tint1 := Self.Tint1;
+      Tint2 := Self.Tint2;
+    end;
+    Inc(Count);
+    Inc(Game.Particles);
+  end;
+end;
+
+{ Into what the game shows, as sprites are. }
+procedure TParticles.Show;
+var
+  i, wide, high, dot: Integer;
+  far, size, x1, y1, share: Double;
+
+  function Part(A, B: Byte): LongWord;
+  begin
+    Result := Trunc(A + (Integer(B) - A) * share + 0.5);
+  end;
+
+begin
+  wide := DOT_WIDTH;
+  high := DOT_WIDTH;
+  if Picture <> nil then
+  begin
+    wide := Picture.Width;
+    high := Picture.Height;
+  end;
+  for i := 0 to Count - 1 do
+    with Items[i], Game.ShownSprites[Game.ShownCount] do
+    begin
+      share := Age / Life;
+      size := Scale1 + (Scale2 - Scale1) * share;
+      Opacity := Part(Opacity1, Opacity2);
+      if (size <= 0) or (Opacity = 0) then Continue;
+      x1 := X + (SpeedX + PullX * Age / 2) * Age - Game.CameraX * ShareX;
+      y1 := Y + (SpeedY + PullY * Age / 2) * Age - Game.CameraY * ShareY;
+      far := (wide + high) * size / 2 + 1;           // no corner is farther than this
+      if (x1 + far < 0) or (y1 + far < 0) or (x1 - far > Game.Width) or (y1 - far > Game.Height) then
+        Continue;
+      Dst.w := wide * size;
+      Dst.h := high * size;
+      Dst.x := x1 - Dst.w / 2;
+      Dst.y := y1 - Dst.h / 2;
+      Picture := Self.Picture;
+      Soft := Picture = nil;
+      if Soft then
+      begin
+        dot := 0;
+        while (dot < DOT_SIZES - 1) and (2 shl dot < Dst.w) do Inc(dot);
+        Picture := Game.Dots[dot];
+      end;
+      Src.x := 0;
+      Src.y := 0;
+      Src.w := Picture.Width;
+      Src.h := Picture.Height;
+      { The dot is round: to turn it would only cost time. }
+      Angle := 0;
+      if not Soft then Angle := Items[i].Angle + Spin * Age;
+      Angle := Angle - 360 * Int(Angle / 360);
+      Flip := 0;
+      Blend := Self.Blend;
+      Tint := Part(Byte(Tint1), Byte(Tint2)) or
+              Part(Byte(Tint1 shr 8), Byte(Tint2 shr 8)) shl 8 or
+              Part(Byte(Tint1 shr 16), Byte(Tint2 shr 16)) shl 16;
+      Layer := Self.Layer;
+      Picture.Shown := Game.Step;
+      Inc(Game.ShownCount);
+    end;
+end;
+
+function ByMaking(A, B: Pointer): Integer;
+begin
+  Result := CompareValue(TParticles(A).Serial, TParticles(B).Serial);
+end;
+
+{ First the dead go, of every source, and then what flows comes, the oldest source first. }
+procedure TGame.MoveParticles;
+var
+  i: Integer;
+  made: TFPList;
+begin
+  if Sources.Count = 0 then Exit;
+  for i := 0 to Sources.Count - 1 do TParticles(Sources[i]).Grow(Delta);
+  made := TFPList.Create;
+  try
+    made.Assign(Sources);
+    made.Sort(@ByMaking);
+    for i := 0 to made.Count - 1 do TParticles(made[i]).Give(Delta);
+  finally
+    made.Free;
+  end;
+end;
+
 { What this step shows, from what the sprites are now. }
 procedure TGame.Compose;
 var
-  i, n, col, cols: Integer;
+  i, n, col, cols, source: Integer;
   s: TSprite;
   w, h, x, y: Double;
   swap: TCommands;
+
+  { The particles that are behind this sprite, or all that are left. }
+  procedure SourcesBefore(ASprite: TSprite);
+  var
+    p: TParticles;
+  begin
+    while source < Sources.Count do
+    begin
+      p := TParticles(Sources[source]);
+      if (ASprite <> nil) and ((p.Layer > ASprite.Layer) or
+         ((p.Layer = ASprite.Layer) and (p.Serial > ASprite.Serial))) then Exit;
+      ShownCount := n;
+      p.Show();
+      n := ShownCount;
+      Inc(source);
+    end;
+  end;
+
 begin
   Sort();
   Inc(Step);
-  if Length(ShownSprites) < Order.Count then SetLength(ShownSprites, Order.Count + Order.Count div 2);
+  n := Order.Count + Particles;
+  if Length(ShownSprites) < n then SetLength(ShownSprites, n + n div 2);
   n := 0;
+  source := 0;
   for i := 0 to Order.Count - 1 do
   begin
     s := TSprite(Order[i]);
+    SourcesBefore(s);
     if not InPlace(s, x, y, w, h) then Continue;
     cols := s.Picture.Width div s.FrameW;
     col := (s.Frame - 1) mod cols;
     with ShownSprites[n] do
     begin
       Picture := s.Picture;
+      Soft := False;
       Src.x := col * s.FrameW;
       Src.y := (s.Frame - 1) div cols * s.FrameH;
       Src.w := s.FrameW;
@@ -998,6 +1255,7 @@ begin
     s.Picture.Shown := Step;
     Inc(n);
   end;
+  SourcesBefore(nil);
   ShownCount := n;
   ComposeMaps();
   ShownBackground := Background;
@@ -1368,7 +1626,7 @@ begin
       if (Angle = 0) or (Frac(Angle / 90) = 0) then sure := 0 else sure := area * LEAST_TURNED;
       if not InTime((area + BoxOf(Dst.w, Dst.h, Angle)) * SPRITE_PIXEL, sure) then Exit(False);
     end;
-    Stamp(Renderer, ShownSprites[i], ShownSmooth);
+    Stamp(Renderer, ShownSprites[i], ShownSmooth or ShownSprites[i].Soft);
   end;
   if not MapsBefore(ShownCount) then Exit(False);
   for i := 0 to Shown.Count - 1 do
@@ -1839,7 +2097,8 @@ begin
   if Assigned(GameMayStep) and not GameMayStep(E) then Exit;
   if g.Closed then Exit;
   if not BudgetLinearOk('game_step?', g.Sprites.Count + g.Drawing.Count + 1, MILLI_PER_DRAW, E) or
-     not BudgetLinearOk('game_step?', g.TilesInSight(), MILLI_PER_TILE, E) then Exit;
+     not BudgetLinearOk('game_step?', g.TilesInSight(), MILLI_PER_TILE, E) or
+     not BudgetLinearOk('game_step?', Int64(g.Sources.Count) + g.Particles, MILLI_PER_PARTICLE, E) then Exit;
   if g.RepeatedInSight() > MOST_REPEATED then
   begin
     Bad('game_step?', Format('the maps that repeat show more than %d tiles', [MOST_REPEATED]), E);
@@ -1893,6 +2152,7 @@ begin
   end;
   for i := 0 to g.Order.Count - 1 do TSprite(g.Order[i]).Animate(g.Delta);
   for i := 0 to g.Maps.Count - 1 do TTileMap(g.Maps[i]).Animate(g.Delta);
+  g.MoveParticles();
   Result := ValBool(not g.Closed);
 end;
 
@@ -1904,10 +2164,11 @@ begin
   E := NoError();
   Result := GameNothing();
   if not GameOf('game_close@', A[0], g) then Exit;
-  if not BudgetLinearOk('game_close@', g.Sprites.Count + g.Maps.Count, MILLI_PER_DRAW, E) then Exit(A[0]);
+  if not BudgetLinearOk('game_close@', g.Sprites.Count + g.Maps.Count + g.Sources.Count, MILLI_PER_DRAW, E) then Exit(A[0]);
   for i := g.Sprites.Count - 1 downto 0 do
     if (i < g.Sprites.Count) and (g.Sprites[i] <> nil) then FreeHandle(TSprite(g.Sprites[i]).Hnd);
   for i := g.Maps.Count - 1 downto 0 do FreeHandle(TTileMap(g.Maps[i]).Hnd);
+  for i := g.Sources.Count - 1 downto 0 do FreeHandle(TParticles(g.Sources[i]).Hnd);
   for i := g.Fonts.Count - 1 downto 0 do FreeHandle(TGameFont(g.Fonts[i]).Hnd);
   if Assigned(GameClosing) then GameClosing(True);
   FreeHandle(g.Hnd);
@@ -2190,42 +2451,52 @@ begin
   end;
 end;
 
+{ The pixels of a file; nil with E, or with game_error(). }
+function PixelsOf(const AWhat, AName: String; var E: TPhosphorError): TPicturePixels;
+var
+  bytes: RawByteString;
+  fits: TFits;
+begin
+  Result := nil;
+  if not LoadBytes(AWhat, AName, bytes, E) then Exit;
+  fits := TFits.Create;
+  try
+    fits.What := AWhat;
+    fits.E := NoError();
+    try
+      Result := ReadPicture(bytes, @fits.Ask);
+    except
+      on EPictureRefused do
+      begin
+        E := fits.E;
+        if E.Code = peNone then Bad(AWhat, 'the picture is too large', E);
+        Exit;
+      end;
+    end;
+    if Result = nil then
+      GameFail(GAME_ERR_CONTENT, AWhat + ': "' + PathOf(AName) +
+               '" is not a PNG, JPEG, BMP or GIF picture, or it is damaged');
+  finally
+    fits.Free;
+  end;
+end;
+
 function f_sprite(const A: array of TValue; out E: TPhosphorError): TValue;
 const
   WHAT = 'sprite@';
 var
   g: TGame;
-  bytes: RawByteString;
-  fits: TFits;
   pix: TPicturePixels;
 begin
   E := NoError();
   Result := GameNothing();
   if not GameOf(WHAT, A[0], g) then Exit;
-  if not LoadBytes(WHAT, A[1].Str, bytes, E) then Exit;
-  pix := nil;
-  fits := TFits.Create;
+  pix := PixelsOf(WHAT, A[1].Str, E);
+  if pix = nil then Exit;
   try
-    fits.What := WHAT;
-    fits.E := NoError();
-    try
-      pix := ReadPicture(bytes, @fits.Ask);
-    except
-      on EPictureRefused do
-      begin
-        E := fits.E;
-        if E.Code = peNone then Bad(WHAT, 'the picture is too large', E);
-        Exit;
-      end;
-    end;
-    if pix = nil then
-      GameFail(GAME_ERR_CONTENT, WHAT + ': "' + PathOf(A[1].Str) +
-               '" is not a PNG, JPEG, BMP or GIF picture, or it is damaged')
-    else
-      Result := GameSpriteOf(WHAT, A[0].Hnd, pix, E);
+    Result := GameSpriteOf(WHAT, A[0].Hnd, pix, E);
   finally
     pix.Free;
-    fits.Free;
   end;
 end;
 
@@ -2415,20 +2686,22 @@ begin
   s.ShareY := y;
 end;
 
+procedure BlendOf(const AWhat, AThing, AName: String; var ABlend: TBlend; var E: TPhosphorError);
+begin
+  if not BudgetLinearOk(AWhat, Length(AName), BudgetMilliRewrite, E) then Exit;
+  if SameText(AName, 'normal') then ABlend := blNormal
+  else if SameText(AName, 'light') then ABlend := blLight
+  else if SameText(AName, 'shade') then ABlend := blShade
+  else Bad(AWhat, 'a ' + AThing + ' is drawn as "normal", "light" or "shade"', E);
+end;
+
 function f_blend(const A: array of TValue; out E: TPhosphorError): TValue;
-const
-  WHAT = 'sprite_blend@';
 var
   s: TSprite;
 begin
   E := NoError();
   Result := GameSame(A[0]);
-  if not SpriteOf(WHAT, A[0], s) then Exit;
-  if not BudgetLinearOk(WHAT, Length(A[1].Str), BudgetMilliRewrite, E) then Exit;
-  if SameText(A[1].Str, 'normal') then s.Blend := blNormal
-  else if SameText(A[1].Str, 'light') then s.Blend := blLight
-  else if SameText(A[1].Str, 'shade') then s.Blend := blShade
-  else Bad(WHAT, 'a sprite is drawn as "normal", "light" or "shade"', E);
+  if SpriteOf('sprite_blend@', A[0], s) then BlendOf('sprite_blend@', 'sprite', A[1].Str, s.Blend, E);
 end;
 
 function f_visible_set(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -3507,6 +3780,363 @@ begin
   GLedger := GLedger + ABytes;
 end;
 
+// --- particles, as a program sees them -----------------------------------------
+
+function SourceOf(const AWhat: String; const V: TValue; out ASource: TParticles): Boolean;
+var
+  o: TObject;
+begin
+  o := HandleObj(V.Hnd);
+  Result := (o is TParticles) and (TParticles(o).Game <> nil);
+  if Result then ASource := TParticles(o)
+  else
+  begin
+    ASource := nil;
+    GameNoSuch(V, AWhat + ': this is not a source of particles of an open game');
+  end;
+end;
+
+function Pair(AFirst, ALast: Double): TPair;
+begin
+  Result.First := AFirst;
+  Result.Last := ALast;
+end;
+
+{ Where it is drawn among the others. }
+procedure PlaceSource(ASource: TParticles);
+var
+  i: Integer;
+  o: TParticles;
+begin
+  with ASource.Game do
+  begin
+    Sources.Remove(ASource);
+    i := Sources.Count;
+    while i > 0 do
+    begin
+      o := TParticles(Sources[i - 1]);
+      if (o.Layer < ASource.Layer) or ((o.Layer = ASource.Layer) and (o.Serial < ASource.Serial)) then Break;
+      Dec(i);
+    end;
+    Sources.Insert(i, ASource);
+  end;
+end;
+
+{ The dot, white, at one of its sizes: solid to half of its radius, and then ever less. }
+function DotOf(AGame: TGame; ASize: Integer): TGamePicture;
+var
+  pix: TPicturePixels;
+  x, y, r: Integer;
+  far: Double;
+begin
+  pix := TPicturePixels.Create(ASize, ASize);
+  try
+    for y := 0 to ASize - 1 do
+      for x := 0 to ASize - 1 do
+      begin
+        far := Sqrt(Sqr(x + 0.5 - ASize / 2) + Sqr(y + 0.5 - ASize / 2)) / (ASize / 2);
+        r := Round(EnsureRange((1 - far) * 2, 0.0, 1.0) * 255);
+        FillChar(pix.Data[(y * ASize + x) * 4], 4, r);         // multiplied by its opacity already
+      end;
+    Result := Upload('particles@', AGame, ASize, ASize, @pix.Data[0], ASize * 4);
+    if Result <> nil then Result.Refs := 1;                    // the game's own
+  finally
+    pix.Free;
+  end;
+end;
+
+function f_particles(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'particles@';
+var
+  g: TGame;
+  p: TParticles;
+  pic: TGamePicture;
+  pix: TPicturePixels;
+  i: Integer;
+begin
+  E := NoError();
+  Result := GameNothing();
+  if not GameOf(WHAT, A[0], g) then Exit;
+  if GLedger + SOURCE_BYTES > LEDGER_BYTES then
+  begin
+    Bad(WHAT, 'a game''s pictures and sprites may hold 1024 MB, and they do', E);
+    Exit;
+  end;
+  if not BudgetLinearOk(WHAT, g.Sources.Count + 1, BudgetMilliCopy, E) then Exit;
+  pic := nil;
+  if Length(A) > 1 then
+  begin
+    pix := PixelsOf(WHAT, A[1].Str, E);
+    if pix = nil then Exit;
+    try
+      pix.Premultiply;
+      pic := Upload(WHAT, g, pix.Width, pix.Height, @pix.Data[0], pix.Width * 4);
+    finally
+      pix.Free;
+    end;
+    if pic = nil then Exit;
+    Inc(pic.Refs);
+  end
+  else
+    for i := 0 to High(g.Dots) do
+      if g.Dots[i] = nil then
+      begin
+        if not GamePictureFits(WHAT, 2 shl i, 2 shl i, E) then Exit;
+        g.Dots[i] := DotOf(g, 2 shl i);
+        if g.Dots[i] = nil then Exit;
+      end;
+  p := TParticles.Create;
+  GLedger := GLedger + SOURCE_BYTES;
+  Inc(g.Serials);
+  Inc(g.SourcesMade);
+  p.Game := g;
+  p.Serial := g.Serials;
+  p.Picture := pic;
+  p.Life := Pair(0.5, 1);
+  p.Speed := Pair(40, 120);
+  p.Way := Pair(0, 360);
+  p.Scale := Pair(1, 1);
+  p.Opacity := Pair(255, 0);
+  p.Tint1 := $FFFFFF;
+  p.Tint2 := $FFFFFF;
+  p.ShareX := 1;
+  p.ShareY := 1;
+  { Any number but 0 begins the row, and two that are near begin rows that are not. }
+  p.Seed := $9E3779B97F4A7C15 xor (QWord(g.SourcesMade) shl 32) xor QWord(g.SourcesMade);
+  for i := 1 to 8 do
+  begin
+    p.Seed := p.Seed xor (p.Seed shl 13);
+    p.Seed := p.Seed xor (p.Seed shr 7);
+    p.Seed := p.Seed xor (p.Seed shl 17);
+  end;
+  PlaceSource(p);
+  p.Hnd := RegisterHandle(p);
+  Result := ValHandle(p.Hnd);
+end;
+
+function f_partfree(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameNothing();
+  if not SourceOf('particles_free@', A[0], p) then Exit;
+  FreeHandle(p.Hnd);
+  Result := ValHandle(0);
+end;
+
+function f_partmove(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  p: TParticles;
+  x, y: Double;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SourceOf('particles_move@', A[0], p) or not Place('particles_move@', A[1], A[2], x, y, E) then Exit;
+  p.X := x;
+  p.Y := y;
+end;
+
+function f_partarea(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'particles_area@';
+var
+  p: TParticles;
+  w, h: Double;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SourceOf(WHAT, A[0], p) or not Num(WHAT, 'the width', A[1], 0, FARTHEST, w, E) or
+     not Num(WHAT, 'the height', A[2], 0, FARTHEST, h, E) then Exit;
+  p.AreaW := w;
+  p.AreaH := h;
+end;
+
+{ How many: 0 or more, and there is no number too large. }
+function Many(const AWhat: String; const V: TValue; out AMany: Double; var E: TPhosphorError): Boolean;
+begin
+  AMany := AsDouble(V);
+  Result := AMany >= 0;                              // NaN is not
+  if Result then AMany := Min(AMany, 1e12)
+  else Bad(AWhat, 'how many must be 0 or more', E);
+end;
+
+function f_partburst(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'particles_burst@';
+var
+  p: TParticles;
+  many_: Double;
+  n: Integer;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SourceOf(WHAT, A[0], p) or not Many(WHAT, A[1], many_, E) then Exit;
+  n := Trunc(Min(many_, MOST_PARTICLES - p.Game.Particles));
+  if (n > 0) and BudgetLinearOk(WHAT, n, MILLI_PER_PARTICLE, E) then p.Throw(n, 0, 0);
+end;
+
+function f_partflow(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  p: TParticles;
+  many_: Double;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf('particles_flow@', A[0], p) and Many('particles_flow@', A[1], many_, E) then p.Flow := many_;
+end;
+
+{ Two numbers that say how each particle is. Of least and most either may come first. }
+function TwoOf(const AWhat, AOne, ATwo: String; const A: array of TValue; ALow, AHigh: Double;
+               AEither: Boolean; var APair: TPair; var E: TPhosphorError): Boolean;
+var
+  one, two: Double;
+begin
+  Result := Num(AWhat, AOne, A[1], ALow, AHigh, one, E) and Num(AWhat, ATwo, A[2], ALow, AHigh, two, E);
+  if not Result then Exit;
+  if AEither and (one > two) then APair := Pair(two, one) else APair := Pair(one, two);
+end;
+
+function f_partlife(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf('particles_life@', A[0], p) then
+    TwoOf('particles_life@', 'the least', 'the most', A, 0.01, 60, True, p.Life, E);
+end;
+
+function f_partspeed(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf('particles_speed@', A[0], p) then
+    TwoOf('particles_speed@', 'the least', 'the most', A, 0, 10000, True, p.Speed, E);
+end;
+
+function f_partspin(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf('particles_spin@', A[0], p) then
+    TwoOf('particles_spin@', 'the least', 'the most', A, -FARTHEST, FARTHEST, True, p.Spin, E);
+end;
+
+function f_partangle(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'particles_angle@';
+var
+  p: TParticles;
+  middle, width: Double;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf(WHAT, A[0], p) and Num(WHAT, 'the middle', A[1], -FARTHEST, FARTHEST, middle, E) and
+     Num(WHAT, 'the width', A[2], 0, 360, width, E) then p.Way := Pair(middle, width);
+end;
+
+function f_partpull(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf('particles_pull@', A[0], p) then
+    TwoOf('particles_pull@', 'x', 'y', A, -10000, 10000, False, p.Pull, E);
+end;
+
+function f_partscale(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  p: TParticles;
+  side: Integer;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SourceOf('particles_scale@', A[0], p) then Exit;
+  side := DOT_WIDTH;
+  if p.Picture <> nil then side := Max(p.Picture.Width, p.Picture.Height);
+  TwoOf('particles_scale@', 'the first', 'the last', A, 0, LARGEST / side, False, p.Scale, E);
+end;
+
+function f_partopacity(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf('particles_opacity@', A[0], p) then
+    TwoOf('particles_opacity@', 'the first', 'the last', A, 0, 255, False, p.Opacity, E);
+end;
+
+function f_parttint(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SourceOf('particles_tint@', A[0], p) then Exit;
+  p.Tint1 := GameColor(A[1]);
+  p.Tint2 := GameColor(A[2]);
+end;
+
+function f_partblend(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf('particles_blend@', A[0], p) then
+    BlendOf('particles_blend@', 'particle', A[1].Str, p.Blend, E);
+end;
+
+function f_partlayer(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SourceOf('particles_layer@', A[0], p) or (p.Layer = ArgI64(A[1])) then Exit;
+  if not BudgetLinearOk('particles_layer@', p.Game.Sources.Count, BudgetMilliCopy, E) then Exit;
+  p.Layer := ArgI64(A[1]);
+  PlaceSource(p);
+end;
+
+function f_partcamera(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  p: TParticles;
+  x, y: Double;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SourceOf('particles_camera@', A[0], p) or not Shares('particles_camera@', A, x, y, E) then Exit;
+  p.ShareX := x;
+  p.ShareY := y;
+end;
+
+function f_partpause(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if SourceOf('particles_pause@', A[0], p) then p.Paused := ArgOn(A[1]);
+end;
+
+function f_partcount(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := ValDouble(0);
+  if SourceOf('particles_count', A[0], p) then Result := ValDouble(p.Count);
+end;
+
+function f_partclear(const A: array of TValue; out E: TPhosphorError): TValue;
+var p: TParticles;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SourceOf('particles_clear@', A[0], p) then Exit;
+  p.Game.Particles := p.Game.Particles - p.Count;
+  p.Count := 0;
+  p.Items := nil;
+end;
+
 procedure RegisterGameFuncs(Reg: TPhosphorRegistry);
 begin
   Reg.Add('game_available?:', @f_available);
@@ -3582,6 +4212,29 @@ begin
   Reg.Add('sprite_tag@:@$', @f_tag_set);
   Reg.Add('sprite_tag$:@', @f_tag);
   Reg.Add('sprite_firsthit@:@$', @f_firsthit);
+
+  Reg.Add('particles@:@', @f_particles);
+  Reg.Add('particles@:@$', @f_particles);
+  Reg.Add('particles_free@:@', @f_partfree);
+  Reg.Add('particles_move@:@nn', @f_partmove);
+  Reg.Add('particles_area@:@nn', @f_partarea);
+  Reg.Add('particles_burst@:@n', @f_partburst);
+  Reg.Add('particles_flow@:@n', @f_partflow);
+  Reg.Add('particles_life@:@nn', @f_partlife);
+  Reg.Add('particles_speed@:@nn', @f_partspeed);
+  Reg.Add('particles_angle@:@nn', @f_partangle);
+  Reg.Add('particles_pull@:@nn', @f_partpull);
+  Reg.Add('particles_scale@:@nn', @f_partscale);
+  Reg.Add('particles_opacity@:@nn', @f_partopacity);
+  Reg.Add('particles_tint@:@nn', @f_parttint);
+  Reg.Add('particles_spin@:@nn', @f_partspin);
+  Reg.Add('particles_blend@:@$', @f_partblend);
+  Reg.Add('particles_layer@:@n', @f_partlayer);
+  Reg.Add('particles_camera@:@nn', @f_partcamera);
+  Reg.Add('particles_pause@:@n', @f_partpause);
+  Reg.Add('particles_pause@:@?', @f_partpause);
+  Reg.Add('particles_count:@', @f_partcount);
+  Reg.Add('particles_clear@:@', @f_partclear);
 
   Reg.Add('draw_opacity@:@n', @f_drawopacity);
   Reg.Add('draw_line@:@nnnnn', @f_line);

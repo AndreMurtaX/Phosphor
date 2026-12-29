@@ -1099,7 +1099,7 @@ server the request is empty and the response goes nowhere. See
 | `web_redirect(url$) → num` | `303` to `url$` |
 | `web_file(path$) → num` | send a file; its size, or `-1` |
 
-## Game — 2D games (83 names / 93 registry entries)
+## Game — 2D games (103 names / 115 registry entries)
 
 A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. Not in
 `phosphor serve`. See [libraries/game.md](libraries/game.md), where each is described in full.
@@ -1137,6 +1137,14 @@ A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. N
 | `tilemap_load@(m@, text$) → handle` | every place, from a CSV |
 | `tilemap_solid@(m@, tile, on) → handle` / `sprite_hitsmap?(s@, m@) → bool` | which tiles are walls; whether a sprite is in one |
 | `tilemap_camera@(m@, across, down)` / `tilemap_repeat@(m@, on)` / `tilemap_layer@(m@, n)` / `tilemap_animate@(m@, tile, last, fps) → handle` | its share of the camera's way; without end; among the sprites; a tile that moves |
+| `particles@(g@ [, file$]) → handle` / `particles_free@(p@) → handle` | a source of particles, dots or a picture; gone with all of them |
+| `particles_move@(p@, x, y)` / `particles_area@(p@, w, h) → handle` | where they are born; in how large a box |
+| `particles_burst@(p@, many)` / `particles_flow@(p@, many) → handle` | so many now; so many a second |
+| `particles_life@(p@, least, most)` / `particles_speed@(p@, least, most)` / `particles_spin@(p@, least, most) → handle` | seconds; pixels a second; degrees a second, each its own between the two |
+| `particles_angle@(p@, middle, width)` / `particles_pull@(p@, x, y) → handle` | the way they go, and how wide it opens; what draws them down, up or aside |
+| `particles_scale@(p@, first, last)` / `particles_opacity@(p@, first, last)` / `particles_tint@(p@, first, last) → handle` | from birth to end: size, 0 to 255, colour |
+| `particles_blend@(p@, how$)` / `particles_layer@(p@, n)` / `particles_camera@(p@, across, down) → handle` | as those of a sprite |
+| `particles_pause@(p@, on)` / `particles_clear@(p@) → handle` / `particles_count(p@) → num` | stand still; none any more; how many there are |
 | `draw_opacity@(g@, n) → handle` | the drawings after it, in this step, 0 to 255 |
 | `draw_line@(g@, x1, y1, x2, y2, color)` / `draw_rect@(g@, x, y, w, h, color)` / `draw_fillrect@(…)` / `draw_circle@(g@, x, y, r, color)` / `draw_fillcircle@(…) → handle` | shapes, for one frame |
 | `draw_text@(g@, [f@,] x, y, text$, color) → handle` / `font@(g@, file$, size) → handle` | text, for one frame; a font |

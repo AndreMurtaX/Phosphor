@@ -242,6 +242,24 @@ begin
   end;
 end;
 
+{ test_same?(path$, path2$): whether two files are the same bytes. }
+function f_same(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  one, two: TMemoryStream;
+begin
+  E := NoError();
+  one := TMemoryStream.Create;
+  two := TMemoryStream.Create;
+  try
+    one.LoadFromFile(A[0].Str);
+    two.LoadFromFile(A[1].Str);
+    Result := ValBool((one.Size = two.Size) and CompareMem(one.Memory, two.Memory, one.Size));
+  finally
+    one.Free;
+    two.Free;
+  end;
+end;
+
 { test_count(path$, colour, within): how many pixels have each of their three within so much
   of the colour's. }
 function f_count(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -334,6 +352,7 @@ end;
 procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
 begin
   Reg.Add('test_count:$nn', @f_count);
+  Reg.Add('test_same?:$$', @f_same);
   Reg.Add('test_pad:?', @f_pad);
   Reg.Add('test_shake:', @f_shake);
   Reg.Add('test_limit:n', @f_limit);

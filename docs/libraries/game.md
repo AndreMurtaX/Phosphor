@@ -1,6 +1,6 @@
 # game — a window, sprites, maps, keys and pads
 
-`host/packages/PhosphorGameLib.pas` · 83 functions · opt-in host package, linked into
+`host/packages/PhosphorGameLib.pas` · 103 functions · opt-in host package, linked into
 the shipped host (not into `phosphor serve`)
 
 ## What it is for
@@ -270,6 +270,80 @@ the window: `game_camera@` does not move them. Each answers `g@`.
 | `draw_text@(g@, f@, x, y, text$, color) → handle` | text in a font, in any language the font has |
 | `font@(g@, file$, size) → handle` | a TTF or OTF font, `size` pixels high (1 to 1000). `0` when the file is missing or no font, or SDL3_ttf is not there. It goes with the game |
 
+## Particles
+
+Fire, smoke, sparks, rain and snow: many small things that are born, fly and fade. A **source** makes
+them, all at once or in a flow, and one handle stands for all of them.
+
+```basic
+g@ = game_open@("Bang", 320, 200)
+boom@ = particles@(g@)                          : rem small white dots, in every direction
+while game_step?(g@)
+  if mouse_hit?(1) then particles_burst@(particles_move@(boom@, mouse_x(), mouse_y()), 60)
+endwhile
+game_close@(g@)
+```
+
+One source serves every explosion of its kind: make it before the loop, move it, burst again. What it
+threw before goes its own way.
+
+| function | what it answers |
+| --- | --- |
+| `particles@(g@) → handle` | a source of round dots, 8 pixels across and soft at the edge, as round at every size |
+| `particles@(g@, file$) → handle` | a source of a picture, from the files `sprite@` reads |
+| `particles_move@(p@, x, y) → handle` | where the next ones begin; at first 0, 0 |
+| `particles_area@(p@, width, height) → handle` | anywhere in a box with that place at its centre; at first 0, 0, which is the place itself |
+| `particles_burst@(p@, many) → handle` | so many now, 0 or more |
+| `particles_flow@(p@, many) → handle` | so many a second from here on; 0 stops, 0.5 is one every two seconds. Asked again for the same it goes on |
+| `particles_life@(p@, least, most) → handle` | how many seconds each lives, 0.01 to 60; at first 0.5, 1 |
+| `particles_speed@(p@, least, most) → handle` | pixels a second, 0 to 10000; at first 40, 120 |
+| `particles_angle@(p@, middle, width) → handle` | **the way they go**, in degrees: 0 to the right, 90 down, -90 or 270 up. `width`, 0 to 360, is how wide it opens; at first 0, 360, every way |
+| `particles_pull@(p@, x, y) → handle` | pixels a second more, each second, -10000 to 10000: 0, 200 falls, 0, -50 rises; at first 0, 0 |
+| `particles_scale@(p@, first, last) → handle` | times its picture or the dot, from its birth to its end; 0 hides, and no side grows past 16384; at first 1, 1 |
+| `particles_opacity@(p@, first, last) → handle` | 0, not seen, to 255, solid; at first 255, 0 |
+| `particles_tint@(p@, first, last) → handle` | its colours, as `sprite_tint@`; at first white, white |
+| `particles_spin@(p@, least, most) → handle` | how fast its picture turns, in degrees a second, below 0 the other way. Unless both are 0 each begins at any angle; at first 0, 0, upright |
+| `particles_blend@(p@, how$) → handle` | `"normal"`, `"light"` or `"shade"`, as [`sprite_blend@`](#light-and-shade) |
+| `particles_layer@(p@, n) → handle` | among the sprites, as `sprite_layer@`; at first 0. In one layer, what was made later is in front, sprite or source |
+| `particles_camera@(p@, across, down) → handle` | its share of the camera's way, as [`sprite_camera@`](#far-and-near) |
+| `particles_pause@(p@, on) → handle` | they stand still, are still seen, and nothing flows; off, they go on |
+| `particles_count(p@) → num` | how many there are now, seen or not |
+| `particles_clear@(p@) → handle` | none any more. What flows goes on |
+| `particles_free@(p@) → handle` | `0`. The source is gone, and its particles with it, at once |
+
+**What a particle is, is decided when it is born**: a change of life, speed, angle, pull, scale, opacity,
+tint, spin, area or place counts for those born after it. Blend, layer, camera and pause are of the
+whole source.
+
+**Least and most, first and last.** Between least and most each particle draws its own, so they differ;
+either may be written first. From first to last all of them go, evenly over their life:
+`particles_tint@(p@, 255, 16711680)` begins red and ends blue, every one. For confetti of many colours,
+change the tint between bursts.
+
+**They live in the world, not on their source.** A torch that is carried leaves its smoke behind. Those of
+one step are born where the source is at that step, so a source that jumps draws no line, and one that
+goes faster than 480 pixels a second leaves its dots apart.
+
+**A step draws first and moves after**, by `game_delta`: a burst is seen first exactly where it was born.
+From there a particle is at its place + speed × age + pull × age² / 2.
+
+**Too many is not an error.** A game has 100,000 particles at most; those that would be more are not born.
+What they draw is theirs alone: `rnd` gives a game what it gave without them.
+
+Those of rain are long and thin, so they need a picture. This one is 2 by 10, white:
+
+```basic
+g@ = game_open@("Rain", 320, 200)
+rain@ = particles_area@(particles_move@(particles@(g@, "art/drop.png"), 160, -10), 320, 0)
+particles_speed@(particles_angle@(rain@, 90, 0), 300, 400)      : rem straight down
+particles_life@(particles_opacity@(rain@, 120, 120), 0.8, 0.8)  : rem long enough for 200 pixels
+particles_camera@(rain@, 0, 0)                                  : rem it rains in the window
+particles_flow@(rain@, 150)
+while game_step?(g@)
+endwhile
+game_close@(g@)
+```
+
 ## Keys, mouse and pads
 
 They are what they were at the last `game_step?`. `down` is held; `hit` went down since the
@@ -327,8 +401,11 @@ PC, 1.8 ms on a Mac mini M1 and 4.2 ms on a Linux with no graphics card; with 4,
 6.3 and 15.4 ms (2026-12-28). The program's own loop is most of it on the first two, so what
 counts is how many sprites the program touches, not how many there are.
 
+10,000 particles keep 60 steps a second on that PC with its card and without it, and 30,000 with it. All
+100,000 took 25 ms a step with it, and 65 without (320 by 240, dots of 8, 2026-12-29).
+
 A map costs what is in sight and not what it holds: one of 2,000 by 2,000, with 14,400 tiles
 on the screen, keeps 60 steps a second on that PC with its card and without it.
 
-A game's pictures, sprites, maps and sounds may hold 1024 MB, each picture up to 16384 on a side; past
+A game's pictures, sprites, sources, maps and sounds may hold 1024 MB, each picture up to 16384 on a side; past
 that `sprite@` **raises**. A picture weighs its width × height × 4 bytes, whatever its file does.

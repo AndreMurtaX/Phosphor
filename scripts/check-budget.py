@@ -415,6 +415,9 @@ ALLOWED = {
     'PhosphorGameLib.pas:TGame.ComposeMaps': 'copies the tiles game_step? has charged',
     'PhosphorGameLib.pas:TGame.RepeatedInSight': 'the maps of a game; counts, does not walk',
     'PhosphorGameLib.pas:TTileMap.Animate': 'the moving tiles, which TilesInSight counts and game_step? has charged',
+    'PhosphorGameLib.pas:TParticles.Throw':
+        'at most the 100,000 particles of a game; a burst is charged, and game_step? for all there are',
+    'PhosphorGameLib.pas:DotOf': 'the dot, at eight sizes that are written in the file, 256 the largest',
     'PhosphorGameLib.pas:Ring':
         'an eighth of a circle, whose radius is at most 16384; what is outside the game is not kept',
     'PhosphorGameLib.pas:StampMap': 'draws the tiles game_step? has charged',

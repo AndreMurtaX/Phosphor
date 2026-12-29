@@ -43,7 +43,7 @@ particles_burst@(particles_move@(boom@, 160, 120), 60)
 ```
 
 A source is made once, before the loop, and serves every explosion of its kind: it is moved and bursts
-again, and what it threw before stays where it is.
+again, and what it threw before goes its own way.
 
 ```
 particles@(g@)                       a source of round dots, 8 pixels across, soft at the edge
@@ -113,9 +113,9 @@ The rules, each said once:
 - **Where a particle is depends on its age only**, not on how many steps there were: at the place it was
   born + speed × age + pull × age² / 2.
 - **What flows is born while the step waits**, each at its own moment of that time, so after it they have
-  ages from 0 to `game_delta`. The first comes 1 / `many` seconds after the flow began. The same flow asked
-  for again goes on, so a program may say it at every step; with another number, or 0, the part of the wait
-  for the next one that has gone by is kept: half of it stays half.
+  ages from 0 to `game_delta`. The first of all comes 1 / `many` seconds after the flow began. The same flow asked
+  for again goes on, so a program may say it at every step; with another number, or after a time at 0, the
+  part of the wait for the next one that had gone by is kept: half of it stays half.
 - **Only the moment is spread, and not the place**: those of one step begin where the source is, and with
   the settings it has, when `game_step?` is called. A source that jumps to the other side of the window
   draws no line across it, and nothing has to be said for that. The price is a trail in groups one step
@@ -157,8 +157,9 @@ shows that is not there.
 
 ## The hard places
 
-- **Speed.** Particles are drawn as one shape with many corners, not as sprites. Without a card the same
-  call may be slow or round otherwise; it is measured, and the pixels compared, before the code is settled.
+- **Speed.** It was measured before the code: 2,000 particles drawn one by one, as sprites are, take 1 to 2 ms
+  without a card and 0.4 ms with one, and as one shape with many corners no less. So they are drawn as
+  sprites are, by the same routine, and what is true of a sprite's pixels, order and blend is true of theirs.
 - **The run's time limit** counts them, moved and drawn, as it counts sprites.
 - **`game_save@`** draws the last step again, whatever became of the sources since.
 - **The flow is even in time**: of 90 a second at 60 steps, one step gives 1 and the next 2, but each has the age

@@ -1546,6 +1546,17 @@ the sweep above. Verify before fixing, as with everything on this page.
   **What the widgetset does with an alpha channel is five answers, not one.** So the
   channel is ours (`TPhosphorBitmap.FAlpha`), the surface a program draws on stays plain,
   and the two meet only in the picture handed out to be drawn.
+  **And the component's transparency is a sixth.** TAChart's half-transparent area turned the
+  whole picture black under gtk2, and so did its axes; what a chart leaves behind on the
+  canvas (its pen) is the program's to find. Only the Linux and the Mac runs of
+  tests/gui/41 saw either, after Windows was green: a picture test belongs on all three
+  before a judge does.
+  **The second round of judges found the first round's fix.** `Max(x, 0)` with a Double
+  and an integer takes the overload for Singles, and a bar of 1e39 was infinite: write
+  the comparison, or `0.0`. A bitmap answered by a function that says "yours to credit
+  and free" was freed at one of its two callers. And "the line goes in pieces" was a
+  comment and not a fact, since the library joined them again: a claim about speed
+  needs a clock beside it, on the input that hurts and not on the one at hand.
   **One pixel, by arithmetic, on each system.** Half a red over green is (128, 127, 0);
   the Mac said (255, 127, 0). Windows and Linux were green, and every picture with
   soft edges would have glowed on the Mac alone. The cause is in the LCL: for Cocoa it

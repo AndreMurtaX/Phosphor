@@ -36,7 +36,8 @@ Nothing is done on a claim. An increment is complete when:
   the same on GitHub, which often has no Mac to give: cancelled there is not red. The GUI runners open windows on that desktop. It has found what the other two
   cannot: every rule about paths, locks, signals, alignment and FPU traps differs
   there (docs/architecture.md, "macOS").
-- Committed **and pushed** as `--author="AndreMurtaX <andre.murta@fhinck.com>"`, docs
+- Committed **and pushed** as `--author="AndreMurtaX <11147122+AndreMurtaX@users.noreply.github.com>"`
+  (his personal account; the committer too, by `git config --local`), docs
   and the playbook updated. A green uncommitted increment is not shipped.
 
 If one of these cannot be met you are **blocked** — say so precisely; do not lower the

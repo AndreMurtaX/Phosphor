@@ -181,6 +181,31 @@ assert_int(bad, 1, "a picture larger than the memory allowed is an error")
 
 file_delete(file$)
 file_delete(jpg$)
+
+rem ---- what a GIF costs ----
+rem A screen of 2000 x 2000 is 22.9 MB of the 1024 a program has for its pictures. A
+rem bitmap of 13200 x 13200 (it takes its room, and no memory before it is drawn on)
+rem leaves 26.9: enough for one such GIF, and not for one and what is left of another.
+file$ = path_combine$(scratch$, "40_picture")
+h$ = "474946383961D007D007810000FF000000FF000000FFFFFFFF2C000000000300050040"
+h$ += "0209442810A246841A07A6003B"
+written()
+f@ = form@("x", 50, 50)
+i@ = image@(f@)
+g@ = imagelist@(16, 16)
+most@ = bitmap@(13200, 13200)
+image_load@(i@, file$)
+image_load@(i@, file$)
+assert_int(image_picwidth(i@), 2000, "one takes the room of the one before")
+assert_int(gui_error(), 0, "and there is enough")
+control_free(i@)
+for k = 1 to 3
+  n = imagelist_addfile(g@, file$)
+  assert_int(n, k, "a list keeps the icon and not the picture")
+next
+control_free(most@)
+file_delete(file$)
+
 end
 
 caught:

@@ -67,3 +67,15 @@ and no wrong collision was found in round 3.
 All four are corrected on the branch `games-1`, each with a test that fails without its
 correction, except the names of `pack`, checked by hand. **No judge has seen these
 corrections.** The owner decides: merge, or a fourth round.
+
+## Set aside: sound (stage 4), 2026-12-29
+
+Three rounds, none a pass, each with less in it. Round 1: two blockers and four majors. Round
+2: three blockers, all of them files that got past the checks of round 1. Round 3, two defects,
+each found by two judges: a WAV of three channels or more that gives them to no loudspeaker lost
+some of them in silence (blocker: a wrong answer with no error), and an MP3 of less than a tenth
+of a second with a tag after its end was refused (major). In round 3, 7,460 damaged files
+stopped nothing, and 682 real files of the owner's PC were all accepted.
+
+Both are corrected on the branch `audio-1`, with tests that fail without the corrections. **No
+judge has seen these corrections.** The owner decides: merge, or a fourth round.

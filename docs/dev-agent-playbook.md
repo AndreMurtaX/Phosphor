@@ -1525,6 +1525,13 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · sound, set aside after round 3** (stage 4: one blocker, one major).
+  **A value made up to mean "nothing said" is something said.** A WAV's mask of 0 was replaced
+  by the first bits, right for two channels and for six; the test had two. Take the field away
+  instead of guessing it, and compare with the file that never had it. **A guard made stricter
+  is swept over the smallest good files, with everything that may follow them**: "four pieces,
+  or the end" forgot that a tag comes before the end. **A fixture meant to fool a reader must
+  be seen to fool it**: the first `noise.bin` was refused with the check taken out.
 - **2026-12-29 · sound, judged again** (stage 4, round 2: two blockers, three serious).
   **Whoever takes the wrapping off decides what is inside.** The checks looked at the first
   four bytes; the library first removed an ID3 tag, from any kind of file, and then read what

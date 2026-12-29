@@ -66,6 +66,9 @@ One tune at a time. It is read from memory as it plays, so a long one costs its 
   steps, except on a machine with no audio, where they move with `game_step?`.
 - **A damaged file is not always told.** An OGG carries sums, and one wrong byte in it is `3`;
   so is a WAV that was cut. An MP3 or a FLAC is `3` only when nothing can be read at its
-  beginning: damaged further on, it is heard in part, or as silence, with no error.
+  beginning: damaged further on, it is heard in part, as silence or as noise, with no error.
+- **One channel or two.** A file with more is played, but SDL3_mixer does not know every order
+  they come in, and the voice in the middle may come from one side or be lost.
+- **An MP3 of "free format"**, which hardly any program writes, is not read.
 - **Play files you trust.** The readers of SDL3_mixer were written for a game's own files, and
   one made to do harm might.

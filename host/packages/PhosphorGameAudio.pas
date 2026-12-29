@@ -261,7 +261,8 @@ end;
     No channels or no samples a second are divided by; it keeps the channels in a byte.
     Samples of 64 bits, which is what numpy writes, become 32: with one channel it loses
       its place among them.
-    Channels given to no loudspeaker, a mask of 0, are heard as if nothing were said.
+    Channels given to no loudspeaker, a mask of 0, would be silent: such a format is
+      written as the plain one, which says nothing of loudspeakers.
     An MP3 in a WAV is the MP3. }
 function WavSound(var ABytes: RawByteString; out AIsMp3: Boolean): Boolean;
 const
@@ -307,7 +308,11 @@ begin
     if Length(fmt) < 40 then Exit;
     kind := LEtoN(PWord(f + 24)^);
     if PLongWord(f + 20)^ = 0 then
-      PLongWord(f + 20)^ := NtoLE(LongWord((Int64(1) shl Min(18, f[2])) - 1));
+    begin
+      SetLength(fmt, 16);
+      f := PByte(fmt);
+      PWord(f)^ := NtoLE(kind);
+    end;
   end;
   if kind = MP3 then
   begin
@@ -387,6 +392,16 @@ var
   size, at, next: Int64;
   many: Integer;
 
+  { What may follow the last piece: a tag, or zeros to the end. }
+  function Over(APlace: Int64): Boolean;
+  begin
+    Result := (APlace + 3 <= size) and CompareMem(p + APlace, PAnsiChar('TAG'), 3) or
+              (APlace + 8 <= size) and CompareMem(p + APlace, PAnsiChar('APETAGEX'), 8);
+    if Result then Exit;
+    while (APlace < size) and (p[APlace] = 0) do Inc(APlace);
+    Result := APlace = size;
+  end;
+
   { 0 = no piece begins there. }
   function Long(APlace: Int64): Integer;
   var
@@ -435,7 +450,7 @@ begin
       next := next + Long(next);
       Inc(many);
     end;
-    if (many = 4) or ((many > 0) and (next = size)) or ((many > 1) and (next > size)) then Exit;
+    if (many = 4) or ((many > 0) and (next <= size) and Over(next)) or ((many > 1) and (next > size)) then Exit;
     Inc(at);
   end;
   Result := False;

@@ -2696,7 +2696,6 @@ def report(holes):
 # --narrowing: every call to a 32-bit-returning routine in the scanned tree, and
 # why its argument cannot exceed 32 bits. A call not listed here fails the sweep.
 NARROWING_OK = {
-    'PhosphorGameAudio.pas:WavSound:Max/Min': 'a byte of the header, against 18',
     'PhosphorGameAudio.pas:Mp3Begins:Max/Min': 'a layer from 1 to 3, and Int64 both',
     'PhosphorGameAudio.pas:Sounds:Max/Min': 'channels and samples of a format, integers all',
     'PhosphorGameLib.pas:f_open:Max/Min': 'the sides of a window, integers both',

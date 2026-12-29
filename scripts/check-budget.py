@@ -276,6 +276,11 @@ UNTILWORD = re.compile(r'\buntil\b', re.I)
 # defect again. Math.Floor/Ceil return Integer (rtl/objpas/math.pp:407-411);
 # TJSONIntegerNumber's field is Integer (fcl-json/fpjson.pp:238).
 NARROWERS = ['Floor(', 'Ceil(', 'TJSONIntegerNumber.Create(']
+# Max(d, 0) with d a Double: beside an integer FPC 3.2.2 takes the overload for
+# SINGLES, and 3.3000000000000007 comes back as 3.29999995. Found twice, in the
+# charts and in the collisions of the games (2026-12-29). Write 0.0, or list the
+# routine where both sides are integers.
+SINGLE_MAX = re.compile(r'\b(?:Max|Min)\((?:-?\d+\s*,|[^;]*?,\s*-?\d+\s*\))')
 
 ROUTINE = re.compile(r'^(?:function|procedure|constructor|destructor)\s+'
                      r'([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)',
@@ -2683,6 +2688,7 @@ def report(holes):
 # --narrowing: every call to a 32-bit-returning routine in the scanned tree, and
 # why its argument cannot exceed 32 bits. A call not listed here fails the sweep.
 NARROWING_OK = {
+    'PhosphorGameLib.pas:f_open:Max/Min': 'the sides of a window, integers both',
     'PhosphorGameLib.pas:Circle:Ceil(':
         'of 4 * sqrt(radius), and Shape3 lets no radius past 16384 in: at most 512',
     'PhosphorJsonLib.pas:NumNode:TJSONIntegerNumber.Create(':
@@ -2711,6 +2717,12 @@ def narrowing_sweep(dirs, reviewed):
                 if nar not in body:
                     continue
                 key = '%s:%s:%s' % (base, name, nar)
+                if key in reviewed:
+                    used.add(key)
+                else:
+                    bad.append(key)
+            if SINGLE_MAX.search(body):
+                key = '%s:%s:Max/Min' % (base, name)
                 if key in reviewed:
                     used.add(key)
                 else:

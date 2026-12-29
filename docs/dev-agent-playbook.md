@@ -1525,6 +1525,19 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · the games, judged again** (stage 3, round 2: three of the fixes were short).
+  **`Max(d, 0)` rounds a Double to a Single.** With an integer literal beside it FPC 3.2.2 picks
+  the overload for Singles, and 3.3 came back as 3.29999995. The charts had met it and left a
+  comment; the collisions met it again. It is now a rule of `check-budget.py`: write `0.0`.
+  **A price list is never complete, so look at the clock as well.** The charge by area left out
+  lines, outlines, text and mirrored sprites, and a window smaller than the game made turned
+  ones cheap. The prices were measured again, and the drawing now reads the clock every few
+  milliseconds of work: with every price taken out, the step still stops at 20.5 s of 20.
+  **"Keep the first error" needs to know what "first" is of.** Keeping any old error hid each
+  later mistake with a 0. What is kept is the failure just before, until a call finds what it
+  was given.
+  **A rule that closes a door closes the one before it.** `game_step?` was refused inside an
+  event and `game_open@` was not, which left a game open that could never move.
 - **2026-12-29 · the games, judged** (stage 3, round 1: eight serious findings, seven causes).
   **Sweep the boundary, not only the inside.** Collisions had been compared with 4,000 random
   pairs, and random pairs never just touch: turned by 180 degrees, the sine of pi put squares

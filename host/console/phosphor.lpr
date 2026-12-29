@@ -6538,7 +6538,9 @@ begin
           Halt(2);
         end;
         for assetAt := 0 to packAssets.Count - 1 do
-          if SameText(ExtractFileName(packAssets[assetAt]), ExtractFileName(arg)) then
+          { As the disks of Windows and macOS compare names, accents and all. }
+          if WideSameText(UTF8Decode(ExtractFileName(packAssets[assetAt])), UTF8Decode(ExtractFileName(arg))) and
+             (ExpandFileName(packAssets[assetAt]) <> ExpandFileName(arg)) then
           begin
             Writeln(StdErr, 'phosphor: pack: two folders given to --assets are called "',
                     ExtractFileName(arg), '", and one would take the place of the other');

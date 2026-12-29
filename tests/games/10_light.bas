@@ -132,6 +132,8 @@ n@ = tilemap_set@(tilemap@(g@, a$, 4, 4, 1, 1), 1, 1, 2)
 shot(g@, p$)
 assert_int(test_pixel(p$, 1, 1), red, "a new map has no layer, and is behind them all")
 tilemap_layer@(m@, -6)
+shot(g@, p$)
+assert_int(test_pixel(p$, 1, 1), blue, "behind every sprite too, whatever its layer")
 tilemap_layer@(n@, -6)
 sprite_visible@(s@, false)
 shot(g@, p$)
@@ -158,6 +160,20 @@ shot(g@, p$)
 draw_fillrect@(g@, 0, 0, 10, 10, red)
 shot(g@, p$)
 assert_int(test_pixel(p$, 5, 5), red, "each step begins with all")
+rem A box is as whole as when nothing is seen through it, wherever it is and with a
+rem size that has a fraction: each hides the other, all but the least shade of it.
+game_background@(g@, 65280)
+boxes(g@, 254, 255)
+shot(g@, p$)
+assert_eq(test_count(p$, 16777215, 40), 0, "it paints nothing that a solid one does not")
+once = test_count(p$, 0, 40)
+assert_true(once > 200, "there are boxes")
+boxes(g@, 255, 254)
+shot(g@, p$)
+assert_eq(test_count(p$, 16777215, 40), 0, "and leaves nothing out")
+assert_eq(test_count(p$, 0, 40), once, "they are the same pixels")
+game_background@(g@, 13107200)
+
 rem No pixel of a shape is painted twice, not even where its sides meet.
 draw_opacity@(g@, 128)
 draw_rect@(g@, 2, 2, 12, 8, red)
@@ -310,6 +326,20 @@ sub shot(g@, p$) local ok?
   ok? = game_step?(g@)
   game_save@(g@, p$)
 endsub
+rem Boxes of all sizes, in two ways: with is what they are drawn with, and under
+rem what was drawn before in the same places.
+sub boxes(g@, under, over) local i, w, h, x, y
+  for i = 0 to 39
+    x = (i mod 8) * 7.3 + 0.25 * i - 1
+    y = int(i / 8) * 7.7 + 0.35 * (i mod 5)
+    w = 0.4 + (i mod 7) * 0.83
+    h = 0.3 + (i mod 6) * 0.95
+    draw_opacity@(g@, under)
+    draw_rect@(g@, x, y, w, h, 16777215)
+    draw_opacity@(g@, over)
+    draw_rect@(g@, x, y, w, h, 0)
+  next
+end sub
 rem What is neither the background nor the red over it once.
 function painted_twice(p$)
   return 2400 - test_count(p$, 200 * 65536, 0) - test_count(p$, 100 * 65536 + 128, 1)

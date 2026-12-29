@@ -62,23 +62,29 @@ type
     Started: Int64;
   end;
 
+  { A tune. The mixer fades from the gain of the track, so a fade that begins in the
+    middle of another begins from Level, the share of its loudness that was heard. }
+  TMusic = record
+    Track: PMixTrack;
+    Audio: PMixAudio;
+    Bytes: Int64;
+    Level: Double;
+    Fade: Int64;                  // how many frames its fade takes, in or out
+    Ending: Boolean;              // it was told to stop, and fades
+  end;
+
 var
   GMixer: PMixMixer = nil;
   GSilent: Boolean = False;       // GMixer mixes into memory
   GVoices: array of TVoice;
   GStarts: Int64 = 0;
   GSounds: array of TGameSound;
-  GMusic: PMixTrack = nil;
-  GMusicAudio: PMixAudio = nil;
+  GMusic: TMusic;
+  { The one before, while it fades and the new one grows. }
+  GOldMusic: TMusic;
   GMusicPath: String = '';
-  GMusicBytes: Int64 = 0;
   GMusicLoops: Boolean = False;   // it is long enough to begin again
   GMusicVolume: Double = 100;
-  GMusicEnding: Boolean = False;  // it was told to stop, and fades
-  { The one before, while it fades and the new one grows. }
-  GOldMusic: PMixTrack = nil;
-  GOldAudio: PMixAudio = nil;
-  GOldBytes: Int64 = 0;
   GVolume: Double = 100;
 
 procedure MixFailed(const AWhat: String);
@@ -788,49 +794,65 @@ begin
   inherited Destroy;
 end;
 
-procedure DropOldMusic;
+procedure DropTune(var M: TMusic);
 begin
-  if GOldMusic <> nil then MIX_DestroyTrack(GOldMusic);
-  GOldMusic := nil;
-  if GOldAudio <> nil then MIX_DestroyAudio(GOldAudio);
-  GOldAudio := nil;
-  GameLedgerAdd(-GOldBytes);
-  GOldBytes := 0;
+  if M.Track <> nil then MIX_DestroyTrack(M.Track);
+  if M.Audio <> nil then MIX_DestroyAudio(M.Audio);
+  GameLedgerAdd(-M.Bytes);
+  M := Default(TMusic);
 end;
 
 procedure DropMusic;
 begin
-  GMusicEnding := False;
-  if GMusic <> nil then MIX_DestroyTrack(GMusic);
-  GMusic := nil;
-  if GMusicAudio <> nil then MIX_DestroyAudio(GMusicAudio);
-  GMusicAudio := nil;
+  DropTune(GMusic);
   GMusicPath := '';
-  GameLedgerAdd(-GMusicBytes);
-  GMusicBytes := 0;
 end;
 
-{ It begins to fade, and is over in ASeconds. One that is silent has nothing to fade. }
-procedure FadeMusic(ASeconds: Double);
+function Heard(const M: TMusic): Boolean;
 begin
-  if (ASeconds <= 0) or not MIX_TrackPlaying(GMusic) or MIX_TrackPaused(GMusic) or
-     not MIX_StopTrack(GMusic, Max(MIX_TrackMSToFrames(GMusic, Round(ASeconds * 1000)), 0)) then
-    DropMusic()
-  else GMusicEnding := True;
+  Result := (M.Track <> nil) and MIX_TrackPlaying(M.Track) and not MIX_TrackPaused(M.Track);
+end;
+
+procedure SetLoudness(const M: TMusic);
+begin
+  if M.Track <> nil then MIX_SetTrackGain(M.Track, GMusicVolume / 100 * M.Level);
+end;
+
+{ It fades from what is heard of it now, and is over in ASeconds, or sooner when it was
+  ending already. One that is silent has nothing to fade. }
+procedure FadeTune(var M: TMusic; ASeconds: Double);
+var
+  frames, left: Int64;
+begin
+  if M.Track = nil then Exit;
+  frames := 0;
+  if (ASeconds > 0) and Heard(M) then
+    frames := MIX_TrackMSToFrames(M.Track, Round(ASeconds * 1000));
+  if frames <= 0 then begin DropTune(M); Exit; end;
+  left := MIX_GetTrackFadeFrames(M.Track);           // below 0 when it goes down
+  if M.Ending and (-left <= frames) then Exit;
+  if (left <> 0) and (M.Fade > 0) then
+    if left < 0 then M.Level := M.Level * EnsureRange(-left / M.Fade, 0.0, 1.0)
+    else M.Level := M.Level * EnsureRange(1 - left / M.Fade, 0.0, 1.0);
+  SetLoudness(M);
+  if MIX_StopTrack(M.Track, frames) then
+  begin
+    M.Fade := frames;
+    M.Ending := True;
+  end
+  else DropTune(M);
 end;
 
 { The music gives its place to another, and is heard while it fades. }
 procedure MusicMakesRoom(ASeconds: Double);
 begin
-  if (GMusic <> nil) and not GMusicEnding then FadeMusic(ASeconds);
-  if (GMusic = nil) or (ASeconds <= 0) then begin DropMusic(); Exit; end;
-  DropOldMusic();
-  GOldMusic := GMusic;
-  GOldAudio := GMusicAudio;
-  GOldBytes := GMusicBytes;
-  GMusic := nil;
-  GMusicAudio := nil;
-  GMusicBytes := 0;
+  FadeTune(GMusic, ASeconds);
+  if (GMusic.Track <> nil) or (ASeconds <= 0) then
+  begin
+    DropTune(GOldMusic);
+    GOldMusic := GMusic;
+    GMusic := Default(TMusic);
+  end;
   DropMusic();
 end;
 
@@ -862,14 +884,13 @@ begin
     end;
     GSounds := nil;
     DropMusic();
-    DropOldMusic();
+    DropTune(GOldMusic);
     MIX_DestroyMixer(GMixer);           // and its tracks
     MIX_Quit();
   finally
     SdlLeave(traps);
   end;
   GMixer := nil;
-  GMusic := nil;
   GVoices := nil;
 end;
 
@@ -880,9 +901,11 @@ var
   frames, i: Integer;
 begin
   if GMixer = nil then Exit;
-  if GMusicEnding and not MIX_TrackPlaying(GMusic) and not MIX_TrackPaused(GMusic) then DropMusic();
-  if (GOldMusic <> nil) and not MIX_TrackPlaying(GOldMusic) and not MIX_TrackPaused(GOldMusic) then
-    DropOldMusic();
+  if GMusic.Ending and not MIX_TrackPlaying(GMusic.Track) and not MIX_TrackPaused(GMusic.Track) then
+    DropMusic();
+  if (GOldMusic.Track <> nil) and not MIX_TrackPlaying(GOldMusic.Track) and
+     not MIX_TrackPaused(GOldMusic.Track) then
+    DropTune(GOldMusic);
   if not GSilent then Exit;
   frames := Round(ASeconds * RATE);     // a step is 0.1 s at most
   GameHeardLeft := 0;
@@ -1071,10 +1094,10 @@ begin
   path := GamePathOf(A[1].Str);
   if not BudgetLinearOk(WHAT, Length(path), BudgetMilliCopy, E) then Exit;
   { Asked again for what it is playing, it goes on, as sprite_play@ does. }
-  if (GMusic <> nil) and (GMusicPath = path) and not GMusicEnding and
-     (MIX_TrackPlaying(GMusic) or MIX_TrackPaused(GMusic)) then
+  if (GMusic.Track <> nil) and (GMusicPath = path) and not GMusic.Ending and
+     (MIX_TrackPlaying(GMusic.Track) or MIX_TrackPaused(GMusic.Track)) then
   begin
-    if GMusicLoops then MIX_SetTrackLoops(GMusic, loops);
+    if GMusicLoops then MIX_SetTrackLoops(GMusic.Track, loops);
     Exit;
   end;
   audio := LoadAudio(WHAT, A[1].Str, bytes, mayloop, E);
@@ -1099,9 +1122,11 @@ begin
     else
     begin
       MusicMakesRoom(seconds);
-      GMusic := track;
-      GMusicAudio := audio;
-      GMusicBytes := bytes;
+      GMusic.Track := track;
+      GMusic.Audio := audio;
+      GMusic.Bytes := bytes;
+      GMusic.Level := 1;
+      if seconds > 0 then GMusic.Fade := MIX_TrackMSToFrames(track, Round(seconds * 1000));
       GMusicPath := path;
       GMusicLoops := mayloop;
     end;
@@ -1122,10 +1147,10 @@ begin
   if (Length(A) > 1) and
      not Between('music_stop@', 'the seconds', A[1], 0, LONGEST_FADE, seconds, E) then Exit;
   if not GameHandleOk('music_stop@', A[0]) then Exit;
-  if (GMusic = nil) and (GOldMusic = nil) then Exit;
+  if (GMusic.Track = nil) and (GOldMusic.Track = nil) then Exit;
   traps := SdlEnter();
-  if seconds <= 0 then DropOldMusic();
-  if GMusic <> nil then FadeMusic(seconds);
+  FadeTune(GOldMusic, seconds);
+  FadeTune(GMusic, seconds);
   SdlLeave(traps);
 end;
 
@@ -1134,10 +1159,10 @@ begin
   E := NoError();
   Result := GameSame(A[0]);
   if not GameHandleOk('music_pause@', A[0]) then Exit;
-  if GOldMusic <> nil then
-    if GameArgOn(A[1]) then MIX_PauseTrack(GOldMusic) else MIX_ResumeTrack(GOldMusic);
-  if GMusic = nil then Exit;
-  if GameArgOn(A[1]) then MIX_PauseTrack(GMusic) else MIX_ResumeTrack(GMusic);
+  if GOldMusic.Track <> nil then
+    if GameArgOn(A[1]) then MIX_PauseTrack(GOldMusic.Track) else MIX_ResumeTrack(GOldMusic.Track);
+  if GMusic.Track = nil then Exit;
+  if GameArgOn(A[1]) then MIX_PauseTrack(GMusic.Track) else MIX_ResumeTrack(GMusic.Track);
 end;
 
 function f_musicplaying(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -1145,7 +1170,7 @@ begin
   E := NoError();
   Result := ValBool(False);
   if not GameHandleOk('music_playing?', A[0]) then Exit;
-  Result := ValBool((GMusic <> nil) and MIX_TrackPlaying(GMusic) and not MIX_TrackPaused(GMusic));
+  Result := ValBool(Heard(GMusic) or Heard(GOldMusic));
 end;
 
 function f_musicvolume(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -1157,8 +1182,8 @@ begin
   if not Between('music_volume@', 'the volume', A[1], 0, 100, n, E) then Exit;
   if not GameHandleOk('music_volume@', A[0]) then Exit;
   GMusicVolume := n;
-  if GMusic <> nil then MIX_SetTrackGain(GMusic, n / 100);
-  if GOldMusic <> nil then MIX_SetTrackGain(GOldMusic, n / 100);
+  SetLoudness(GMusic);
+  SetLoudness(GOldMusic);
 end;
 
 function f_gamevolume(const A: array of TValue; out E: TPhosphorError): TValue;

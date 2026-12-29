@@ -116,6 +116,16 @@ the size the game asks for.
 
 Reference: [maps of tiles](libraries/game.md#maps-of-tiles).
 
+## Far, near, light and shade
+
+Run [chapter 6 of the tutorial](game-tutorial.md#6-a-world-wider-than-the-window): with the arrows
+held, the far stars go by more slowly than the near ones, both without end, and the small ship in
+the corner stays where it is. Change `light` to `shade` and the glow about the ship is a shadow;
+change the 120 of `draw_opacity@` to 255 and no star is seen through the bar.
+
+With a pad plugged in, `examples/swarm.bas` shakes it when the ship is hit. Its music comes in two
+seconds, and that of `examples/island.bas` in three.
+
 ## Five games
 
 Each is one file of BASIC, with its pictures, sounds and levels in the folder of its name. All

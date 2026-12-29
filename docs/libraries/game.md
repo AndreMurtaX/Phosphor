@@ -284,7 +284,7 @@ step before, and is true for one step however long it is held.
 | `pad_count() → int` | how many game controllers are plugged in, up to 8. The first is 1; they may come and go |
 | `pad_down?(n, button$) → bool`, `pad_hit?(n, button$) → bool` | a button by its place: `"south"` (A on an Xbox pad, the cross on a PlayStation one), `"east"`, `"west"`, `"north"`, `"up"`, `"down"`, `"left"`, `"right"`, `"start"`, `"back"`, `"guide"`, `"leftshoulder"`, `"rightshoulder"`, `"leftstick"`, `"rightstick"`. A pad that is not there presses nothing |
 | `pad_axis(n, axis$) → num` | `"leftx"`, `"lefty"`, `"rightx"`, `"righty"` from -1 to 1, down and right being more, and 0 near the middle; `"lefttrigger"` and `"righttrigger"` from 0 to 1 |
-| `pad_rumble?(n, strength, seconds) → bool` | the pad shakes, with a strength of 0 to 1 for up to 10 seconds, or until it is asked again; 0 stops it, and so does closing the game. `false` when that pad is not there or cannot |
+| `pad_rumble?(n, strength, seconds) → bool` | the pad shakes, with a strength of 0 to 1 for up to 10 seconds, or until it is asked again; a strength or a time of 0 stops it, and so does closing the game. `false` when that pad is not there or cannot |
 
 ## Giving a game to somebody
 

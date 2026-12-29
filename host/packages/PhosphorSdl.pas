@@ -218,6 +218,7 @@ var
   MIX_PlayTrack: function(t: PMixTrack; options: LongWord): Boolean; cdecl;
   MIX_StopTrack: function(t: PMixTrack; fade: Int64): Boolean; cdecl;
   MIX_TrackMSToFrames: function(t: PMixTrack; ms: Int64): Int64; cdecl;
+  MIX_GetTrackFadeFrames: function(t: PMixTrack): Int64; cdecl;
   MIX_PauseTrack: function(t: PMixTrack): Boolean; cdecl;
   MIX_ResumeTrack: function(t: PMixTrack): Boolean; cdecl;
   MIX_TrackPlaying: function(t: PMixTrack): Boolean; cdecl;
@@ -517,6 +518,7 @@ begin
   Need(Pointer(MIX_PlayTrack), 'PlayTrack');
   Need(Pointer(MIX_StopTrack), 'StopTrack');
   Need(Pointer(MIX_TrackMSToFrames), 'TrackMSToFrames');
+  Need(Pointer(MIX_GetTrackFadeFrames), 'GetTrackFadeFrames');
   Need(Pointer(MIX_PauseTrack), 'PauseTrack');
   Need(Pointer(MIX_ResumeTrack), 'ResumeTrack');
   Need(Pointer(MIX_TrackPlaying), 'TrackPlaying');

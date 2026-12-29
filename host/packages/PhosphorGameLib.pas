@@ -1111,32 +1111,43 @@ begin
   if n > 0 then SDL_RenderFillRects(R, @dots[0], n);
 end;
 
-{ And a box's four sides, of which none has the corner of another. }
-procedure Sides(R: PSdlRenderer; const C: TCommand);
+{ And a box's four sides, of which none has the corner of another, on the same pixels as
+  SDL_RenderRect: a line for each side, from the pixel of one corner to that of the next.
+  Without a card SDL takes the pixel a corner is in; a card, the one whose centre is
+  nearest, and the lower of two. }
+procedure Sides(R: PSdlRenderer; const C: TCommand; ANoCard: Boolean);
 var
-  rc: array[0..3] of TSdlFRect;
-  i: Integer;
+  far: Single;
+  x1, y1, x2, y2: Integer;
+
+  function PixelOf(AValue: Double): Integer;
+  begin
+    if ANoCard then Result := Floor(AValue) else Result := -Floor(0.5 - AValue);
+  end;
+
+  procedure Box(ALeft, ATop, ARight, ABottom: Integer);
+  var
+    rc: TSdlFRect;
+  begin
+    if (ARight < ALeft) or (ABottom < ATop) then Exit;
+    rc.x := ALeft;
+    rc.y := ATop;
+    rc.w := ARight - ALeft + 1;
+    rc.h := ABottom - ATop + 1;
+    SDL_RenderFillRect(R, @rc);
+  end;
+
 begin
-  for i := 0 to 3 do
-  begin
-    rc[i].x := C.X;
-    rc[i].y := C.Y;
-    rc[i].w := C.W;
-    rc[i].h := Min(C.H, 1);
-  end;
-  rc[1].y := C.Y + C.H - 1;
-  for i := 2 to 3 do
-  begin
-    rc[i].y := C.Y + 1;
-    rc[i].w := Min(C.W, 1);
-    rc[i].h := C.H - 2;
-  end;
-  rc[3].x := C.X + C.W - 1;
-  SDL_RenderFillRect(R, @rc[0]);
-  if C.H > 1 then SDL_RenderFillRect(R, @rc[1]);
-  if C.H <= 2 then Exit;
-  SDL_RenderFillRect(R, @rc[2]);
-  if C.W > 1 then SDL_RenderFillRect(R, @rc[3]);
+  far := C.X + C.W - 1;
+  x1 := PixelOf(Min(C.X, far));
+  x2 := PixelOf(Max(C.X, far));
+  far := C.Y + C.H - 1;
+  y1 := PixelOf(Min(C.Y, far));
+  y2 := PixelOf(Max(C.Y, far));
+  Box(x1, y1, x2, y1);
+  if y2 > y1 then Box(x1, y2, x2, y2);
+  Box(x1, y1 + 1, x1, y2 - 1);
+  if x2 > x1 then Box(x2, y1 + 1, x2, y2 - 1);
 end;
 
 procedure Circle(R: PSdlRenderer; const C: TCommand);
@@ -1384,7 +1395,7 @@ begin
       rc.x := X; rc.y := Y; rc.w := W; rc.h := H;
       case Kind of
         ckLine: SDL_RenderLine(Renderer, X, Y, W, H);
-        ckRect: if Opacity < 255 then Sides(Renderer, Shown.Items[i]) else SDL_RenderRect(Renderer, @rc);
+        ckRect: if Opacity < 255 then Sides(Renderer, Shown.Items[i], NoCard) else SDL_RenderRect(Renderer, @rc);
         ckFillRect: SDL_RenderFillRect(Renderer, @rc);
         ckCircle, ckFillCircle:
           if (Kind = ckCircle) and (Opacity < 255) then Ring(Renderer, Shown.Items[i], Width, Height)
@@ -1703,6 +1714,7 @@ begin
   if p < 1 then begin Bad(WHAT, 'the first pad is 1', E); Exit; end;
   if p > Length(GPads) then Exit;
   force := Round(strength * 65535);
+  if Round(seconds * 1000) = 0 then force := 0;      // for SDL, no time is without end
   traps := SdlEnter();
   try
     Result := ValBool(SDL_RumbleGamepad(GPads[p - 1].Device, force, force, Round(seconds * 1000)));

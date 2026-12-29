@@ -38,6 +38,7 @@ const LAMPY = 145
 const MARKS$ = "net shell hen lens keeper fisher shepherd smith child sign1 sign2 sign3 bat hero"
 const THINGS$ = "net shell hen lens oil wick hammer lantern"
 const PEOPLE$ = "keeper fisher shepherd smith child"
+const SIGNS$ = "sign1 sign2 sign3"
 
 rem Somebody, or something that lies there to be taken. key$ says where it
 rem is in the map, so that what was taken once is not there again.
@@ -413,12 +414,19 @@ endsub
 
 rem A slip in the text would only be seen at the end, as a story that has
 rem none. So every line is looked at before the beginning.
-sub check_talk() local i, k, line$, first$, n
+sub check_talk() local i, k, line$, first$, n, who$
   for i = 1 to wordcount(talk$, chr$(10))
     line$ = trim$(word$(talk$, i, chr$(10)))
     first$ = word$(line$, 1, " ")
     n = wordcount(line$, " ")
-    if first$ = "wants" then
+    if first$ = "person" then
+      who$ = mid$(line$, 8, 40)
+      if position(who$, PEOPLE$ + " " + SIGNS$) = 0 then stop_with("talk.txt, line " + str$(i), "who is " + who$ + "? There are: " + PEOPLE$ + " " + SIGNS$)
+    elseif line$ = "" or left$(line$, 1) = "#" then
+      rem Nothing to look at.
+    elseif who$ = "" then
+      stop_with("talk.txt, line " + str$(i), "whose is this? A line with person and a name comes first: " + line$)
+    elseif first$ = "wants" then
       if n < 3 or n mod 2 = 0 then stop_with("talk.txt, line " + str$(i), "a thing and how many, with one space between them: " + line$)
       for k = 2 to n step 2
         check_thing(i, word$(line$, k, " "))
@@ -428,7 +436,7 @@ sub check_talk() local i, k, line$, first$, n
       for k = 2 to n
         check_thing(i, word$(line$, k, " "))
       next
-    elseif line$ <> "" and left$(line$, 1) <> "#" and position(first$, "person hello: wait: thanks: after:") = 0 then
+    elseif position(first$, "hello: wait: thanks: after:") = 0 then
       stop_with("talk.txt, line " + str$(i), "it begins with no word that is known: " + line$)
     endif
   next

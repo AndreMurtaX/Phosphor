@@ -18,7 +18,9 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   sprite may be light or shade (`sprite_blend@`). Music comes and goes in the seconds it is
   given, and a pad shakes (`pad_rumble?`)
   ([docs/libraries/game.md](docs/libraries/game.md#far-and-near)). A game that uses none of
-  it draws the same pixels as before.
+  it draws the same pixels as before. A record type can no longer be called `sprite_camera`,
+  `sprite_blend`, `tilemap_camera`, `tilemap_repeat`, `tilemap_layer`, `tilemap_animate` or
+  `draw_opacity`: it would hide the function, and the program is refused with that reason.
 - **A window has a button on the Windows taskbar.** None had: a window that went behind
   another could only be found by moving that one. `form_taskbar@(f@, false)` leaves one
   window out, and `app_taskbar?(false)` all of them

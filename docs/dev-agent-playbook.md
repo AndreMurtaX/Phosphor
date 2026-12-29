@@ -1525,6 +1525,19 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · light and depth in games, and two games more.** One blocker and three majors,
+  all in what was new, and nothing that used to work.
+  **A thing that takes time can be interrupted by itself.** Every fade was tested from rest. The
+  faults were a fade in the middle of a fade: from full volume again, or of one tune when two were
+  heard. For whatever lasts, ask what happens when it is asked for again, at every step, and while
+  its opposite is under way.
+  **0 is a value of its own.** SDL reads a shake of 0 ms as one without end, and the documentation
+  allowed 0. The ends of a documented range are tested in the call that receives them.
+  **A second way to draw a thing is compared with the first,** pixel by pixel, at places with a
+  fraction and on each kind of card: they do not round alike.
+  **"Checked whole" is a claim about every column.** The games' texts were said to be, and three
+  numbers of five were not.
+
 - **2026-12-29 · SVG, judged a second and a third time** (15 and 13 serious findings, all true).
   **Correcting what a judge names is correcting the instance.** The round before had listed
   eleven faults and got eleven corrections, two of which brought faults of their own; the next

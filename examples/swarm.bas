@@ -159,7 +159,7 @@ endsub
 
 rem How many stages the text has. What is wrong in any of them is said here,
 rem before the game begins, and not after two stages were won.
-function count_stages() local line$, n, i, found, w@
+function count_stages() local line$, n, i, found, k, tall
   n = 0
   found = 1
   for i = 1 to wordcount(waves$, chr$(10))
@@ -172,7 +172,12 @@ function count_stages() local line$, n, i, found, w@
       if n = 0 then stop_with(i, "a wave before the first stage: " + line$)
       if wordcount(line$, " ") <> 5 then stop_with(i, "a wave has five words, with one space between them: " + line$)
       if position(word$(line$, 2, " "), WHO$) = 0 then stop_with(i, "who is " + word$(line$, 2, " ") + "? There are: " + WHO$)
-      if val(word$(line$, 3, " ")) < 1 then stop_with(i, "how many? " + line$)
+      for k = 1 to 5
+        if k <> 2 and not number?(word$(line$, k, " ")) then stop_with(i, word$(line$, k, " ") + " is not a number (a fraction has a point, as in 0.4): " + line$)
+      next
+      if val(word$(line$, 3, " ")) < 1 or instr(word$(line$, 3, " "), ".") > 0 then stop_with(i, "how many? 1 or more, and whole: " + line$)
+      tall = val(word$(line$, 5, " "))
+      if tall <> 0 and (tall < 20 or tall > 200) then stop_with(i, "the height is from 20 to 200, or 0: " + line$)
       found += 1
     endif
   next
@@ -185,6 +190,18 @@ sub stop_with(line, why$)
   game_close@(g@)
   end
 endsub
+
+rem Digits, and a point at most.
+function number?(word$) local i, points
+  for i = 1 to len(word$)
+    if mid$(word$, i, 1) = "." then
+      points += 1
+    elseif instr("0123456789", mid$(word$, i, 1)) = 0 then
+      return false
+    endif
+  next
+  return points < 2 and len(word$) > points
+endfunction
 
 rem Which word of a list it is; 0, none.
 function position(name$, list$) local i

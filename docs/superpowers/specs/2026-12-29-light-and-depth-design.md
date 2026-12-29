@@ -116,8 +116,8 @@ Eight new names, and two that exist gain a way to be called; no call that is val
   whole window keeps 60 steps a second with no card.
 - Three judges and a refuter, as for every production; Windows, Linux, the Mac and the CI.
 
-As built: Swarm's sky and Island's sea, bag, evening and beam use what is new, and are shorter for
-it. The evening itself is still a sprite, now one that stays in the window: the bag and the light
+As built: Swarm's sky and Island's sea, bag, evening and beam use what is new. Island is eleven
+lines shorter for it; Swarm is five longer, with a glow and a shaking pad it did not have. The evening itself is still a sprite, now one that stays in the window: the bag and the light
 are sprites too, and a drawing would be in front of them. A tune that begins in so many
 seconds makes the one before fade in the same time, which was not in the list above. 200,000
 sprites cost about 3% more than before.

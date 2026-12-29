@@ -1,7 +1,8 @@
 # A game, step by step
 
-From an empty window to a small game with a score and sound, in five steps. Each step is a
-whole program: save it over the one before, run it, and see what changed.
+From an empty window to a small game with a score and sound, in five steps, and
+one more for a world wider than the window. Each step is a whole program: save it over the one
+before, run it, and see what changed.
 
 You need `phosphor` with the SDL3 files beside it. A release has them; next to one you
 built, `scripts/get-sdl.ps1` or `scripts/get-sdl.sh` puts them there. Save the program as
@@ -236,8 +237,8 @@ sub stars(share, many) local m@, i
 endsub
 ```
 
-The two maps are made before the ship and have no layer, so they are behind it, the far one behind
-the near one. `examples/swarm.bas` makes its sky this way, and `examples/island.bas` its evening,
+The two maps have no layer, so they are behind every sprite, and the one made first is behind the
+other. `examples/swarm.bas` makes its sky this way, and `examples/island.bas` its evening,
 its sea and the light of its lighthouse.
 
 ## Give it to somebody

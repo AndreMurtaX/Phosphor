@@ -168,3 +168,22 @@ missing, empty, cut and spoilt, both games packed, and 30, 60 and 144 steps a se
 All are corrected. Both texts are now read whole before the game begins, and a mistake is told with
 its line. A program played both again, with the edits the judges had made. **The lesson**: a text
 that people are invited to change is an input like any other, and is checked before it is used.
+
+## Light and depth, 2026-12-29
+
+**Round 1: not a pass.** Three judges and a refuter. One blocker: `music_stop@(g@, 1)` in the
+middle of a cross-fade left the older tune playing for the rest of its own fade, while
+`music_playing?` said that nothing was heard. Three majors: a fade that cut another began again
+from full volume, and one asked for at every step never ended; `pad_rumble?` for 0 seconds shook
+without end; and a box seen through lost a corner or a side when its size had a fraction. Minor
+ones: numbers in `waves.txt` and names in `talk.txt` that no check read, though round 1 of the two
+games says that both are read whole; the type names the new functions take away; three sentences
+of the documentation; and a check that could not fail.
+
+Clean: 2,800 pictures of 70 random games, 216,000 collisions and 3,000 steps of each of the five
+older example games, the same as before to the byte; 1,600 random scenes of maps and sprites
+against a model of the judge's own; light and shade against the arithmetic in 420 cases.
+
+All are corrected, each with a check, and no judge has read these corrections. A card rounds a
+place with a fraction otherwise than SDL's own drawing without one, so the box is compared with
+the solid one on four kinds of card as well.

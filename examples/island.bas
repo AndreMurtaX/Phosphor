@@ -61,7 +61,7 @@ hen@ = hidden@("hen", 14, 14)
 bat@ = hidden@("bat", 20, 14)
 sprite_hitcircle@(bat@, 5)
 item@ = hidden@("items", 16, 16)
-rem Twice its size, it covers the window wherever the hero is in it.
+rem As large as this, it covers the window wherever the hero is in it.
 dark@ = sprite_layer@(sprite_scale@(hidden@("dark", 320, 240), 2.6), 5)
 rem Its first corner is a plain dark square: large and thin, it is evening.
 evening@ = sprite_layer@(sprite_scale@(hidden@("dark", 8, 8), 44), 4)
@@ -77,6 +77,7 @@ if game_error() <> 0 then
   end
 endif
 rem After the check above: with no loudspeaker the game is still a game.
+check_talk()
 talk_sound@ = sound@(g@, "island/talk.wav")
 take_sound@ = sound@(g@, "island/take.wav")
 give_sound@ = sound@(g@, "island/give.wav")
@@ -162,7 +163,7 @@ function map@(file$) local text$, m@
 endfunction
 
 sub stop_with(file$, why$)
-  println file$ + ": " + why$
+  println "island/" + file$ + ": " + why$
   game_close@(g@)
   end
 endsub
@@ -225,7 +226,10 @@ sub read_keys() local x, y
   if key_down?("up") or key_down?("w") or pad_down?(1, "up") or y < -0.4 then goy = -1
   if key_down?("down") or key_down?("s") or pad_down?(1, "down") or y > 0.4 then goy = 1
   act? = key_hit?("space") or key_hit?("enter") or pad_hit?(1, "south")
-  if key_hit?("tab") or pad_hit?(1, "north") then chart? = not chart?
+  rem Not over a page: it would be turned without being seen.
+  if said$ = "" and scene <= 0 then
+    if key_hit?("tab") or pad_hit?(1, "north") then chart? = not chart?
+  endif
 endsub
 
 rem --- one step ---
@@ -383,7 +387,7 @@ endfunction
 sub talk_to(b@) local name$, stage, wants$
   name$ = b@.name$
   stage = dict_get(met@, name$)
-  wants$ = lines$(name$, "wants")
+  wants$ = replacestr$(lines$(name$, "wants"), chr$(10), " ")
   if stage = 2 then
     tell(name$, "after:")
   elseif wants$ <> "" and has_all?(wants$) then
@@ -392,7 +396,7 @@ sub talk_to(b@) local name$, stage, wants$
     tell(name$, "thanks:")
     dict_set@(met@, name$, 2)
     hand_over(wants$)
-    gift$ = lines$(name$, "gives")
+    gift$ = replacestr$(lines$(name$, "gives"), chr$(10), " ")
     if name$ = "keeper" then ending? = true
   elseif stage = 0 or wants$ = "" then
     tell(name$, "hello:")
@@ -401,6 +405,33 @@ sub talk_to(b@) local name$, stage, wants$
     tell(name$, "wait:")
   endif
   next_page()
+endsub
+
+rem A slip in the text would only be seen at the end, as a story that has
+rem none. So every line is looked at before the beginning.
+sub check_talk() local i, k, line$, first$, n
+  for i = 1 to wordcount(talk$, chr$(10))
+    line$ = trim$(word$(talk$, i, chr$(10)))
+    first$ = word$(line$, 1, " ")
+    n = wordcount(line$, " ")
+    if first$ = "wants" then
+      if n < 3 or n mod 2 = 0 then stop_with("talk.txt, line " + str$(i), "a thing and how many, with one space between them: " + line$)
+      for k = 2 to n step 2
+        check_thing(i, word$(line$, k, " "))
+        if val(word$(line$, k + 1, " ")) < 1 then stop_with("talk.txt, line " + str$(i), "how many? " + line$)
+      next
+    elseif first$ = "gives" then
+      for k = 2 to n
+        check_thing(i, word$(line$, k, " "))
+      next
+    elseif line$ <> "" and left$(line$, 1) <> "#" and position(first$, "person hello: wait: thanks: after:") = 0 then
+      stop_with("talk.txt, line " + str$(i), "it begins with no word that is known: " + line$)
+    endif
+  next
+endsub
+
+sub check_thing(i, name$)
+  if position(name$, THINGS$) = 0 then stop_with("talk.txt, line " + str$(i), "what is " + name$ + "? There are: " + THINGS$)
 endsub
 
 rem The lines of somebody that begin with a word, without it.
@@ -421,7 +452,7 @@ endfunction
 sub tell(name$, word$) local text$, i
   text$ = lines$(name$, word$)
   for i = 1 to wordcount(text$, chr$(10))
-    arr_push@(pages@, word$(text$, i, chr$(10)))
+    add_pages(word$(text$, i, chr$(10)))
   next
 endsub
 
@@ -441,11 +472,26 @@ sub hand_over(wants$) local i, name$
 endsub
 
 sub say(text$)
-  arr_push@(pages@, text$)
+  add_pages(text$)
   next_page()
 endsub
 
-sub next_page()
+rem In lines, and four of them to a page: what is longer goes on in the next.
+sub add_pages(text$) local i, page$
+  text$ = wrapped$(text$, 35)
+  page$ = ""
+  for i = 1 to wordcount(text$, chr$(10))
+    if page$ <> "" then page$ = page$ + chr$(10)
+    page$ = page$ + word$(text$, i, chr$(10))
+    if i mod 4 = 0 then
+      arr_push@(pages@, page$)
+      page$ = ""
+    endif
+  next
+  if page$ <> "" then arr_push@(pages@, page$)
+endsub
+
+sub next_page() local i, name$
   said$ = ""
   shown = 0
   if ubound(pages@, 1) > 0 then
@@ -455,7 +501,10 @@ sub next_page()
   endif
   rem After the last page comes what was promised in it.
   if gift$ <> "" then
-    dict_set@(bag@, gift$, dict_get(bag@, gift$) + 1)
+    for i = 1 to wordcount(gift$, " ")
+      name$ = word$(gift$, i, " ")
+      dict_set@(bag@, name$, dict_get(bag@, name$) + 1)
+    next
     sound_play@(give_sound@)
     gift$ = ""
   endif
@@ -544,21 +593,26 @@ sub move_sea() local column, row, old, new
   next
 endsub
 
-sub draw_page() local i, line$, text$
+sub draw_page()
   draw_fillrect@(g@, 8, HIGH - 68, WIDE - 16, 60, INK)
   draw_rect@(g@, 10, HIGH - 66, WIDE - 20, 56, WHITE)
-  text$ = wrapped$(said$, 35)
-  draw_text@(g@, 20, HIGH - 58, left$(text$, int(shown)), WHITE)
+  draw_text@(g@, 20, HIGH - 58, left$(said$, int(shown)), WHITE)
   if shown >= len(said$) and int(clock * 3) mod 2 = 0 then draw_fillrect@(g@, WIDE - 24, HIGH - 20, 6, 6, GOLD)
 endsub
 
 rem The same text with line breaks for some of its spaces, so that no line
-rem is longer than that.
+rem is longer than that. A word that is longer is cut.
 function wrapped$(text$, width) local i, one$, line$, answer$
   answer$ = ""
   line$ = ""
   for i = 1 to wordcount(text$, " ")
     one$ = word$(text$, i, " ")
+    while len(one$) > width
+      if line$ <> "" then answer$ = answer$ + line$ + chr$(10)
+      answer$ = answer$ + left$(one$, width) + chr$(10)
+      one$ = mid$(one$, width + 1, 1000)
+      line$ = ""
+    endwhile
     if line$ = "" then
       line$ = one$
     elseif len(line$) + 1 + len(one$) > width then

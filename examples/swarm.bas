@@ -3,15 +3,15 @@ rem  SWARM -- a ship against everything that comes
 rem
 rem    phosphor examples/swarm.bas
 rem
-rem  The arrows, or W A S D, fly; SPACE held shoots; B is a bomb, which
-rem  clears the screen. On a pad: the stick, the lower button and the
-rem  right one. P waits, F1 says how fast the game goes, ESC leaves.
+rem  The arrows, or W A S D, fly; SPACE held shoots; B is a bomb: every
+rem  shot of theirs is gone, and whoever is in sight is badly hurt. On a
+rem  pad: the stick, the lower button and the right one. P waits, F1 says how fast the game goes, ESC leaves.
 rem  A wave destroyed whole leaves a prize: a red one is a better gun, a
 rem  blue one a shield, a yellow one a bomb.
 rem
-rem  What it shows: hundreds of things that move at once, a sky in two
-rem  parts that go by at different speeds, enemies each with a manner of
-rem  its own, and three stages read from a text, swarm/waves.txt. The
+rem  What it shows: many things that move at once (F1 counts them), a sky
+rem  in two parts that go by at different speeds, enemies each with a manner
+rem  of its own, and stages read from a text, swarm/waves.txt. The
 rem  pictures and the sounds are in the folder swarm, beside this
 rem  program; docs/libraries/game.md describes every function.
 rem ===============================================================
@@ -25,13 +25,13 @@ const GOLD = 3985151
 const BLUE = 16762936
 const RED = 6048767
 const PINK = 11184895
-const STAGES = 3
+const WHO$ = "moth dart spinner rock queen"
 const BEST_GUN = 4
 
 rem Whoever has to be destroyed. age is the seconds since it came in, and
-rem home the height it came in at.
+rem home the height it came in at. whole is the life it began with.
 type enemy
-  pic@, kind$, life, age, vx, vy, home, wait, hurt, wave@
+  pic@, kind$, life, whole, age, vx, vy, home, wait, hurt, wave@
 endtype
 type bullet
   pic@, vx, vy
@@ -83,6 +83,7 @@ if game_error() <> 0 then
   println game_errmsg$()
   end
 endif
+stages = count_stages()
 rem After the check above: with no loudspeaker the game is still a game.
 shot_sound@ = sound@(g@, "swarm/shot.wav")
 hit_sound@ = sound@(g@, "swarm/hit.wav")
@@ -151,6 +152,43 @@ sub begin_life()
   reload = 0
 endsub
 
+rem How many stages the text has. What is wrong in any of them is said here,
+rem before the game begins, and not after two stages were won.
+function count_stages() local line$, n, i, found, w@
+  n = 0
+  found = 1
+  for i = 1 to wordcount(waves$, chr$(10))
+    line$ = trim$(word$(waves$, i, chr$(10)))
+    if word$(line$, 1, " ") = "stage" then
+      if found = 0 then stop_with(i, "the stage before this one has no wave")
+      n += 1
+      found = 0
+    elseif line$ <> "" and left$(line$, 1) <> "#" then
+      if n = 0 then stop_with(i, "a wave before the first stage: " + line$)
+      if wordcount(line$, " ") <> 5 then stop_with(i, "a wave has five words, with one space between them: " + line$)
+      if position(word$(line$, 2, " "), WHO$) = 0 then stop_with(i, "who is " + word$(line$, 2, " ") + "? There are: " + WHO$)
+      if val(word$(line$, 3, " ")) < 1 then stop_with(i, "how many? " + line$)
+      found += 1
+    endif
+  next
+  if found = 0 or n = 0 then stop_with(i - 1, "there is no stage, or the last one has no wave")
+  return n
+endfunction
+
+sub stop_with(line, why$)
+  println "swarm/waves.txt, line "; line; ": "; why$
+  game_close@(g@)
+  end
+endsub
+
+rem Which word of a list it is; 0, none.
+function position(name$, list$) local i
+  for i = 1 to wordcount(list$, " ")
+    if word$(list$, i, " ") = name$ then return i
+  next
+  return 0
+endfunction
+
 rem Reads the waves of this stage out of the text.
 sub begin_stage() local line$, n, i, w@
   forget_all(enemies@)
@@ -177,11 +215,6 @@ sub begin_stage() local line$, n, i, w@
       w@.gap = val(word$(line$, 4, " "))
       w@.home = val(word$(line$, 5, " "))
       w@.left = w@.many
-      if instr("moth dart spinner rock queen", w@.kind$) = 0 or w@.many < 1 then
-        println "swarm/waves.txt, line "; i; ": "; line$
-        game_close@(g@)
-        end
-      endif
       arr_push@(waves@, w@)
     endif
   next
@@ -325,7 +358,7 @@ sub send_waves(dt) local w@, coming?, y
   next
   if not coming? and ubound(enemies@, 1) = 0 then
     sound_play@(clear_sound@)
-    if stage = STAGES then
+    if stage = stages then
       mode$ = "won"
       rest = 1
     else
@@ -361,10 +394,10 @@ sub bring(w@, y) local e@
   else
     e@.pic@ = sprite_play@(copy@(queen@, WIDE + 50, y), 1, 2, 7, true)
     e@.life = 130 + stage * 60
-    most = e@.life
     boss@ = e@
     sound_play@(alarm_sound@)
   endif
+  e@.whole = e@.life
   sprite_tag@(e@.pic@, "enemy")
   arr_push@(enemies@, e@)
 endsub
@@ -505,22 +538,21 @@ sub wound(e@, much)
   endif
 endsub
 
-sub destroy(e@) local x, y, i, w@
+sub destroy(e@) local x, y, i, w@, q@
   x = sprite_x(e@.pic@)
   y = sprite_y(e@.pic@)
   w@ = e@.wave@
   if e@.kind$ = "queen" then
-    score += 2000 * stage
+    earn(2000 * stage)
     for i = 1 to 14
       blast(x + rnd(80) - 40, y + rnd(70) - 35, 1 + rnd() * 1.2)
     next
     burst(x, y, 60, GOLD)
     flash = 0.07
     forget_all(spits@)
-    boss@ = pointer@(0)
     sound_play@(bigboom_sound@)
   else
-    score += 10 * val(word$("1 2 15 3", instr("mdsr", left$(e@.kind$, 1)), " "))
+    earn(10 * val(word$("1 2 15 3", position(e@.kind$, WHO$), " ")))
     blast(x, y, 1)
     burst(x, y, 8, GOLD)
     sound_play@(boom_sound@, 60, side_of(x))
@@ -532,8 +564,19 @@ sub destroy(e@) local x, y, i, w@
   endif
   w@.left -= 1
   if w@.left = 0 and w@.missed = 0 then leave_prize(x, y)
-  best = max(best, score)
+  if e@.kind$ = "queen" then
+    rem The bar is of one that is left, if there is any.
+    boss@ = pointer@(0)
+    for each q@ in enemies@
+      if q@.kind$ = "queen" and q@ <> e@ then boss@ = q@
+    next
+  endif
   forget(enemies@, e@)
+endsub
+
+sub earn(points)
+  score += points
+  best = max(best, score)
 endsub
 
 sub piece(e@, x, y, vy) local p@
@@ -548,7 +591,8 @@ sub piece(e@, x, y, vy) local p@
   arr_push@(enemies@, p@)
 endsub
 
-rem Of the three prizes, mostly the one that is missed most.
+rem One of the three prizes: always a gun for who has the first one, and a
+rem bomb in its place for who has the best.
 sub leave_prize(x, y) local b@, n
   n = 1 + rnd(3)
   if n = 1 and gun = BEST_GUN then n = 3
@@ -567,7 +611,7 @@ sub touch() local s@, b@
         if sprite_frame(s@) = 1 then gun = min(BEST_GUN, gun + 1)
         if sprite_frame(s@) = 2 then shield = min(3, shield + 1)
         if sprite_frame(s@) = 3 then bombs = min(5, bombs + 1)
-        score += 50
+        earn(50)
         sound_play@(prize_sound@)
         forget(prizes@, b@)
       endif
@@ -643,9 +687,10 @@ sub move_sparks(dt) local s@
   flash = max(0, flash - dt)
 endsub
 
-rem -100 at the left edge of the window, 100 at the right one.
+rem Where a sound is heard: -60 at the left edge of the window, 60 at the
+rem right one, for all of it on one side is too much.
 function side_of(x)
-  return max(-100, min(100, (x / WIDE * 2 - 1) * 60))
+  return max(-60, min(60, (x / WIDE * 2 - 1) * 60))
 endfunction
 
 rem --- what is written over the game ---
@@ -669,7 +714,7 @@ sub show() local s@, i, x, y
   draw_text@(g@, WIDE - 100, 3, "SCORE " + str$(score), GOLD)
   if ishandle?(boss@) then
     draw_rect@(g@, 90, HIGH - 9, 204, 6, WHITE)
-    draw_fillrect@(g@, 92, HIGH - 7, max(0, int(200 * boss@.life / most)), 2, RED)
+    draw_fillrect@(g@, 92, HIGH - 7, max(0, int(200 * boss@.life / boss@.whole)), 2, RED)
   endif
   if speed? then
     draw_text@(g@, 4, HIGH - 22, str$(int(game_fps(g@))) + " STEPS A SECOND", BLUE)

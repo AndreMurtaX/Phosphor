@@ -4,7 +4,7 @@
 #   person NAME          begins somebody
 #   wants THING HOW-MANY what has to be brought, more than one if need be
 #   gives THING          what is given for it
-#   hello: ...           said the first time, a line for each page
+#   hello: ...           said the first time, a line for each page (a long one takes two)
 #   wait: ...            said until everything is brought
 #   thanks: ...          said when it is, and then the gift is given
 #   after: ...           said from then on

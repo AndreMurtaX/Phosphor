@@ -715,6 +715,74 @@ begin
   end;
 end;
 
+{ Whether the failure is one that another line could repair, which is when the REPL asks
+  for it. An open type is, until another type begins. }
+procedure CheckMoreHelps(const ASource: String; AWant: Boolean);
+var
+  comp: TPhosphorCompiler;
+  prog: TProgram;
+begin
+  comp := TPhosphorCompiler.Create();
+  try
+    prog := nil;
+    Report((not comp.Compile(ASource, prog)) and (comp.ErrorAtEndOfInput = AWant),
+           'another line can close the type: ' + BoolToStr(AWant, True));
+    prog.Free;
+  finally
+    comp.Free;
+  end;
+end;
+
+{ A type whose default makes the next one, a hundred thousand times over: a program may
+  be as long as this, and the walk that looks for a circle must not use the machine's
+  stack for it. The same chain closed into a circle is refused. }
+procedure CheckTypeChain;
+const LINKS = 100000;
+var
+  lines: TStringList;
+  i: Integer;
+  chain: String;
+
+  function Compiles(const ASource: String; out AMsg: String): Boolean;
+  var
+    comp: TPhosphorCompiler;
+    prog: TProgram;
+  begin
+    comp := TPhosphorCompiler.Create();
+    prog := nil;
+    AMsg := '';
+    try
+      try
+        Result := comp.Compile(ASource, prog);
+        if not Result then AMsg := comp.ErrorMessage;
+      except
+        on E: Exception do begin Result := False; AMsg := 'RAISED ' + E.ClassName; end;
+      end;
+      prog.Free;
+    finally
+      comp.Free;
+    end;
+  end;
+
+var msg: String;
+begin
+  msg := '';
+  lines := TStringList.Create();
+  try
+    lines.LineBreak := #10;
+    for i := 1 to LINKS do
+      lines.Add('type t' + IntToStr(i) + ' : n@ = t' + IntToStr(i + 1) + '@() : endtype');
+    chain := lines.Text;
+  finally
+    lines.Free;
+  end;
+  i := LINKS + 1;
+  Report(Compiles(chain + 'type t' + IntToStr(i) + ' : x : endtype' + #10, msg),
+         'a chain of a hundred thousand types compiles (' + msg + ')');
+  Report((not Compiles(chain + 'type t' + IntToStr(i) + ' : n@ = t1@() : endtype' + #10, msg)) and
+         (Pos('without end', msg) > 0), 'the same chain in a circle is refused (' + msg + ')');
+end;
+
 { NEITHER COMPILE FLAG MAY OUTLIVE THE COMPILE THAT SET IT, THROUGH ANY DOOR.
 
   Both are set in one place -- TPhosphorEngine.CompileSource, on failure -- and
@@ -3804,6 +3872,42 @@ begin
   CheckDiag('a json literal closed by the wrong bracket still blames the bracket',
             'a = 1' + LF + 'big@ = [' + LF + '  1' + LF + '}' + LF,
             4, 'expected '']''', False);
+  { A bracket is matched by its own kind: one that closes something further out leaves
+    the bracket it passes over without its closer, and one that closes nothing is
+    itself the mistake, with the round bracket as with the others. }
+  CheckDiag('a stray ] before the ) blames the ]',
+            'x = abs(1' + LF + ' ])' + LF, 2, 'expected ")"', False);
+  CheckDiag('a ( open where the literal around it closes',
+            'j@ = [' + LF + '  max(1,' + LF + ']' + LF + 'x = 1' + LF,
+            2, '''('' on line 2 without a matching '')''', False);
+  CheckDiag('a ( open after an operator, where the literal closes',
+            'j@ = {' + LF + '  "k": max(1 +' + LF + '}' + LF + 'x = 1' + LF,
+            2, '''('' on line 2 without a matching '')''', False);
+  CheckDiag('a parameter list that is never closed',
+            'function f(a,' + LF + '  10 println a' + LF + 'endfunction' + LF,
+            1, '''('' on line 1 without a matching '')''', False);
+
+  { A type nobody closed, whatever follows it. }
+  CheckDiag('a type cut after its fields',
+            'x = 1' + LF + 'type p' + LF + '  a, b' + LF,
+            2, '''type'' on line 2 without a matching ''endtype''', True);
+  CheckDiag('a type cut right after its name',
+            'type p', 1, '''type'' on line 1 without a matching ''endtype''', True);
+  CheckDiag('a type followed by a program that reads as fields, up to a point',
+            'type p' + LF + '  a' + LF + LF + 'e@ = p@()' + LF + 'e@.a = 5' + LF,
+            1, '''type'' on line 1 without a matching ''endtype''', True);
+  CheckDiag('a type followed by a statement',
+            'type p' + LF + '  a' + LF + 'println 1' + LF,
+            1, '''type'' on line 1 without a matching ''endtype''', True);
+  CheckDiag('a type followed by a whole one',
+            'type p' + LF + '  a' + LF + 'type q' + LF + '  b' + LF + 'endtype' + LF,
+            1, '''type'' on line 1 without a matching ''endtype''', True);
+  CheckMoreHelps('type p' + LF + '  a' + LF + 'println 1' + LF, True);
+  CheckMoreHelps('type p' + LF + '  a' + LF + 'type q' + LF, False);
+  CheckDiag('a field called type closes nothing and opens nothing',
+            'type p' + LF + '  type, a' + LF + 'endtype' + LF + 'x = p@().q' + LF,
+            4, 'no type declares a field ''q''', False);
+  CheckTypeChain();
 
   { --- and the two that are NOT unterminated blocks, which is the whole point --
     `select case` is the one terminator check in the compiler that also fires on

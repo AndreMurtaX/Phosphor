@@ -1544,6 +1544,15 @@ the sweep above. Verify before fixing, as with everything on this page.
   **A new opcode does not have to move the format.** The version and the opcode-set byte
   are written from what the program uses, so every file without a TYPE is the same bytes
   as before, and tests/probe_bytecode.lpr says so.
+  **A test that ends where the mistake is cannot see where it is reported.** The negative
+  for a missing `endtype` stopped right after the fields, and passed; with a program
+  after them, `e@ = enemy@()` read as one more field and the error named a later,
+  innocent line. Follow a malformed opening with a real program.
+  **A list of what is allowed must be asked at every new opcode.** The debugger's
+  (`DBG_EVAL_PURE`) had no entry for reading a field, so a watch refused one as something
+  that "does more". Grep the opcode lists when the set grows.
+  **"An identifier follows" is true of operators**: `and` and `or` are identifiers to the
+  lexer, and `type and f?()` was a legal line before there were types.
 - **2026-12-28 · macOS, Apple silicon.** What it is made of is in
   [architecture.md](architecture.md), "macOS"; what it taught is here.
   **A third platform is an oracle for the other two.** Six defects it showed were

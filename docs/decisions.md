@@ -1041,3 +1041,22 @@ docs/libraries/sqlite.md has the behaviour; this is why it is that behaviour.
   connection and asking again, and what survives that is `0` with SQLite's code
   in `sqlite_error()` and the handle still open, rather than a `1` over a
   connection that is still holding its file.
+
+## A record is a handle, and handles compare (2026-12-28)
+
+- **A record is a handle and not a value.** `a@ = b@` names the same record twice, and
+  a function changes the caller's. The alternative, a copy on every assignment, as
+  Pascal does, would make the suffix lie (every other `@` is shared), would copy what
+  an array of records hands out, and would give a linked list no link. `record_copy@`
+  is there for who wants a copy.
+- **A field's name carries the suffix, as a variable's does**, and the constructor is the
+  type's name with `@`. So the machine knows a field's kind without a second notation.
+- **`=` and `<>` compare two handles**, as identity: the same thing or not. Without it a
+  program could not ask whether the target it holds is the one that died. They do not
+  look inside, and `<` between handles is still refused, for there is no order.
+- **An empty `@` field is the handle 0**, which `ishandle?` answers false for. `0` itself
+  is not accepted in its place: a number that passes for a handle is how a wrong
+  variable gets used as one. `pointer@(0)` writes it.
+- **The dot follows `@`, `]` or `)` and nothing else**, so it is never a number's. `e.x`
+  is refused with a message that says why; making `e` mean `e@` there would join two
+  variables that are two everywhere else.

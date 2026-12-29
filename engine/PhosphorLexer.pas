@@ -55,6 +55,7 @@ type
       space, so what follows it belongs to the line the bracket opened on. }
     Row: Integer;
     Unclosed: Boolean;   // an opening bracket whose own closer never comes
+    Stray: Boolean;      // a closing bracket that closes nothing
   end;
 
   TLexer = class
@@ -89,8 +90,6 @@ type
     function AtEnd: Boolean;
     function AtLastEnd: Boolean;     // AtEnd, or at the line break just before it
     function LastLine: Integer;
-    { The '(' or '[' at or behind the cursor, in this file, that nothing closes.
-      False when there is none. }
     { The innermost bracket open at the cursor, when its own closer never comes. }
     function UnclosedBehind(out AOpener: TToken): Boolean;
     { The as-written spelling of identifier AName (already folded): the nearest
@@ -270,16 +269,19 @@ end;
   the parser then wants its closer and finds some innocent token further down, it
   reads the mark and names the bracket instead (TPhosphorCompiler.CloserMissing).
 
-  A closer of the wrong kind closes what is open all the same: matching on past it
-  would only spread the mistake. What it closed is marked too, for it is that one,
-  and not the bracket around it, whose closer is missing. }
+  A closer of the wrong kind closes the bracket it matches, further out, and marks
+  those it passes over: theirs are the closers that are missing. One that matches
+  nothing open is itself the mistake; it is marked, and closes nothing. }
 procedure TLexer.JoinBracketedLines;
 var
   open: array of Integer;   // indices, after compaction, of what is open
   depth, i, j, row: Integer;
   fresh: Boolean;
+  waiting: array[TTokenKind] of Integer;   // how many of each opener are open
+  opener: TTokenKind;
 begin
   open := nil;
+  FillChar(waiting, SizeOf(waiting), 0);
   depth := 0;
   j := 0;
   row := 0;
@@ -301,16 +303,23 @@ begin
           if depth = Length(open) then SetLength(open, (depth + 1) * 2);
           open[depth] := j;
           Inc(depth);
+          Inc(waiting[FTokens[j].Kind]);
         end;
       tkRParen, tkRBracket, tkRBrace:
-        if depth > 0 then
         begin
-          Dec(depth);
-          case FTokens[open[depth]].Kind of
-            tkLParen:   FTokens[open[depth]].Unclosed := FTokens[j].Kind <> tkRParen;
-            tkLBracket: FTokens[open[depth]].Unclosed := FTokens[j].Kind <> tkRBracket;
-            tkLBrace:   FTokens[open[depth]].Unclosed := FTokens[j].Kind <> tkRBrace;
+          case FTokens[j].Kind of
+            tkRParen:   opener := tkLParen;
+            tkRBracket: opener := tkLBracket;
+          else
+            opener := tkLBrace;
           end;
+          FTokens[j].Stray := waiting[opener] = 0;
+          if not FTokens[j].Stray then
+            repeat
+              Dec(depth);
+              Dec(waiting[FTokens[open[depth]].Kind]);
+              FTokens[open[depth]].Unclosed := FTokens[open[depth]].Kind <> opener;
+            until not FTokens[open[depth]].Unclosed;
         end;
     end;
     Inc(j);
@@ -653,6 +662,14 @@ begin
       { NOT `+ c +`. See ByteHere: this is the site that made a curly quote, a
         non-breaking space, a Latin-1 letter and a real '?' all say the same
         twenty-three bytes. }
+      if (c = '.') and (FCount > 0) and (FTokens[FCount - 1].Kind = tkIdent) and (FPos > 1) and
+         (IsIdentChar(FSrc[FPos - 1]) or (FSrc[FPos - 1] in ['$', '%', '?'])) and
+         (FPos < len) and IsIdentStart(FSrc[FPos + 1]) then
+      begin
+        FErr := '''' + FTokens[FCount - 1].Raw + ''' has no fields: only a record has, and a record''s name ends in ''@''';
+        FErrLine := startLine;
+        Exit(False);
+      end;
       FErr := 'unexpected character ' + ByteHere(FSrc, FPos) + ' at column ' +
               IntToStr(ColumnAt(FSrc, FPos));
       FErrLine := startLine;

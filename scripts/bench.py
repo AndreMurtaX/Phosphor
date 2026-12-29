@@ -79,36 +79,6 @@ for f in range(1000):
         if o.x > 1500: hits += 1
 print(hits)
 """,
-    'records': """
-class Obj:
-    __slots__ = ('x', 'y', 'dx', 'dy')
-    def __init__(self, x, y):
-        self.x, self.y, self.dx, self.dy = x, y, 1, 0.5
-a = [Obj(i, i) for i in range(1, 1001)]
-hits = 0
-for f in range(1000):
-    for i in range(1000):
-        o = a[i]
-        o.x += o.dx
-        o.y += o.dy
-        if o.x > 1500: hits += 1
-print(hits)
-""",
-    'records': """
-class Obj:
-    __slots__ = ('x', 'y', 'dx', 'dy')
-    def __init__(self, x, y):
-        self.x, self.y, self.dx, self.dy = x, y, 1, 0.5
-a = [Obj(i, i) for i in range(1, 1001)]
-hits = 0
-for f in range(1000):
-    for i in range(1000):
-        o = a[i]
-        o.x += o.dx
-        o.y += o.dy
-        if o.x > 1500: hits += 1
-print(hits)
-""",
     'strings': """
 t = "the quick brown fox jumps over the lazy dog"
 d = {}

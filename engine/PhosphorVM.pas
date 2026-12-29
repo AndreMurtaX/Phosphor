@@ -3333,6 +3333,18 @@ var
                           ' locals of this function');
   end;
 
+  { The field that slot ASlot of a constructor holds, quoted. From the type and not from
+    the function's own names, which a .pbc does not carry. }
+  function DefaultOf(AFunc, ASlot: Integer): String;
+  var t: Integer;
+  begin
+    Result := '';
+    for t := 0 to High(FProg.Records) do
+      if SameText(FProg.Records[t].Name + '@', FProg.UserFuncs[AFunc].Name) and
+         (ASlot <= High(FProg.Records[t].Fields)) then
+        Exit('''' + FProg.Records[t].Fields[ASlot] + '''');
+  end;
+
   { WOULD ADDING AGrowth BYTES CROSS THE MEMORY CEILING? False = it would, and a
     fatal peLimit is set, so the caller must Exit(False).
 
@@ -4247,8 +4259,12 @@ begin
           else
           begin
             if e.Code = peTypeMismatch then
-              e := MakeError(peTypeMismatch, 'cannot store ' + KindName(v.Kind) +
-                ' into ' + VarTypeName(lt) + ' local');
+              if ins.B = 1 then      // a default, in the constructor of a record
+                e := MakeError(peTypeMismatch, 'cannot store ' + KindName(v.Kind) + ' into ' + VarTypeName(lt) +
+                  ' field ' + DefaultOf(FFrames[FFrameSP - 1].FuncIndex, ins.A))
+              else
+                e := MakeError(peTypeMismatch, 'cannot store ' + KindName(v.Kind) +
+                  ' into ' + VarTypeName(lt) + ' local');
             if Fault(e) then Continue else Exit(False);
           end;
         end;

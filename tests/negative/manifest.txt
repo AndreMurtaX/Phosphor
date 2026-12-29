@@ -85,11 +85,15 @@
 69_field_of_a_number|only a record has fields
 70_type_with_no_fields|a type needs at least one field
 71_type_with_a_suffix|a type's name takes no suffix
-72_dot_after_a_number_name|unexpected character
+72_dot_after_a_number_name|'x' has no fields: only a record has
 73_unclosed_inside_a_literal|'(' on line 3 without a matching ')'
-74_wrong_closer_in_a_literal|:6: expected '}'
+74_wrong_closer_in_a_literal|'{' on line 5 without a matching '}'
 75_wrong_token_in_an_open_bracket|a JSON object key must be a string
 76_innermost_bracket_open|'[' on line 4 without a matching ']'
 77_dot_before_a_digit|unexpected character '.'
 78_name_after_a_number|unexpected character '.'
 79_for_each_without_a_variable|expected a loop variable after 'for each'
+80_input_into_a_field|INPUT takes a variable
+81_read_into_a_field|READ takes a variable
+82_for_over_a_field|FOR takes a variable
+83_type_never_closed_then_a_program|'type' on line 2 without a matching 'endtype'

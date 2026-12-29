@@ -689,17 +689,19 @@ bat 2 7 30
   given one can change it. `record_copy@(e@)` makes another, `record_free(e@)` gives it
   back, and `record_type$(e@)` answers `enemy`. Nothing frees a record by itself.
 - **An empty `@` field** is the handle 0: `if ishandle?(e@.target@) then` asks whether
-  anything is there, and `a@ = b@` between two handles whether they are the same one. So a
+  anything is there, `e@.target@ = pointer@(0)` empties it again (a number is not a handle,
+  so `= 0` is refused), and `a@ = b@` between two handles whether they are the same one. So a
   list is `while ishandle?(n@)` … `n@ = n@.next@` … `wend`.
-- **Fields go to any depth: a field ending in `@` holds a record, an array or any other
+- **Fields go to any depth**: a field ending in `@` holds a record, an array or any other
   handle, so `e@.target@.pos@.x` and `e@.shots@[1].x` read and assign. `=`, `+=`, `-=`,
   `*=`, `/=` and `swap` take a field; `read`, `input` and a `for` counter do not.
 - **A type can be declared after it is used**, at the top level of the program only.
-  `type` is still a name where no name follows it.
+  `type` is still a name where no name follows it, or only `and` or `or`.
 - **Mistakes found before the program runs**: a field no type declares, a field twice, more
   values than fields, a type whose name would hide a function (`type dict`), and a type
-  whose defaults would make another of itself without end. Found while it runs, and
-  catchable: a field this record does not have, and a handle that is not a record.
+  whose defaults call a constructor that would make another of itself without end. The same
+  circle through a function of yours is met while it runs, as any endless recursion is.
+  Found while it runs, and catchable: a field this record does not have, and a handle that is not a record.
 - **The dot belongs to what ends in `@`, `]` or `)`**, with no space around it. A number's
   dot stands between digits, so `e@.x + 10.2` cannot be misread.
 

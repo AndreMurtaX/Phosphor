@@ -17,7 +17,7 @@ interface
 
 uses
   SysUtils, Classes, Math, PhosphorValue, PhosphorErrors, PhosphorOpcodes, PhosphorRegistry,
-  PhosphorFast, PhosphorNameIndex, PhosphorFiles,
+  PhosphorFast, PhosphorNameIndex, PhosphorFiles, PhosphorRecords,
   { FOR ONE CALL, AND IT IS THE SECOND WALL CLOCK. The VM does not ask the budget
     for anything -- RULE 1 is asked at the library seam, two units away, which is
     why this unit is not otherwise here. What it does need is BudgetParked: the
@@ -2812,6 +2812,8 @@ var
   slots: Integer;           // the local slots one frame push adds to FFrameSlots
   ins: TInstr;
   p: PPhosphorValue;        // a stack cell, for the in-place arms only
+  rec: TPhosphorRecord;
+  fType: TVarType;
   csite: PCallSite;
   kindBits: QWord;
   havePack: Boolean;
@@ -3331,6 +3333,18 @@ var
                           ' locals of this function');
   end;
 
+  { The field that slot ASlot of a constructor holds, quoted. From the type and not from
+    the function's own names, which a .pbc does not carry. }
+  function DefaultOf(AFunc, ASlot: Integer): String;
+  var t: Integer;
+  begin
+    Result := '';
+    for t := 0 to High(FProg.Records) do
+      if SameText(FProg.Records[t].Name + '@', FProg.UserFuncs[AFunc].Name) and
+         (ASlot <= High(FProg.Records[t].Fields)) then
+        Exit('''' + FProg.Records[t].Fields[ASlot] + '''');
+  end;
+
   { WOULD ADDING AGrowth BYTES CROSS THE MEMORY CEILING? False = it would, and a
     fatal peLimit is set, so the caller must Exit(False).
 
@@ -3395,6 +3409,54 @@ var
       IntToStr(MaxHandles) + ' live handles)');
     ErrorLine := ins.Line;
     Result := False;
+  end;
+
+  { The cell of field AField in the record AHandle names, when the record belongs to
+    this program and has it; nil leaves the case to the ordinary arm. }
+  function FieldCell(AHandle: PPhosphorValue; AField: Integer; out AType: TVarType): PPhosphorValue; inline;
+  var
+    o: TObject;
+    slot: Integer;
+  begin
+    Result := nil;
+    AType := vtAny;
+    if AHandle^.Kind <> vkHandle then Exit;
+    o := HandleObj(AHandle^.Hnd);
+    if (o = nil) or (o.ClassType <> TPhosphorRecord) then Exit;
+    with TPhosphorRecord(o) do
+    begin
+      slot := AField - Def.FirstField;
+      if (Def.Owner <> FProg.Serial) or (Cardinal(slot) >= Cardinal(Length(Def.SlotOf))) then Exit;
+      slot := Def.SlotOf[slot];
+      if slot < 0 then Exit;
+      AType := Def.Types[slot];
+      Result := @Vals[slot];
+    end;
+  end;
+
+  { The same question with every answer in words: the record, and the field's place
+    in it. An error leaves ARec nil. }
+  function FindField(const AHandle: TValue; AField: Integer; out ARec: TPhosphorRecord;
+                     out ASlot: Integer): TPhosphorError;
+  begin
+    ARec := nil;
+    ASlot := -1;
+    if Cardinal(AField) >= Cardinal(Length(FProg.FieldNames)) then
+      Exit(MakeError(peRuntime, 'corrupt bytecode: field ' + IntToStr(AField) + ' is outside the ' +
+           IntToStr(Length(FProg.FieldNames)) + ' this program names'));
+    ARec := RecordOf(AHandle, FProg.FieldNames[AField], Result);
+    if ARec = nil then Exit;
+    ASlot := ARec.Def.Find(FProg.FieldNames[AField]);
+    if ASlot < 0 then Result := NoSuchField(ARec, FProg.FieldNames[AField]);
+  end;
+
+  { V for a field of type AType, by the rule an assignment uses. }
+  function FieldCheck(ADef: TRecordDef; ASlot: Integer; const AVal: TValue; out AOut: TValue): TPhosphorError;
+  begin
+    Result := StoreCheck(ADef.Types[ASlot], AVal, AOut);
+    if Result.Code = peTypeMismatch then
+      Result := MakeError(peTypeMismatch, 'cannot store ' + KindName(AVal.Kind) + ' into ' +
+        VarTypeName(ADef.Types[ASlot]) + ' field ''' + ADef.Fields[ASlot] + '''');
   end;
 
   { Emit output, enforcing the output-byte ceiling. False = the ceiling was hit
@@ -3574,6 +3636,27 @@ begin
             Dec(FSP);
             if FStack[FSP].Bl then Inc(pc) else pc := ins.A;
             Continue;
+          end;
+        opLoadField:
+          if FSP > 0 then
+          begin
+            p := FieldCell(@FStack[FSP - 1], ins.A, fType);
+            if p <> nil then
+            begin
+              CopyCell(@FStack[FSP - 1], p);
+              Inc(pc); Continue;
+            end;
+          end;
+        opStoreField:
+          if FSP > 1 then
+          begin
+            p := FieldCell(@FStack[FSP - 2], ins.A, fType);
+            if (p <> nil) and KindFits(fType, FStack[FSP - 1].Kind) and
+               ((FStack[FSP - 1].Kind <> vkDouble) or IsFiniteD(FStack[FSP - 1].Num)) then
+            begin
+              CopyCell(p, @FStack[FSP - 1]);
+              Dec(FSP, 2); Inc(pc); Continue;
+            end;
           end;
         opPop:
           if FSP > 0 then
@@ -3780,6 +3863,52 @@ begin
         2026-09-06; see MaxStackDepth). The bound is FSP in all four cases: there
         is no honest reading of "pop N values" when the stack does not hold N, and
         FSP is a run-time fact for the reason spelled out above. }
+      opNewRecord:
+        begin
+          if (Cardinal(ins.A) >= Cardinal(Length(FProg.Records))) or
+             (FSP < Length(FProg.Records[ins.A].Fields)) then
+            if Fault(MakeError(peRuntime, 'corrupt bytecode: record type ' + IntToStr(ins.A) +
+                     ' is not one this program declares')) then Continue else Exit(False);
+          if MaxMemoryBytes > 0 then
+          begin
+            Inc(FUncharged, Int64(Length(FProg.Records[ins.A].Fields)) * SizeOf(TValue));
+            if (FUncharged >= MemCheckFrom) and (not RoomFor(0)) then Exit(False);
+          end;
+          rec := TPhosphorRecord.Create(FProg.Records[ins.A]);
+          e := NoError();
+          for i := 0 to High(rec.Vals) do
+          begin
+            e := FieldCheck(rec.Def, i, FStack[FSP - Length(rec.Vals) + i], r);
+            if IsError(e) then Break;
+            rec.Vals[i] := r;
+          end;
+          if IsError(e) then
+          begin
+            rec.Free;
+            if Fault(e) then Continue else Exit(False);
+          end;
+          Dec(FSP, Length(rec.Vals));
+          Push(ValHandle(RegisterHandle(rec)));
+          if not HandlesWithin() then Exit(False);
+        end;
+      opLoadField:
+        begin
+          a := Pop();
+          e := FindField(a, ins.A, rec, i);
+          if IsError(e) then
+            if Fault(e) then Continue else Exit(False);
+          Push(rec.Vals[i]);
+        end;
+      opStoreField:
+        begin
+          v := Pop();
+          a := Pop();
+          e := FindField(a, ins.A, rec, i);
+          if not IsError(e) then e := FieldCheck(rec.Def, i, v, r);
+          if IsError(e) then
+            if Fault(e) then Continue else Exit(False);
+          rec.Vals[i] := r;
+        end;
       opDup2:
         begin
           if FSP < 2 then
@@ -4130,8 +4259,12 @@ begin
           else
           begin
             if e.Code = peTypeMismatch then
-              e := MakeError(peTypeMismatch, 'cannot store ' + KindName(v.Kind) +
-                ' into ' + VarTypeName(lt) + ' local');
+              if ins.B = 1 then      // a default, in the constructor of a record
+                e := MakeError(peTypeMismatch, 'cannot store ' + KindName(v.Kind) + ' into ' + VarTypeName(lt) +
+                  ' field ' + DefaultOf(FFrames[FFrameSP - 1].FuncIndex, ins.A))
+              else
+                e := MakeError(peTypeMismatch, 'cannot store ' + KindName(v.Kind) +
+                  ' into ' + VarTypeName(lt) + ' local');
             if Fault(e) then Continue else Exit(False);
           end;
         end;

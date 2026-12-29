@@ -845,7 +845,7 @@ with open(BAS7, 'w', newline='\n') as f:
             'lista@[1] = 10\n'                    # 6
             'lista@[2] = 20\n'                    # 7
             'lista@[3] = 30\n'                    # 8
-            'marca = 0\n'                         # 9
+            'marca = 0 : type ponto : x, y : endtype : p@ = ponto@(7, 8)\n'   # 9
             'function arr_get(a@, k)\n'           # 10  shadows the lowering
             '  marca = 999\n'                     # 11
             '  arr_get = -1\n'                    # 12
@@ -945,6 +945,11 @@ check('a local named from (main) is not there',
       ev7('etapa$', frame=1))
 check('a frame that is not there is refused',
       ev7('soma', frame=99).startswith('error:'), ev7('soma', frame=99))
+
+# READING A FIELD CHANGES NOTHING, so it computes like the rest.
+check('a field of a record', ev7('p@.y') == 'int:8', ev7('p@.y'))
+check('a field in a condition', ev7('p@.x > 3 and p@.x < 8') == 'bool:true', ev7('p@.x > 3 and p@.x < 8'))
+check('a field no type has says so', "no type declares a field 'z'" in ev7('p@.z'), ev7('p@.z'))
 
 # THE SHADOW. This program defines arr_get, so the lowering is refused here.
 check('a@[i] is refused where a user function shadows arr_get',

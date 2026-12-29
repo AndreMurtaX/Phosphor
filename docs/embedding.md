@@ -263,8 +263,8 @@ end;
 ```
 
 `ErrorUnterminatedBlock` says the failure was something opened and never closed: an
-`if`, a loop, a `select case`, a `function` — or a JSON literal spread over several
-lines, which continues at a prompt for the same reason a block does.
+`if`, a loop, a `select case`, a `function`, a `sub`, a `type` — or an open `(` or
+`[`, or a JSON literal spread over several lines, which continues at a prompt for the same reason a block does.
 `ErrorAtEndOfInput` says the **parser** ran out of input — it asked for the next
 token and the file had ended — rather than a wrong token turning up where the
 terminator belonged.

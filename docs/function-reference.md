@@ -58,14 +58,14 @@ headings came to match neither. Every heading now gives **both**, in this order:
   holds: `mid$` occupies two of them, one per arity, and `dict_set@` four, one per
   value kind it stores.
 
-Across the eighteen engine libraries and the seven packages that is **745 names**. `scripts/coverage.py` prints the names column per library
-from the same source, and it gates the 745 where README states it. The entries
+Across the nineteen engine libraries and the seven packages that is **757 names**. `scripts/coverage.py` prints the names column per library
+from the same source, and it gates the 757 where README states it. The entries
 in the headings have no gate, so this page gives no total of them: they are counted off the `Reg.Add`/`Reg.AddHost` lines, which is how
 four of the headings below were found to be wrong under *either* reading.
 
 ### Engine built-ins vs opt-in packages
 
-The **engine built-ins are always present** — the eighteen libraries below register
+The **engine built-ins are always present** — the nineteen libraries below register
 themselves when a `TPhosphorEngine` is created, so any host (the console
 `phosphor`, the embedding host, the test runner) has them.
 
@@ -237,7 +237,7 @@ Thin wrappers over FPC's `Math`. Every argument is the numeric family; `sqr` is
 | `isnan(n) → num` | 1 if `n` is NaN |
 | `isinfinite(n) → num` | 1 if `n` is infinite |
 
-## Array — N-dimensional arrays (19 names / 35 registry entries)
+## Array — N-dimensional arrays (28 names / 53 registry entries)
 
 Arrays are handle objects, 1-based, up to 3 dimensions in the bracket sugar today.
 Three element kinds: numeric (`dim@`), string (`sdim@`), handle/pointer (`pdim@`).
@@ -248,9 +248,9 @@ fabricated handles are returned as errors.
 
 | function | description |
 | --- | --- |
-| `dim@(n [, n [, n]]) → handle` | a numeric array with the given dimension sizes |
-| `sdim@(n) → handle` | a string array |
-| `pdim@(n) → handle` | a handle/pointer array |
+| `dim@([n [, n [, n]]]) → handle` | a numeric array with the given dimension sizes; `dim@()` is empty, to grow |
+| `sdim@([n]) → handle` | a string array |
+| `pdim@([n]) → handle` | a handle/pointer array |
 | `ndims(a@) → num` | number of dimensions |
 | `lbound(a@, dim) → num` | lower bound of a dimension — always 1 |
 | `ubound(a@, dim) → num` | upper bound (size) of a dimension |
@@ -258,6 +258,19 @@ fabricated handles are returned as errors.
 | `arraytype(a@) → num` | element-kind code: 0 numeric, 1 string, 2 pointer |
 | `arraytypename$(a@) → str` | `"numeric"`, `"string"`, or `"pointer"` |
 | `arr_free(a@) → num` | free the array handle (1 on success) |
+
+**Grow and shrink** (arrays of one dimension)
+
+| function | description |
+| --- | --- |
+| `arr_push@(a@, v) → handle` | add at the end; answers the array |
+| `arr_insert@(a@, i, v) → handle` | add at position `i`, 1 to one past the last |
+| `arr_remove@(a@, i) → handle` | take out element `i` |
+| `arr_removeitem@(a@, v) → handle` | take out the first element equal to `v`, if any |
+| `arr_pop(a@) → num` | take out the last element of a numeric array and answer it |
+| `arr_pop$(a@) → str` | the same, of a string array |
+| `arr_pop@(a@) → handle` | the same, of a handle array |
+| `arr_clear@(a@) → handle` | take everything out |
 
 **Typed get/set** (all 1-based; each is one impl under a typed name)
 
@@ -278,7 +291,19 @@ numeric/string/handle value). Both read the array's own kind.
 | --- | --- |
 | `arr_get(a@, i..) → value` | element read for `a@[i, ...]` (1–3 indices) |
 | `arr_set@(a@, i.., value) → handle` | element write for `a@[i, ...] = value`; answers the array |
+| `ishandle?(h@) → bool` | the handle names something still there: false for the handle 0 and for one freed |
 | `pointer@(n) → handle` | fabricate a raw handle from an integer (for negative/validation tests) |
+
+## Record — whole records (3 names / 3 registry entries)
+
+`type NAME` declares a record, `NAME@(…)` makes one and `e@.field` reaches into it: see the
+[language reference](language-reference.md#records-type).
+
+| function | description |
+| --- | --- |
+| `record_copy@(e@) → handle` | another record with the same fields; a handle in one still names the same thing |
+| `record_free(e@) → num` | give the record back; what its fields name stays |
+| `record_type$(e@) → str` | the name of its type, as `type` spells it |
 
 ## Dict — string-keyed maps (29 names / 32 registry entries)
 

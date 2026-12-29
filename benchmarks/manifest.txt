@@ -4,10 +4,13 @@
 #   calls    fib(28)
 #   floats   the same double arithmetic in Python (scripts/bench.py --python)
 #   arrays   pi(1000000)
+#   records  object i is past 1500 from frame 1501-i on: i-500 frames for
+#            each i in 501..1000, that is 1 + 2 + ... + 500
 #   strings  four letters o in the pangram, 4000 times
 # tests/probe_fast.lpr runs each and checks the answer; scripts/bench.py times them.
 loop|8999997
 calls|317811
 floats|988985
 arrays|78498
+records|125250
 strings|16000

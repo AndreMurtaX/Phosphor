@@ -36,6 +36,7 @@ type
     tkPlus, tkMinus, tkStar, tkSlash, tkBackslash, tkCaret, tkMod,
     tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq,
     tkEQ, tkNE, tkLT, tkLE, tkGT, tkGE,
+    tkDot,    // '.' -- a record's field, e@.x; a number's dot is part of the number
     tkHash    // '#' -- a file number in classic I/O (PRINT #1, INPUT #1, CLOSE #1)
   );
 
@@ -50,6 +51,11 @@ type
       a debugger can show it back. Empty for every other kind of token. }
     Raw: String;
     Line: Integer;
+    { The line its LOGICAL line begins on: a line break inside ( ) or [ ] is a
+      space, so what follows it belongs to the line the bracket opened on. }
+    Row: Integer;
+    Unclosed: Boolean;   // an opening bracket whose own closer never comes
+    Stray: Boolean;      // a closing bracket that closes nothing
   end;
 
   TLexer = class
@@ -65,6 +71,7 @@ type
     procedure Push(const T: TToken);
     procedure PushSimple(K: TTokenKind; ALine: Integer);
     procedure MergeCompoundKeywords;
+    procedure JoinBracketedLines;
     function Tokenize: Boolean;
     function EofToken: TToken;   // the answer when there is no token to answer with
   public
@@ -81,7 +88,11 @@ type
       of any file. AtEnd tells that tkEOF from the last one. }
     procedure Insert(ASource: TLexer; ALineBase: Integer);
     function AtEnd: Boolean;
+    function AtLastEnd: Boolean;     // AtEnd, or at the line break just before it
+    function  AtFileEnd: Boolean;         // nothing is left of this file, included or not
     function LastLine: Integer;
+    { The innermost bracket open at the cursor, when its own closer never comes. }
+    function UnclosedBehind(out AOpener: TToken): Boolean;
     { The as-written spelling of identifier AName (already folded): the nearest
       token at or BEHIND the cursor that carries it, '' when none does.
 
@@ -230,6 +241,8 @@ begin
           'while':    merged := 'endwhile';
           'select':   merged := 'endselect';
           'function': merged := 'endfunction';
+          'sub':      merged := 'endsub';
+          'type':     merged := 'endtype';
         end
       else if (FTokens[i].StrVal = 'else') and (FTokens[i + 1].StrVal = 'if') then
         merged := 'elseif';   // `else if` is the same chain as `elseif`
@@ -248,6 +261,92 @@ begin
     Inc(j);
   end;
   FCount := j;
+end;
+
+{ A LINE BREAK INSIDE ( ) OR [ ] IS A SPACE, so its token is dropped. Inside a
+  brace it stays: the parser skips those itself, and knows what it is skipping.
+
+  A bracket nothing closes takes the rest of the file with it, and is marked. When
+  the parser then wants its closer and finds some innocent token further down, it
+  reads the mark and names the bracket instead (TPhosphorCompiler.CloserMissing).
+
+  A closer of the wrong kind closes the bracket it matches, further out, and marks
+  those it passes over: theirs are the closers that are missing. One that matches
+  nothing open is itself the mistake; it is marked, and closes nothing. }
+procedure TLexer.JoinBracketedLines;
+var
+  open: array of Integer;   // indices, after compaction, of what is open
+  depth, i, j, row: Integer;
+  fresh: Boolean;
+  waiting: array[TTokenKind] of Integer;   // how many of each opener are open
+  opener: TTokenKind;
+begin
+  open := nil;
+  FillChar(waiting, SizeOf(waiting), 0);
+  depth := 0;
+  j := 0;
+  row := 0;
+  fresh := True;
+  for i := 0 to FCount - 1 do
+  begin
+    if fresh then begin row := FTokens[i].Line; fresh := False; end;
+    if (FTokens[i].Kind = tkEOL) and (depth > 0) and
+       (FTokens[open[depth - 1]].Kind <> tkLBrace) and
+       (FTokens[i + 1].Kind <> tkEOF) then    // Tokenize ends with EOL, EOF
+      Continue;
+    if FTokens[i].Kind = tkEOL then
+      fresh := True;
+    FTokens[j] := FTokens[i];
+    FTokens[j].Row := row;
+    case FTokens[j].Kind of
+      tkLParen, tkLBracket, tkLBrace:
+        begin
+          if depth = Length(open) then SetLength(open, (depth + 1) * 2);
+          open[depth] := j;
+          Inc(depth);
+          Inc(waiting[FTokens[j].Kind]);
+        end;
+      tkRParen, tkRBracket, tkRBrace:
+        begin
+          case FTokens[j].Kind of
+            tkRParen:   opener := tkLParen;
+            tkRBracket: opener := tkLBracket;
+          else
+            opener := tkLBrace;
+          end;
+          FTokens[j].Stray := waiting[opener] = 0;
+          if not FTokens[j].Stray then
+            repeat
+              Dec(depth);
+              Dec(waiting[FTokens[open[depth]].Kind]);
+              FTokens[open[depth]].Unclosed := FTokens[open[depth]].Kind <> opener;
+            until not FTokens[open[depth]].Unclosed;
+        end;
+    end;
+    Inc(j);
+  end;
+  FCount := j;
+  for i := 0 to depth - 1 do
+    FTokens[open[i]].Unclosed := True;
+end;
+
+function TLexer.UnclosedBehind(out AOpener: TToken): Boolean;
+var i, depth: Integer;
+begin
+  AOpener := Default(TToken);
+  depth := 0;
+  i := FIndex;
+  if i > FCount then i := FCount;
+  repeat
+    Dec(i);
+    if (i < 0) or (FTokens[i].Kind = tkEOF) then Exit(False);   // the start of its file
+    case FTokens[i].Kind of
+      tkRParen, tkRBracket, tkRBrace: Inc(depth);
+      tkLParen, tkLBracket, tkLBrace: Dec(depth);
+    end;
+  until depth < 0;
+  AOpener := FTokens[i];
+  Result := AOpener.Unclosed;
 end;
 
 function TLexer.Tokenize: Boolean;
@@ -501,6 +600,17 @@ begin
       Continue;
     end;
 
+    { A FIELD'S DOT: right after what can name a record -- `@`, `]`, `)` -- and right
+      before a name. A number's dot stands between two digits and was taken above, so
+      the two never meet, and any other dot is the unexpected character it was. }
+    if (c = '.') and (FPos > 1) and (FSrc[FPos - 1] in ['@', ']', ')']) and
+       (FPos < len) and IsIdentStart(FSrc[FPos + 1]) then
+    begin
+      PushSimple(tkDot, startLine);
+      Inc(FPos);
+      Continue;
+    end;
+
     // operators and punctuation
     case c of
       '+':
@@ -553,6 +663,14 @@ begin
       { NOT `+ c +`. See ByteHere: this is the site that made a curly quote, a
         non-breaking space, a Latin-1 letter and a real '?' all say the same
         twenty-three bytes. }
+      if (c = '.') and (FCount > 0) and (FTokens[FCount - 1].Kind = tkIdent) and (FPos > 1) and
+         (IsIdentChar(FSrc[FPos - 1]) or (FSrc[FPos - 1] in ['$', '%', '?'])) and
+         (FPos < len) and IsIdentStart(FSrc[FPos + 1]) then
+      begin
+        FErr := '''' + FTokens[FCount - 1].Raw + ''' has no fields: only a record has, and a record''s name ends in ''@''';
+        FErrLine := startLine;
+        Exit(False);
+      end;
       FErr := 'unexpected character ' + ByteHere(FSrc, FPos) + ' at column ' +
               IntToStr(ColumnAt(FSrc, FPos));
       FErrLine := startLine;
@@ -563,6 +681,7 @@ begin
   PushSimple(tkEOL, FLine);   // terminate the last statement
   PushSimple(tkEOF, FLine);
   MergeCompoundKeywords();
+  JoinBracketedLines();
   Result := True;
 end;
 
@@ -651,6 +770,7 @@ begin
   begin
     joined[FIndex + i] := ASource.FTokens[i];
     Inc(joined[FIndex + i].Line, ALineBase);
+    Inc(joined[FIndex + i].Row, ALineBase);
   end;
   for i := FIndex to FCount - 1 do joined[i + n] := FTokens[i];
   FTokens := joined;
@@ -660,6 +780,17 @@ end;
 function TLexer.AtEnd: Boolean;
 begin
   Result := FIndex >= FCount - 1;
+end;
+
+function TLexer.AtLastEnd: Boolean;
+begin
+  Result := (FIndex >= FCount - 2) and (Cur().Kind in [tkEOL, tkEOF]);
+end;
+
+function TLexer.AtFileEnd: Boolean;
+begin
+  Result := (Cur().Kind = tkEOF) or
+            ((Cur().Kind = tkEOL) and (FIndex + 1 < FCount) and (FTokens[FIndex + 1].Kind = tkEOF));
 end;
 
 function TLexer.LastLine: Integer;

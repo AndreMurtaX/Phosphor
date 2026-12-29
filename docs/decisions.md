@@ -57,9 +57,10 @@ are case-insensitive.
 - Comparison produces a **value everywhere**, not only inside a condition.
   Plan9Basic rejected `x = 2 > 1`; that wart is gone. `true` and `false` are
   usable values.
-- The strict rule stays: **a bare value is not a condition.** `if alive then` is
-  still refused; write `if alive = 1 then` or a boolean expression. This removes
-  a parser special case rather than adding one.
+- The strict rule stays for numbers and strings: **a bare value is not a condition.**
+  `if alive then` is still refused; write `if alive = 1 then`. **Since 2026-12-28 a
+  boolean is one**: `if alive? then`, `while true`, `if ready?() then`. The suffix says
+  at compile time that nothing was left out, which is all the rule was protecting.
 
 ## Indexing — base 1 everywhere
 
@@ -315,8 +316,8 @@ Settled when the phase-1 [roadmap](roadmap.md) surfaced them as freeze-now forks
   is not a value". (This overrides the council's earlier guess that 05/07 would
   become positive; that guess predates the bool-distinct decision.) A comparison
   is still a usable value — it just needs a bool destination (`ok? = 2 > 1`) or a
-  bool context. And a bare value — number, bool literal, or variable — is never a
-  condition (negatives 06 and 08), enforced structurally in the parser.
+  bool context. And a bare number or string is never a
+  condition (negatives 06 and 08; a bare boolean is, since 2026-12-28), enforced structurally in the parser.
 - **The registry type-code alphabet is `n % $ @ ?`** (`#` is never a code). `n`
   is the numeric family (a Double, or an `int%` widened into it); `%` is an
   exact `int%` slot that does not widen. Resolution prefers the fewest widenings,
@@ -601,6 +602,10 @@ program that uses `include` writes their names after the DATA section and says
 version 2; without them an error in packed code would name a line of nothing. Every
 other program is written as version 1, byte for byte as before, so nothing already
 compiled is refused.
+
+**And a program that declares a `type` is a third** (2026-12-28): its types and field
+names follow the files, and only version 3 may hold the three opcodes records added. The
+opcode-set byte of versions 1 and 2 stays 56, so an older build still reads them.
 
 **A compiler temporary is now named with a prefix no script can write.** The old
 names were `__h<n>`, and `PhosphorLexer.IsIdentStart` accepts '_' -- so a program
@@ -1036,3 +1041,22 @@ docs/libraries/sqlite.md has the behaviour; this is why it is that behaviour.
   connection and asking again, and what survives that is `0` with SQLite's code
   in `sqlite_error()` and the handle still open, rather than a `1` over a
   connection that is still holding its file.
+
+## A record is a handle, and handles compare (2026-12-28)
+
+- **A record is a handle and not a value.** `a@ = b@` names the same record twice, and
+  a function changes the caller's. The alternative, a copy on every assignment, as
+  Pascal does, would make the suffix lie (every other `@` is shared), would copy what
+  an array of records hands out, and would give a linked list no link. `record_copy@`
+  is there for who wants a copy.
+- **A field's name carries the suffix, as a variable's does**, and the constructor is the
+  type's name with `@`. So the machine knows a field's kind without a second notation.
+- **`=` and `<>` compare two handles**, as identity: the same thing or not. Without it a
+  program could not ask whether the target it holds is the one that died. They do not
+  look inside, and `<` between handles is still refused, for there is no order.
+- **An empty `@` field is the handle 0**, which `ishandle?` answers false for. `0` itself
+  is not accepted in its place: a number that passes for a handle is how a wrong
+  variable gets used as one. `pointer@(0)` writes it.
+- **The dot follows `@`, `]` or `)` and nothing else**, so it is never a number's. `e.x`
+  is refused with a message that says why; making `e` mean `e@` there would join two
+  variables that are two everywhere else.

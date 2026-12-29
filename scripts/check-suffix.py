@@ -42,8 +42,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # A registration whose suffix disagrees with the implementation ON PURPOSE.
-# Nothing is in here yet; the entry format is  'name:argsig': 'why'.
-EXEMPT = {}
+# The entry format is  'name:argsig': 'why'.
+EXEMPT = {
+}
 
 NUMBER, STRING, HANDLE, BOOL = 'number', 'string', 'handle', 'bool'
 

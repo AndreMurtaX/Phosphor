@@ -1,6 +1,6 @@
 # array — N-dimensional arrays, held as handles
 
-`engine/libs/PhosphorArrayLib.pas` · 19 functions · always available
+`engine/libs/PhosphorArrayLib.pas` · 28 functions · always available
 
 ## What it is for
 
@@ -65,6 +65,42 @@ released by its own `arr_free` or by the end of the run.
 | `sdim@(n) → handle` | a one-dimensional string array, every element `""`. There is no two-dimensional form: `sdim@(2, 2)` is an unknown function, not a runtime error |
 | `pdim@(n) → handle` | a one-dimensional handle array, every element the nil handle `0`. It holds handles; it does not own them |
 
+### Grow and shrink
+
+An array of **one dimension** can change its length. `dim@()`, `sdim@()` and `pdim@()`
+make one with nothing in it; one made with a size grows the same way. *(Since
+2026-12-28.)*
+
+| function | what it answers |
+| --- | --- |
+| `arr_push@(a@, v) → handle` | `v` after the last element; the array, so calls chain |
+| `arr_insert@(a@, i, v) → handle` | `v` at position `i`, and what was there moves down. `i` runs from 1 to one past the last |
+| `arr_remove@(a@, i) → handle` | the array without element `i`; the rest move up |
+| `arr_removeitem@(a@, v) → handle` | the array without the first element equal to `v`. Text is compared exactly; two handles are equal when they name the same thing. None is no error |
+| `arr_pop(a@) → num`, `arr_pop$(a@) → str`, `arr_pop@(a@) → handle` | the last element, taken out. The name must match the array's kind. An empty array is an error |
+| `arr_clear@(a@) → handle` | the array with nothing in it. What handles in it named is not freed |
+
+```basic
+shots@ = dim@()
+arr_push@(shots@, 10)
+arr_push@(shots@, 30)
+arr_insert@(shots@, 2, 20)
+arr_removeitem@(shots@, 10)
+for each y in shots@
+  println y
+next
+println "last: "; arr_pop(shots@); ", left: "; ubound(shots@, 1)
+```
+
+```
+20
+30
+last: 30, left: 1
+```
+
+Adding at the end and taking from the end cost the same whatever the length.
+Inserting and removing elsewhere move everything after that position.
+
 ### Ask an array about itself
 
 | function | what it answers |
@@ -98,6 +134,7 @@ the bounds check rather than wrapped into a valid one.
 | `arr_get(a@, i [, i [, i]]) → value` | what `a@[i]`, `a@[i, j]` and `a@[i, j, k]` compile to. One implementation for every element kind, reading the array's own kind |
 | `arr_set@(a@, i [, i [, i]], value) → handle` | what `a@[i] = v` compiles to, for a numeric, string or handle value; a value of another kind than the array's is refused with a type mismatch and nothing is written. It answers the array, like the typed setters. What makes `a@[i] += 1` evaluate the index exactly once is not this return value — the compiler duplicates the handle and the indices on the stack and discards whatever the call answers |
 | `arr_free(a@) → num` | releases the array and revokes its handle, answering `1`. Freeing the same handle twice is **the error `not a valid array handle`**, not a quiet `0` — ids are never reused within a run, so a stale handle stays detectably stale. Freeing is optional: every handle is released at the end of the run |
+| `ishandle?(h@) → bool` | whether the handle names something that is still there: `false` for the handle 0, which is what a record's `@` field starts with, and for one that was freed |
 | `pointer@(n) → handle` | relabels a plain number as a handle value **without creating anything**. It exists so tests can prove that a library validates a handle instead of dereferencing it: `ndims(pointer@(305419896))` answers the error `not a valid array handle` on every platform, where following the address would be a crash |
 
 ## A worked example
@@ -166,7 +203,7 @@ Two things worth noticing:
 
 ## Notes
 
-- **19 names, 35 registry entries.** Most names are registered several times, once
+- **28 names, 53 registry entries.** Most names are registered several times, once
   per arity or per value kind, and every one of those entries points at the same
   variadic implementation. `arr_set@` alone accounts for nine of them: three index
   counts times three value kinds.
@@ -180,7 +217,8 @@ Two things worth noticing:
   generation alongside the slot so that recycling cannot reissue it. A program
   that creates and frees many handles will see large ids, and that is the
   never-reused promise being kept rather than broken. Do not compute with a
-  handle, compare two of them, or store one across a run.
+  handle or store one across a run. `=` and `<>` between two say whether they are the
+  same handle; `<` and `>` are refused.
 - The language side of arrays — the bracket syntax, `a@[i] += 1`, and how an array
   handle moves through variables and function arguments — is described in
   [language-reference.md](../language-reference.md); the one-line catalogue entry

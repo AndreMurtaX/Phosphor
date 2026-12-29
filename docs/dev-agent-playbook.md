@@ -1525,6 +1525,34 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-28 · shorter syntax, growing arrays, records.** Three productions, each read
+  by judges who had not written it (docs/superpowers/plans/2026-12-28-productions-and-judges.md).
+  **A better message is a claim about every other failure too.** An unclosed `(` was to be
+  named on the line that opened it, and the hook sat where every failure passes: a wrong
+  key three lines into a JSON literal, or a wrong token typed at the prompt, was then
+  reported as the bracket the author had not closed yet. Every test was green. All
+  three judges found it, each from another side. Ask it only where a closer was wanted
+  and is missing, or where the input ended (`CloserMissing`).
+  **A check over every call is a loop inside a loop** until its table is indexed: 3,000
+  subs and 24,000 calls took 6.5 s to compile, and 0.2 s after.
+  **Time a file twice.** The first read of a new source took 2.8 s here, `cat` included:
+  the virus scanner. It looked exactly like the defect being fixed.
+  **What the compiler calls by name, a program can redefine.** `for each` called
+  each_count, and a program with an each_count of its own got a loop of one pass and no
+  error. The names begin with `#` now, which no program can write. `a@[i]` still calls
+  arr_get, a name documented as a function; do not add a second such name.
+  **A new opcode does not have to move the format.** The version and the opcode-set byte
+  are written from what the program uses, so every file without a TYPE is the same bytes
+  as before, and tests/probe_bytecode.lpr says so.
+  **A test that ends where the mistake is cannot see where it is reported.** The negative
+  for a missing `endtype` stopped right after the fields, and passed; with a program
+  after them, `e@ = enemy@()` read as one more field and the error named a later,
+  innocent line. Follow a malformed opening with a real program.
+  **A list of what is allowed must be asked at every new opcode.** The debugger's
+  (`DBG_EVAL_PURE`) had no entry for reading a field, so a watch refused one as something
+  that "does more". Grep the opcode lists when the set grows.
+  **"An identifier follows" is true of operators**: `and` and `or` are identifiers to the
+  lexer, and `type and f?()` was a legal line before there were types.
 - **2026-12-28 · macOS, Apple silicon.** What it is made of is in
   [architecture.md](architecture.md), "macOS"; what it taught is here.
   **A third platform is an oracle for the other two.** Six defects it showed were

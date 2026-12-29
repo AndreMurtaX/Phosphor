@@ -363,7 +363,7 @@ guarantee it, in five steps, and the guarantee is checkable rather than promised
    evaluateCalls: false` says out loud. `len(x$)` is refused along with all 1145
    registered names, because `TPhosphorRegistry` carries no notion of an effect —
    its whole answer is Found/IsHost/Func — so this host cannot tell `len` from
-   `kill` and does not guess. `a@[i]`, `s$[n]` and `s$[[n]]` DO answer: they reach
+   `kill` and does not guess. `e@.x` is no call and answers. `a@[i]`, `s$[n]` and `s$[[n]]` DO answer too: they reach
    a call, but not one the user wrote, because the compiler lowers bracket syntax
    to `arr_get` / `strline$` / `strchar$` (the bracket branch of
    `TPhosphorCompiler.ParsePrimary` in `engine/PhosphorCompiler.pas`), and refusing them would mean a debugger that renders an array as `@1`

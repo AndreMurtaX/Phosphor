@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Shorter to write.** A boolean is a condition (`if ready? then`, `while true`); a
+  line break inside `( )` or `[ ]` is a space; and `sub … endsub` is a function that
+  answers nothing. Every program that compiled before compiles to the same bytecode.
+- **Arrays grow**: `dim@()` starts empty, and `arr_push@`, `arr_insert@`, `arr_remove@`,
+  `arr_removeitem@`, `arr_pop` and `arr_clear@` change its length.
+- **Records.** `type enemy … endtype` names the fields, `enemy@()` makes one, and
+  `e@.x += e@.speed` works on it in place, to any depth (`e@.pos@.x`, `e@.shots@[1].x`).
+  A misspelled field is found before the program runs. A thousand objects moved and
+  checked in one pass cost 0.26 ms, less than the same loop over arrays
+  ([docs/language-reference.md](docs/language-reference.md#records-type)).
+- **`ishandle?(h@)`** asks whether a handle names something, and `=` and `<>` compare
+  two handles, which was an error.
+- **`for each x in c@`** walks an array, a string list or a dictionary's keys, and the
+  body may change what it walks.
 - **macOS, on Apple silicon**: the console, the GUI, every package, `pack` and
   `serve` ([docs/getting-started.md](docs/getting-started.md#on-a-mac)). A packed
   program named `Something.app` is a real application bundle. Built and tested by

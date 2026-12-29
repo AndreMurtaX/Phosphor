@@ -27,7 +27,8 @@ unit PhosphorCompiler;
 interface
 
 uses
-  SysUtils, PhosphorErrors, PhosphorValue, PhosphorOpcodes, PhosphorLexer, PhosphorNameIndex;
+  SysUtils, PhosphorErrors, PhosphorValue, PhosphorOpcodes, PhosphorLexer, PhosphorNameIndex,
+  PhosphorRecords, PhosphorForEach;
 
 type
   { WHERE A STATEMENT'S HIDDEN TEMPORARY LIVES, and it is not a property of the
@@ -60,10 +61,24 @@ type
     IsLocal: Boolean;
   end;
 
-  { One side of a SWAP, as EmitReadTarget leaves it: a scalar's name, or an
-    @-array element whose handle and indices were evaluated ONCE into Slots
-    (the handle first), so the write stores to the element that was read. }
+  { `is this a function of the library?` -- the host's answer, for a TYPE whose
+    constructor would hide one. See OnIsLibraryName. }
+  TPhosphorNameQuery = function(const AName: String): Boolean of object;
+
+  { What a TYPE leaves for the checks at the end of the program. }
+  TTypeInfo = record
+    Line: Integer;
+    FirstFunc: Integer;                // its constructors in UserFuncs, one per count of values
+    { The instructions of each field's default, First > Last where it has none. }
+    DefFirst, DefLast, DefLine: array of Integer;
+  end;
+
+  { One side of a SWAP, as EmitReadTarget leaves it: a scalar's name; an @-array
+    element whose handle and indices were evaluated ONCE into Slots (the handle
+    first), so the write stores to the element that was read; or a record's Field,
+    with only the handle in Slots. }
   TSwapTarget = record
+    Field: String;
     Name: String;
     Line: Integer;
     IsElem: Boolean;
@@ -102,6 +117,12 @@ type
     FConstCount: Integer;
     // current-function scope (params + locals live in a frame, not the globals)
     FInFunction: Boolean;
+    FInSub: Boolean;
+    FSubIdx: TNameIndex;              // name/arity of every `sub`
+    FMakerIdx: TNameIndex;            // each type's constructor -> its place in FTypes
+    FTypes: array of TTypeInfo;            // parallel to FProg.Records
+    FFieldLine: array of Integer;          // first use of each field number, 0 = declared only
+    FOnIsLibraryName: TPhosphorNameQuery;
     FLocalNames: array of String;
     FLocalSpellings: array of String; // as written, parallel to FLocalNames (r3)
     FLocalTypes: array of TVarType;
@@ -144,6 +165,9 @@ type
     FFiles: TPhosphorFiles;        // as shown in messages
     FFileKeys: array of String;    // parallel: which file it really is
     procedure Fail(const AMsg: String; ALine: Integer);
+    procedure FailUnclosed(const AOpener: TToken);
+    function  CloserMissing(AKind: TTokenKind): Boolean;
+    function  RanIntoCloser(AAnything: Boolean): Boolean;
     procedure FailUnterminated(const AOpener: String;
       const ATerminators: array of String; AOpenLine: Integer);
     procedure Expect(AKind: TTokenKind; const AWhat: String);
@@ -163,7 +187,8 @@ type
     procedure EmitStoreVar(const AName: String; ALine: Integer);
     function CompoundOp(K: TTokenKind): TOpcode;
     function IsReservedWord(const S: String): Boolean;
-    procedure ParseFunction;
+    procedure ParseFunction(AIsSub: Boolean);   // `sub`: a function that answers nothing
+    procedure CheckSubsAnswerNothing;
     procedure PushLoop;
     procedure PopLoop;
     procedure AddBreak(AInstr: Integer);
@@ -198,6 +223,20 @@ type
     procedure ParseDo;
     procedure ParseRepeat;
     procedure ParseFor;
+    function  ForEachAhead: Boolean;      // `for each x`, and not a variable called each
+    procedure ParseForEach;
+    // records
+    function  TypeAhead: Boolean;
+    function  TypeCloses: Boolean;
+    procedure ParseType;
+    procedure CheckTypes;
+    procedure EmitField(AOp: TOpcode; const AName: String; ALine: Integer);
+    procedure ParseFieldName(out AName: String);
+    procedure ParseFields(AType: TVarType; ALine: Integer);     // .x.y[..] after a value
+    procedure ParseFieldStatement(ALine: Integer);              // the same, where it may be assigned
+    function  FieldAfterParens(AAt: Integer): Boolean;
+    function  ParseIndices(ALine: Integer): Integer;
+    procedure EndFor(ALine: Integer);     // the `next` of either
     procedure ParseSelect;
     procedure ParseTrace;         // trace <expr>
     procedure ParseBreakpoint;    // breakpoint <msg> [, <expr>]*
@@ -225,6 +264,8 @@ type
     property ErrorLine: Integer read FErrLine;
     { nil refuses every `include`. See TPhosphorIncludeFunc. }
     property OnInclude: TPhosphorIncludeFunc read FOnInclude write FOnInclude;
+    { Asked for the constructor of each TYPE; unset, a type may take any name. }
+    property OnIsLibraryName: TPhosphorNameQuery read FOnIsLibraryName write FOnIsLibraryName;
     { The files included so far, on a failed compile too. }
     property IncludeFiles: TPhosphorFiles read FFiles;
     { True when the PARSER ran out of input -- it asked for the next token and the
@@ -242,6 +283,9 @@ type
   end;
 
 implementation
+
+const
+  ONLY_A_VARIABLE = ' takes a variable, not a field or an element: use one, then assign it';
 
 { THE PARSER'S DEPTH BUDGET -- and it is spent by every kind of nesting, not one.
 
@@ -338,14 +382,82 @@ end;
   run. A construct added later that runs out of input, reports the right line and
   forgets to record the fact turns that assertion red. }
 procedure TPhosphorCompiler.Fail(const AMsg: String; ALine: Integer);
+var opener: TToken;
 begin
   if FFailed then Exit;
+  { THE INPUT ENDED INSIDE A BRACKET, whatever it was that was wanted next: another
+    line may bring it, so the prompt reads on. A brace is ParseJsonLiteral's. }
+  if (not FParseDone) and (FLex <> nil) and FLex.Ok() and FLex.AtLastEnd() and
+     FLex.UnclosedBehind(opener) and (opener.Kind <> tkLBrace) then
+  begin
+    FailUnclosed(opener);
+    Exit;
+  end;
   FFailed := True;
   FErr := AMsg;
   FErrLine := ALine;
   FErrAtEof := (not FParseDone) and (FLex <> nil) and (FLex.Cur().Kind = tkEOF) and
     FLex.AtEnd();        // an included file that ended early is not mended by another line
   FErrUnterminated := False;
+end;
+
+procedure TPhosphorCompiler.FailUnclosed(const AOpener: TToken);
+var
+  o, c: String;
+begin
+  case AOpener.Kind of
+    tkLParen:   begin o := '('; c := ')'; end;
+    tkLBracket: begin o := '['; c := ']'; end;
+  else
+    o := '{'; c := '}';
+  end;
+  FFailed := True;
+  FErr := '''' + o + ''' on line ' + FProg.LineText(AOpener.Line) +
+          ' without a matching ''' + c + '''';
+  FErrLine := AOpener.Line;
+  FErrUnterminated := FLex.AtLastEnd();
+  FErrAtEof := FErrUnterminated;
+end;
+
+{ AKind, a closer, is wanted and is not at the cursor. When the bracket it would close
+  opened on an EARLIER line and its closer never comes, the token at the cursor is an
+  innocent one the bracket ran into, and the bracket is the thing to name. Any other
+  failure, on whatever line, is about the token it says: a bracket the author has yet
+  to close must not hide it. A closer that closes nothing is one of those: the mistake
+  is the closer, on its own line. }
+function TPhosphorCompiler.CloserMissing(AKind: TTokenKind): Boolean;
+var opener: TToken;
+begin
+  Result := FLex.UnclosedBehind(opener) and not FLex.Cur().Stray and
+            ((opener.Line <> FLex.Cur().Line) or FLex.AtFileEnd());
+  if not Result then Exit;
+  case AKind of
+    tkRParen:   Result := opener.Kind = tkLParen;
+    tkRBracket: Result := opener.Kind = tkLBracket;
+    tkRBrace:   Result := opener.Kind = tkLBrace;
+  else
+    Result := False;
+  end;
+  if Result then FailUnclosed(opener);
+end;
+
+{ The same, where what is wanted is a value or a name and not the closer: after
+  `max(1,` a `]` that closes something further out says the '(' never was, and so does
+  the end of an included file, and whatever a parameter list runs into (AAnything) but
+  another opener, which is its own mistake. In a brace a line may end anywhere, so there
+  the end of one says nothing of the brace: `"b": 2 +` is about its own `+`. }
+function TPhosphorCompiler.RanIntoCloser(AAnything: Boolean): Boolean;
+var opener: TToken;
+begin
+  Result := FLex.UnclosedBehind(opener) and not FLex.Cur().Stray;
+  if not Result then Exit;
+  if FLex.AtFileEnd() then
+    Result := opener.Kind <> tkLBrace
+  else
+    Result := (AAnything or (FLex.Cur().Kind in [tkRParen, tkRBracket, tkRBrace])) and
+              not (FLex.Cur().Kind in [tkLParen, tkLBracket, tkLBrace]) and
+              (opener.Line <> FLex.Cur().Line);
+  if Result then FailUnclosed(opener);
 end;
 
 { ANYTHING THAT WAS OPENED AND NEVER CLOSED IS REPORTED WHERE IT OPENED, and it is
@@ -429,7 +541,10 @@ procedure TPhosphorCompiler.Expect(AKind: TTokenKind; const AWhat: String);
 begin
   if FFailed then Exit;
   if FLex.Cur().Kind <> AKind then
-    Fail('expected ' + AWhat, FLex.Cur().Line)
+  begin
+    if CloserMissing(AKind) then Exit;
+    Fail('expected ' + AWhat, FLex.Cur().Line);
+  end
   else
     FLex.Advance();
 end;
@@ -456,7 +571,7 @@ end;
 function TPhosphorCompiler.AtStatementEnd: Boolean;
 begin
   Result := (FLex.Cur().Kind in [tkEOL, tkEOF, tkColon]) or
-            ((FInlineLine > 0) and (FLex.Cur().Line = FInlineLine) and IsKeyword('else'));
+            ((FInlineLine > 0) and (FLex.Cur().Row = FInlineLine) and IsKeyword('else'));
 end;
 
 function TPhosphorCompiler.CurIsTerm(const ATerms: array of String): Boolean;
@@ -671,8 +786,29 @@ begin
   end;
 end;
 
-procedure TPhosphorCompiler.ParseFunction;
+{ A `sub` compiles as a function, and answers nothing BY THIS CHECK: its call is
+  a statement exactly when the value is popped at once, which only the expression
+  statement emits. After the whole parse, because a call may come before the sub. }
+procedure TPhosphorCompiler.CheckSubsAnswerNothing;
+var i: Integer; called: String;
+begin
+  if FSubIdx.Count = 0 then Exit;
+  for i := 0 to FProg.Count - 2 do
+    if (FProg.Instr(i).Op = opCall) and (FProg.Instr(i + 1).Op <> opPop) then
+    begin
+      called := FProg.Consts.Get(FProg.Instr(i).A).Str;
+      if FSubIdx.Find(called + '/' + IntToStr(FProg.Instr(i).B)) >= 0 then
+      begin
+        Fail('''' + called + ''' is a sub and answers nothing, so its call ' +
+             'cannot be used as a value', FProg.Instr(i).Line);
+        Exit;
+      end;
+    end;
+end;
+
+procedure TPhosphorCompiler.ParseFunction(AIsSub: Boolean);
 var
+  opener, closer: String;
   ln, entry, jOver, paramCount, i, ufIdx, savedLoopDepth: Integer;
   funcName, funcSpelling: String;
   retType: TVarType;
@@ -683,6 +819,8 @@ begin
   ltypes := nil;
   lnames := nil;
   lspell := nil;
+  if AIsSub then begin opener := 'sub'; closer := 'endsub'; end
+  else begin opener := 'function'; closer := 'endfunction'; end;
   if FInFunction then begin Fail('nested functions are not supported', FLex.Cur().Line); Exit; end;
   ln := FLex.Cur().Line;
   FLex.Advance(); // 'function'
@@ -701,6 +839,12 @@ begin
     Exit;
   end;
   retType := VarTypeOf(funcName);
+  if AIsSub and (retType <> vtNumber) then
+  begin
+    Fail('a sub answers nothing, so its name takes no suffix: ' +
+         Copy(funcSpelling, 1, Length(funcSpelling) - 1), FLex.Cur().Line);
+    Exit;
+  end;
   FLex.Advance();
   Expect(tkLParen, '''(''');
   if FFailed then Exit;
@@ -710,7 +854,11 @@ begin
   if FLex.Cur().Kind <> tkRParen then
     while not FFailed do
     begin
-      if FLex.Cur().Kind <> tkIdent then begin Fail('expected a parameter name', FLex.Cur().Line); Exit; end;
+      if FLex.Cur().Kind <> tkIdent then
+      begin
+        if not RanIntoCloser(True) then Fail('expected a parameter name', FLex.Cur().Line);
+        Exit;
+      end;
       AddLocal(FLex.Cur().StrVal);
       Inc(paramCount);
       FLex.Advance();
@@ -731,6 +879,11 @@ begin
   end;
 
   FInFunction := True;
+  FInSub := AIsSub;
+  if AIsSub then
+  begin
+    FSubIdx.Put(funcName + '/' + IntToStr(paramCount), ln);
+  end;
   FRetType := retType;
   FRetStmts := nil;
   // Skip the body in normal flow. This jump is ALSO the body's end marker: it sits
@@ -792,7 +945,7 @@ begin
   FLoopBreaks := nil;
   FLoopConts := nil;
   FLoopDepth := 0;
-  ParseBlockUntil(['endfunction']);
+  ParseBlockUntil([closer]);
   FLoopDepth := savedLoopDepth;
   FLoopBreaks := savedBreaks;
   FLoopConts := savedConts;
@@ -823,7 +976,7 @@ begin
   for i := 0 to High(FRetStmts) do
     FProg.Patch(FRetStmts[i], FProg.Count);
   FRetStmts := nil;
-  if not IsKeyword('endfunction') then begin FailUnterminated('function', ['endfunction'], ln); Exit; end;
+  if not IsKeyword(closer) then begin FailUnterminated(opener, [closer], ln); Exit; end;
   FLex.Advance();
   FInFunction := False;
   FLocalCount := 0;
@@ -1063,7 +1216,7 @@ begin
   Expect(tkRParen, '")"');
   if FFailed then Exit;
   FProg.Emit(opCall, FProg.Consts.Add(ValStr(AName)), argc, ALine);
-  FBool := False;
+  FBool := VarTypeOf(AName) = vtBool;    // the suffix is the kind it answers
 end;
 
 procedure TPhosphorCompiler.ParsePrimary;
@@ -1085,11 +1238,12 @@ begin
         FLex.Advance();
         ParseExpr();
         Expect(tkRParen, '")"');
+        if FLex.Cur().Kind = tkDot then ParseFields(vtAny, t.Line);
       end;
     tkIdent:
       begin
-        if t.StrVal = 'true' then begin FProg.Emit(opPushConst, FProg.Consts.Add(ValBool(True)), 0, t.Line); FLex.Advance(); end
-        else if t.StrVal = 'false' then begin FProg.Emit(opPushConst, FProg.Consts.Add(ValBool(False)), 0, t.Line); FLex.Advance(); end
+        if t.StrVal = 'true' then begin FProg.Emit(opPushConst, FProg.Consts.Add(ValBool(True)), 0, t.Line); FLex.Advance(); FBool := True; end
+        else if t.StrVal = 'false' then begin FProg.Emit(opPushConst, FProg.Consts.Add(ValBool(False)), 0, t.Line); FLex.Advance(); FBool := True; end
         // INPUT$(n) reads n console chars; INPUT$(n, #f) reads them from a file --
         // both need VM-side I/O state, so they are opcodes, not registry calls.
         else if (t.StrVal = 'input$') and (FLex.Peek().Kind = tkLParen) then
@@ -1124,7 +1278,12 @@ begin
           else FProg.Emit(opLocFile, 0, 0, t.Line);
           FBool := False;
         end
-        else if FLex.Peek().Kind = tkLParen then begin FLex.Advance(); ParseCall(t.StrVal, t.Line); end
+        else if FLex.Peek().Kind = tkLParen then
+        begin
+          FLex.Advance();
+          ParseCall(t.StrVal, t.Line);
+          if FLex.Cur().Kind = tkDot then ParseFields(VarTypeOf(t.StrVal), t.Line);
+        end
         // A CONST IS AN OUTER BINDING AND A LOCAL SHADOWS IT. This test used to
         // stand alone, ahead of the only branch that consults LocalIndex, so a
         // global `const size = 10` was substituted for the parameter of
@@ -1147,6 +1306,7 @@ begin
         begin
           EmitLoadVar(t.StrVal, t.Line);
           FLex.Advance();
+          FBool := VarTypeOf(t.StrVal) = vtBool;
           // bracket sugar: a@[i] -> array element; s$[n] -> line n; s$[[n]] -> char n
           if FLex.Cur().Kind = tkLBracket then
           begin
@@ -1191,12 +1351,506 @@ begin
               Exit;
             end;
             FBool := False;
-          end;
+            // An element's kind is the array's, so only running it can tell.
+            if FLex.Cur().Kind = tkDot then ParseFields(vtAny, t.Line);
+          end
+          else if FLex.Cur().Kind = tkDot then
+            ParseFields(VarTypeOf(t.StrVal), t.Line);
         end;
       end;
   else
-    Fail('unexpected token in expression', t.Line);
+    if not RanIntoCloser(False) then Fail('unexpected token in expression', t.Line);
   end;
+end;
+
+// --- records ----------------------------------------------------------------
+procedure TPhosphorCompiler.EmitField(AOp: TOpcode; const AName: String; ALine: Integer);
+var
+  id: Integer;
+begin
+  id := FProg.FieldId(AName);
+  if id > High(FFieldLine) then SetLength(FFieldLine, id * 2 + 8);
+  if FFieldLine[id] = 0 then FFieldLine[id] := ALine;
+  FProg.Emit(AOp, id, 0, ALine);
+end;
+
+// At a '.'; past it and the name. The lexer lets no dot through without a name.
+procedure TPhosphorCompiler.ParseFieldName(out AName: String);
+begin
+  FLex.Advance();
+  AName := FLex.Cur().StrVal;
+  if FLex.Cur().Kind <> tkIdent then begin Fail('expected a field name after ''.''', FLex.Cur().Line); Exit; end;
+  FLex.Advance();
+end;
+
+// At a '['; past the ']', with the indices on the stack. Answers how many.
+function TPhosphorCompiler.ParseIndices(ALine: Integer): Integer;
+begin
+  Result := 0;
+  repeat
+    FLex.Advance();                      // '[' or ','
+    ParseExpr();
+    Inc(Result);
+  until FFailed or (FLex.Cur().Kind <> tkComma);
+  Expect(tkRBracket, ''']''');
+end;
+
+{ What follows a value that is on the stack: `.x`, `.pos@.x`, `.shots@[1].x`. AType is
+  the value's kind as its name says it, vtAny when no name does. }
+procedure TPhosphorCompiler.ParseFields(AType: TVarType; ALine: Integer);
+var
+  f: String;
+  n: Integer;
+  dbl: Boolean;
+begin
+  while (not FFailed) and (FLex.Cur().Kind = tkDot) do
+  begin
+    if not (AType in [vtHandle, vtAny]) then
+    begin
+      Fail('only a record has fields, and a record''s name ends in ''@''', ALine);
+      Exit;
+    end;
+    ParseFieldName(f);
+    if FFailed then Exit;
+    EmitField(opLoadField, f, ALine);
+    AType := VarTypeOf(f);
+    FBool := AType = vtBool;
+    if FLex.Cur().Kind <> tkLBracket then Continue;
+    FBool := False;
+    if AType = vtHandle then
+    begin
+      n := ParseIndices(ALine);
+      FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_get')), 1 + n, ALine);
+      AType := vtAny;
+    end
+    else if AType = vtString then
+    begin
+      dbl := FLex.Peek().Kind = tkLBracket;
+      if dbl then FLex.Advance();
+      FLex.Advance();
+      ParseExpr();
+      Expect(tkRBracket, ''']''');
+      if dbl then Expect(tkRBracket, ''']''');
+      if dbl then FProg.Emit(opCall, FProg.Consts.Add(ValStr('strchar$')), 2, ALine)
+      else FProg.Emit(opCall, FProg.Consts.Add(ValStr('strline$')), 2, ALine);
+    end
+    else
+      Fail('[] indexing needs a handle (@) or string ($) field', ALine);
+  end;
+end;
+
+{ A statement that begins with a handle and a '.': the handle is on the stack. The
+  last field, or the element of the last one, is assigned with `=` or `op=`; with
+  neither it is read and dropped, as `a@[i]` alone is. }
+procedure TPhosphorCompiler.ParseFieldStatement(ALine: Integer);
+var
+  f: String;
+  k: TTokenKind;
+  n: Integer;
+  dbl: Boolean;
+begin
+  repeat
+    ParseFieldName(f);
+    if FFailed then Exit;
+    k := FLex.Cur().Kind;
+    if (k in [tkDot, tkLBracket]) and (VarTypeOf(f) = vtHandle) then
+    begin
+      EmitField(opLoadField, f, ALine);
+      if k = tkDot then Continue;
+      n := ParseIndices(ALine);
+      if FFailed then Exit;
+      k := FLex.Cur().Kind;
+      if k = tkDot then
+      begin
+        FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_get')), 1 + n, ALine);
+        Continue;
+      end;
+      if k = tkEQ then
+      begin
+        FLex.Advance();
+        ParseExpr();
+        FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_set@')), 2 + n, ALine);
+      end
+      else if k in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq] then
+      begin
+        FLex.Advance();
+        FProg.Emit(opDupN, 1 + n, 0, ALine);
+        FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_get')), 1 + n, ALine);
+        ParseExpr();
+        FProg.Emit(CompoundOp(k), 0, 0, ALine);
+        FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_set@')), 2 + n, ALine);
+      end
+      else
+        FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_get')), 1 + n, ALine);
+      FProg.Emit(opPop, 0, 0, ALine);
+      Exit;
+    end;
+    if k = tkDot then
+    begin
+      Fail('only a record has fields, and ''' + f + ''' does not hold one: a record''s name ends in ''@''', ALine);
+      Exit;
+    end;
+    if k = tkLBracket then
+    begin
+      if VarTypeOf(f) <> vtString then
+      begin
+        Fail('[] indexing needs a handle (@) or string ($) field', ALine);
+        Exit;
+      end;
+      // A string is a value: change a copy of it and store that back in the field.
+      FProg.Emit(opDupN, 1, 0, ALine);
+      EmitField(opLoadField, f, ALine);
+      dbl := FLex.Peek().Kind = tkLBracket;
+      if dbl then FLex.Advance();
+      FLex.Advance();
+      ParseExpr();
+      Expect(tkRBracket, ''']''');
+      if dbl then Expect(tkRBracket, ''']''');
+      if FFailed then Exit;
+      if FLex.Cur().Kind <> tkEQ then
+      begin
+        Fail('a string index takes ''='' only', FLex.Cur().Line);
+        Exit;
+      end;
+      FLex.Advance();
+      ParseExpr();
+      if dbl then FProg.Emit(opCall, FProg.Consts.Add(ValStr('strsetchar$')), 3, ALine)
+      else FProg.Emit(opCall, FProg.Consts.Add(ValStr('strsetline$')), 3, ALine);
+      EmitField(opStoreField, f, ALine);
+      Exit;
+    end;
+    if k = tkEQ then
+    begin
+      FLex.Advance();
+      ParseExpr();
+      EmitField(opStoreField, f, ALine);
+    end
+    else if k in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq] then
+    begin
+      // The handle once for the read and once for the write, and evaluated once.
+      FLex.Advance();
+      FProg.Emit(opDupN, 1, 0, ALine);
+      EmitField(opLoadField, f, ALine);
+      ParseExpr();
+      FProg.Emit(CompoundOp(k), 0, 0, ALine);
+      EmitField(opStoreField, f, ALine);
+    end
+    else
+    begin
+      EmitField(opLoadField, f, ALine);
+      FProg.Emit(opPop, 0, 0, ALine);
+    end;
+    Exit;
+  until FFailed;
+end;
+
+{ Whether the '(' AAt tokens ahead closes right before a '.': `boss@().x = 1` and
+  `(e@).x = 1` begin like expressions, and as one they would COMPARE x with 1 and
+  drop the answer. }
+function TPhosphorCompiler.FieldAfterParens(AAt: Integer): Boolean;
+var
+  m, depth: Integer;
+begin
+  m := FLex.Mark();
+  while AAt > 0 do begin FLex.Advance(); Dec(AAt); end;
+  depth := 0;
+  repeat
+    case FLex.Cur().Kind of
+      tkLParen: Inc(depth);
+      tkRParen: Dec(depth);
+      tkEOF: Break;
+    end;
+    FLex.Advance();
+  until depth = 0;
+  Result := (depth = 0) and (FLex.Cur().Kind = tkDot);
+  FLex.Reset(m);
+end;
+
+{ TYPE name ... ENDTYPE. What is emitted is the constructor, `name@`, as a user function
+  for every count of values from none to all of them. They share one body:
+
+      default 1, stored in slot 1
+      default 2, stored in slot 2
+      ...
+      load every slot; opNewRecord; return
+
+  and the function that takes k values enters at default k + 1. A frame slot starts at
+  its kind's zero, so a field with no default needs no instruction. The slots have a
+  temporary's names: a default is an ordinary expression of the program, and `x` in one
+  is the variable, not the field. }
+{ `type name`, and not a variable called type: `type and f?()` was an expression before
+  there were types, and is one still. }
+function TPhosphorCompiler.TypeAhead: Boolean;
+var next: TToken;
+begin
+  Result := False;
+  if (FLex.Cur().Kind <> tkIdent) or (FLex.Cur().StrVal <> 'type') then Exit;
+  next := FLex.Peek();
+  Result := (next.Kind = tkIdent) and (next.StrVal <> 'and') and (next.StrVal <> 'or');
+end;
+
+{ Whether an `endtype` comes before the next `type`. Asked before the fields are read:
+  `e@ = enemy@()` reads as a field with a default, so without it a forgotten endtype
+  was reported at whatever later line did not. When the answer is no because the input
+  ended, the cursor stays there: that is how the REPL knows to ask for another line. }
+function TPhosphorCompiler.TypeCloses: Boolean;
+var
+  m: Integer;
+  first: Boolean;        // at the start of a statement
+begin
+  m := FLex.Mark();
+  first := False;
+  Result := True;
+  while not IsKeyword('endtype') do
+  begin
+    if FLex.Cur().Kind = tkEOF then Exit(False);
+    if first and TypeAhead() then begin Result := False; Break; end;
+    first := FLex.Cur().Kind in [tkEOL, tkColon];
+    FLex.Advance();
+  end;
+  FLex.Reset(m);
+end;
+
+procedure TPhosphorCompiler.ParseType;
+var
+  ln, jOver, i, k, n, bound, fline: Integer;
+  opener: TToken;
+  spelled, maker, f: String;
+  fields: array of String;
+  types: array of TVarType;
+  starts, jumps: array of Integer;
+  lnames: array of String;
+  info: TTypeInfo;
+begin
+  ln := FLex.Cur().Line;
+  FLex.Advance();   // 'type'
+  spelled := FLex.Cur().Raw;
+  maker := FLex.Cur().StrVal + '@';
+  if VarTypeOf(FLex.Cur().StrVal) <> vtNumber then
+  begin
+    Fail('a type''s name takes no suffix; its records are made by name@()', FLex.Cur().Line);
+    Exit;
+  end;
+  FLex.Advance();
+  if not TypeCloses() then
+  begin
+    if FLex.AtFileEnd() and FLex.UnclosedBehind(opener) then FailUnclosed(opener)
+    else FailUnterminated('type', ['endtype'], ln);
+    Exit;
+  end;
+  i := FMakerIdx.Find(maker);
+  if i >= 0 then
+  begin
+    Fail('type ''' + spelled + ''' is already declared on line ' + FProg.LineText(FTypes[i].Line), ln);
+    Exit;
+  end;
+  fields := nil;
+  types := nil;
+  starts := nil;
+  info := Default(TTypeInfo);
+  info.Line := ln;
+  FLocalCount := 0;
+  FLocalIdx.Clear();
+  FInFunction := True;
+  FInSub := False;
+  jOver := FProg.Emit(opJump, 0, 0, ln);
+  while not FFailed do
+  begin
+    while FLex.Cur().Kind in [tkEOL, tkColon] do FLex.Advance();
+    if FLex.Cur().Kind = tkEOF then begin FailUnterminated('type', ['endtype'], ln); Exit; end;
+    if IsKeyword('endtype') then Break;
+    if FLex.Cur().Kind <> tkIdent then
+    begin
+      Fail('expected a field name, or ''endtype''', FLex.Cur().Line);
+      Exit;
+    end;
+    f := FLex.Cur().StrVal;
+    fline := FLex.Cur().Line;
+    for i := 0 to High(fields) do
+      if fields[i] = f then begin Fail('field ''' + f + ''' is already in this type', fline); Exit; end;
+    n := Length(fields);
+    if n = MaxRecordFields then
+    begin
+      Fail('a type holds at most ' + IntToStr(MaxRecordFields) + ' fields', fline);
+      Exit;
+    end;
+    SetLength(fields, n + 1);
+    SetLength(types, n + 1);
+    SetLength(starts, n + 1);
+    SetLength(info.DefFirst, n + 1);
+    SetLength(info.DefLast, n + 1);
+    SetLength(info.DefLine, n + 1);
+    fields[n] := f;
+    types[n] := VarTypeOf(f);
+    starts[n] := FProg.Count;
+    info.DefFirst[n] := FProg.Count;
+    info.DefLast[n] := -1;
+    info.DefLine[n] := fline;
+    AddLocal(TemporaryNamePrefix + IntToStr(FHidden));
+    Inc(FHidden);
+    FLocalTypes[n] := types[n];
+    FProg.FieldId(f);
+    FLex.Advance();
+    if FLex.Cur().Kind = tkEQ then
+    begin
+      FLex.Advance();
+      bound := EmitLoopBoundary(fline);   // `resume next` goes on with the next field
+      ParseExpr();
+      if FFailed then Exit;
+      FProg.Emit(opStoreLocal, n, 1, fline);         // 1: the machine calls it a field
+      FProg.Patch(bound, FProg.Count);
+      info.DefLast[n] := FProg.Count - 1;
+    end;
+    if FLex.Cur().Kind = tkComma then FLex.Advance()
+    else if (not (FLex.Cur().Kind in [tkEOL, tkColon, tkEOF])) and (not IsKeyword('endtype')) then
+      Fail('expected a comma, the end of the line, or ''='' and a default', FLex.Cur().Line);
+  end;
+  if FFailed then Exit;
+  n := Length(fields);
+  if n = 0 then begin Fail('a type needs at least one field', ln); Exit; end;
+  FLex.Advance();   // 'endtype'
+  SetLength(starts, n + 1);
+  starts[n] := FProg.Count;
+  for i := 0 to n - 1 do FProg.Emit(opLoadLocal, i, 0, ln);
+  FProg.Emit(opNewRecord, FProg.AddRecord(spelled, fields, types), 0, ln);
+  FProg.Emit(opRetFunc, 0, 0, ln);
+  // The jump before each entry is the body's end marker, as in ParseFunction.
+  SetLength(jumps, n + 1);
+  SetLength(lnames, FLocalCount);
+  for i := 0 to FLocalCount - 1 do lnames[i] := FLocalNames[i];
+  for i := 0 to n - 1 do lnames[i] := fields[i];      // what an error and a debugger call them
+  SetLength(types, FLocalCount);
+  for i := n to FLocalCount - 1 do types[i] := FLocalTypes[i];
+  for k := 0 to n do
+  begin
+    jumps[k] := FProg.Emit(opJump, 0, 0, ln);
+    i := FProg.AddUserFunc(maker, FProg.Emit(opJump, starts[k], 0, ln), k, types, lnames, vtHandle);
+    FProg.SetUserFuncSpelling(i, spelled + '@');
+    if k = 0 then info.FirstFunc := i;
+  end;
+  for k := 0 to n do FProg.Patch(jumps[k], FProg.Count);
+  FProg.Patch(jOver, FProg.Count);
+  SetLength(FTypes, Length(FTypes) + 1);
+  FTypes[High(FTypes)] := info;
+  FMakerIdx.Put(maker, High(FTypes));
+  FInFunction := False;
+  FLocalCount := 0;
+end;
+
+{ What only the whole program can answer: every field used is in some type; no type's
+  constructor is also something else; and no type's defaults make one of itself, which
+  would never end. }
+procedure TPhosphorCompiler.CheckTypes;
+var
+  t, i, j: Integer;
+  declared: array of Boolean;
+  name: String;
+  { Per type, per count of values given: 0 not looked at, 1 being looked at, 2 fine.
+    The count matters: with the field given, its default does not run. }
+  state: array of array of Byte;
+
+  { From one constructor along the ones its defaults call, on a path of our own: a
+    chain of types can be as long as the program, and the machine's stack is not. }
+  procedure Visit(AType, AGiven: Integer);
+  var
+    path: array of record T, Given, Field, At: Integer; end;
+    depth, u: Integer;
+    ins: TInstr;
+
+    procedure Enter(T, Given: Integer);
+    begin
+      if depth = Length(path) then SetLength(path, depth * 2 + 8);
+      path[depth].T := T;
+      path[depth].Given := Given;
+      path[depth].Field := Given - 1;       // the first step goes to the first default
+      path[depth].At := MaxInt;
+      Inc(depth);
+      state[T][Given] := 1;
+    end;
+
+  begin
+    path := nil;
+    depth := 0;
+    Enter(AType, AGiven);
+    while depth > 0 do
+      with path[depth - 1] do
+      begin
+        if (Field < Given) or (At > FTypes[T].DefLast[Field]) then
+        begin
+          Inc(Field);
+          if Field > High(FTypes[T].DefLast) then
+          begin
+            state[T][Given] := 2;
+            Dec(depth);
+          end
+          else
+            At := FTypes[T].DefFirst[Field];
+          Continue;
+        end;
+        ins := FProg.Instr(At);
+        Inc(At);
+        if ins.Op <> opCall then Continue;
+        u := FMakerIdx.Find(FProg.Consts.Get(ins.A).Str);
+        if (u < 0) or (ins.B > High(state[u])) then Continue;
+        if state[u][ins.B] = 1 then
+        begin
+          Fail('making one ''' + FProg.Records[u].Name + ''' would make another, without end: ' +
+               'the default of ''' + FProg.Records[T].Fields[Field] + '''', FTypes[T].DefLine[Field]);
+          Exit;
+        end;
+        if state[u][ins.B] = 0 then Enter(u, ins.B);
+      end;
+  end;
+
+begin
+  declared := nil;
+  SetLength(declared, Length(FProg.FieldNames));
+  for t := 0 to High(FProg.Records) do
+    for i := 0 to High(FProg.Records[t].Fields) do
+      declared[FProg.FieldId(FProg.Records[t].Fields[i])] := True;
+  for i := 0 to High(FProg.FieldNames) do
+  begin
+    if declared[i] then Continue;
+    Fail('no type declares a field ''' + FProg.FieldNames[i] + '''', FFieldLine[i]);
+    Exit;
+  end;
+  if Length(FTypes) = 0 then Exit;
+  SetLength(state, Length(FTypes));
+  for t := 0 to High(FTypes) do
+  begin
+    name := FProg.UserFuncs[FTypes[t].FirstFunc].Name;
+    SetLength(state[t], Length(FProg.Records[t].Fields) + 1);
+    for j := 0 to High(state[t]) do state[t][j] := 0;
+    if Assigned(FOnIsLibraryName) and FOnIsLibraryName(name) then
+    begin
+      Fail('type ''' + FProg.Records[t].Name + ''' would hide ''' + name +
+           ''', a function of the library; give it another name', FTypes[t].Line);
+      Exit;
+    end;
+  end;
+  for i := 0 to FProg.UserFuncCount - 1 do
+  begin
+    t := FMakerIdx.Find(FProg.UserFuncs[i].Name);
+    if (t < 0) or ((i >= FTypes[t].FirstFunc) and (i <= FTypes[t].FirstFunc + High(state[t]))) then Continue;
+    Fail('type ''' + FProg.Records[t].Name + ''' makes its records with ''' + FProg.UserFuncs[i].Name +
+         ''', and the program has a function of that name', FTypes[t].Line);
+    Exit;
+  end;
+  for i := 0 to FProg.Count - 1 do
+  begin
+    if FProg.Instr(i).Op <> opCall then Continue;
+    t := FMakerIdx.Find(FProg.Consts.Get(FProg.Instr(i).A).Str);
+    if (t >= 0) and (FProg.Instr(i).B > High(FProg.Records[t].Fields) + 1) then
+    begin
+      Fail(Format('''%s@'' takes at most %d values, one for each field, and gets %d',
+           [FProg.Records[t].Name, Length(FProg.Records[t].Fields), FProg.Instr(i).B]),
+           FProg.Instr(i).Line);
+      Exit;
+    end;
+  end;
+  for t := 0 to High(FTypes) do
+    for j := 0 to High(state[t]) do
+      if (state[t][j] = 0) and (not FFailed) then Visit(t, j);
 end;
 
 { A JSON literal builds its tree at run time through the JSON library, so element
@@ -1601,8 +2255,8 @@ begin
   ln := FLex.Cur().Line;
   ParseExpr();
   if (not FFailed) and (not FBool) then
-    Fail('a bare value is not a condition; use a comparison or a logical ' +
-         'expression (and/or/not)', ln);
+    Fail('a bare value is not a condition; use a comparison, a logical ' +
+         'expression (and/or/not) or a boolean', ln);
 end;
 
 // --- statement blocks -------------------------------------------------------
@@ -1705,7 +2359,7 @@ var any: Boolean;
     outerLine: Integer;
 begin
   outerLine := FInlineLine;
-  FInlineLine := FLex.Cur().Line;
+  FInlineLine := FLex.Cur().Row;
   try
     any := False;
     while not FFailed do
@@ -1799,6 +2453,113 @@ begin
   PopLoop();
 end;
 
+function TPhosphorCompiler.ForEachAhead: Boolean;
+var
+  m: Integer;
+begin
+  m := FLex.Mark();
+  FLex.Advance();   // 'for'
+  Result := IsKeyword('each');
+  if Result then
+  begin
+    FLex.Advance();
+    Result := FLex.Cur().Kind = tkIdent;
+  end;
+  FLex.Reset(m);
+end;
+
+// The `next` that closes a loop opened on ALine, FOR and FOR EACH alike.
+procedure TPhosphorCompiler.EndFor(ALine: Integer);
+begin
+  if not IsKeyword('next') then begin FailUnterminated('for', ['next'], ALine); Exit; end;
+  FLex.Advance();
+  { `next i` IS THE HABIT OF EVERY OTHER BASIC, and it is the one Phosphor does
+    not take: the loop variable is named once, on the `for` line. The answer used
+    to be "expected end of line", produced far from here by the statement
+    terminator check, which names the rule that was broken and not the word to
+    delete -- and a person who has written `next i` for thirty years reads it as a
+    complaint about the newline. Say what is wrong with the line that is there.
+
+    IT SAYS "VARIABLE" FOR EVERY IDENTIFIER, INCLUDING ONES THAT SPELL A KEYWORD,
+    and that was checked rather than assumed: this dialect has no reserved words,
+    so `endif = 5` / `println endif` compiles and prints 5 (measured). `next endif`
+    therefore IS a `next` followed by a variable named endif, and calling it one is
+    accurate, not a wrong guess about what the author meant. A comment, a statement
+    separator and a bare `next` are all still fine -- `rem` is eaten by the lexer
+    and a colon is not a tkIdent -- so this only ever fires on a real name. }
+  if FLex.Cur().Kind = tkIdent then
+  begin
+    Fail('''next'' takes no variable -- remove the ''' + FLex.Cur().StrVal +
+         '''; the ''for'' on line ' + FProg.LineText(ALine) + ' already names it',
+         FLex.Cur().Line);
+    Exit;
+  end;
+end;
+
+{ FOR EACH x IN c@. The items are taken once, before the first pass, so a body that
+  adds to or removes from c@ still sees the ones there were (PhosphorForEach says how
+  they are kept). The rest is FOR over their positions, `continue` and the two
+  boundaries included; the item is stored in the check's statement. }
+procedure TPhosphorCompiler.ParseForEach;
+var
+  ln, condStart, jFalse, incPoint, afterLoop: Integer;
+  items, count, at: THiddenSlot;
+  vname: String;
+begin
+  ln := FLex.Cur().Line;
+  FLex.Advance(); // 'for'
+  FLex.Advance(); // 'each'
+  vname := FLex.Cur().StrVal;
+  FLex.Advance();
+  if not IsKeyword('in') then
+  begin
+    if vname = 'in' then Fail('expected a loop variable after ''for each''', FLex.Cur().Line)
+    else if FLex.Cur().Kind in [tkDot, tkLBracket] then Fail('FOR EACH' + ONLY_A_VARIABLE, ln)
+    else Fail('expected ''in'' after ''for each ' + vname + '''', FLex.Cur().Line);
+    Exit;
+  end;
+  FLex.Advance();
+  ParseExpr();
+  if FFailed then Exit;
+  items := NewHidden(vtString);
+  count := NewHidden(vtNumber);
+  at := NewHidden(vtNumber);
+  FProg.Emit(opCall, FProg.Consts.Add(ValStr(ForEachItems)), 1, ln);
+  EmitStoreHidden(items, ln);
+  EmitLoadHidden(items, ln);
+  FProg.Emit(opCall, FProg.Consts.Add(ValStr(ForEachCount)), 1, ln);
+  EmitStoreHidden(count, ln);
+  FProg.Emit(opPushConst, FProg.Consts.Add(ValInt(1)), 0, ln);
+  EmitStoreHidden(at, ln);
+
+  PushLoop();
+  condStart := EmitLoopBoundary(ln);
+  EmitLoadHidden(at, ln);
+  EmitLoadHidden(count, ln);
+  FProg.Emit(opLE, 0, 0, ln);
+  jFalse := FProg.Emit(opJumpIfFalse, 0, 0, ln);
+  EmitLoadHidden(items, ln);
+  EmitLoadHidden(at, ln);
+  FProg.Emit(opCall, FProg.Consts.Add(ValStr(ForEachItem)), 2, ln);
+  EmitStoreVar(vname, ln);
+  ParseBlockUntil(['next']);
+  if FFailed then Exit;
+  incPoint := EmitLoopBoundary(ln);
+  EmitLoadHidden(at, ln);
+  FProg.Emit(opPushConst, FProg.Consts.Add(ValInt(1)), 0, ln);
+  FProg.Emit(opAdd, 0, 0, ln);
+  EmitStoreHidden(at, ln);
+  FProg.Emit(opJump, condStart, 0, ln);
+  afterLoop := FProg.Count;
+  FProg.Patch(condStart, afterLoop);
+  FProg.Patch(incPoint, afterLoop);
+  FProg.Patch(jFalse, afterLoop);
+  PatchBreaks(afterLoop);
+  PatchConts(incPoint);
+  PopLoop();
+  EndFor(ln);
+end;
+
 procedure TPhosphorCompiler.ParseFor;
 var
   ln, condStart, jFalse, incPoint, afterLoop: Integer;
@@ -1811,11 +2572,13 @@ var
   stepStart, jUp, jTest: Integer;
   vname: String;
 begin
+  if ForEachAhead() then begin ParseForEach(); Exit; end;
   ln := FLex.Cur().Line;
   FLex.Advance(); // 'for'
   if FLex.Cur().Kind <> tkIdent then begin Fail('expected a loop variable after ''for''', FLex.Cur().Line); Exit; end;
   vname := FLex.Cur().StrVal;   // resolved through the scope (local inside a function, else global)
   FLex.Advance();
+  if FLex.Cur().Kind in [tkDot, tkLBracket] then begin Fail('FOR' + ONLY_A_VARIABLE, ln); Exit; end;
   Expect(tkEQ, '''=''');
   if FFailed then Exit;
   ParseExpr();                                    // start value
@@ -1917,29 +2680,7 @@ begin
   PatchBreaks(afterLoop);
   PatchConts(incPoint);
   PopLoop();
-  if not IsKeyword('next') then begin FailUnterminated('for', ['next'], ln); Exit; end;
-  FLex.Advance();
-  { `next i` IS THE HABIT OF EVERY OTHER BASIC, and it is the one Phosphor does
-    not take: the loop variable is named once, on the `for` line. The answer used
-    to be "expected end of line", produced far from here by the statement
-    terminator check, which names the rule that was broken and not the word to
-    delete -- and a person who has written `next i` for thirty years reads it as a
-    complaint about the newline. Say what is wrong with the line that is there.
-
-    IT SAYS "VARIABLE" FOR EVERY IDENTIFIER, INCLUDING ONES THAT SPELL A KEYWORD,
-    and that was checked rather than assumed: this dialect has no reserved words,
-    so `endif = 5` / `println endif` compiles and prints 5 (measured). `next endif`
-    therefore IS a `next` followed by a variable named endif, and calling it one is
-    accurate, not a wrong guess about what the author meant. A comment, a statement
-    separator and a bare `next` are all still fine -- `rem` is eaten by the lexer
-    and a colon is not a tkIdent -- so this only ever fires on a real name. }
-  if FLex.Cur().Kind = tkIdent then
-  begin
-    Fail('''next'' takes no variable -- remove the ''' + FLex.Cur().StrVal +
-         '''; the ''for'' on line ' + FProg.LineText(ln) + ' already names it',
-         FLex.Cur().Line);
-    Exit;
-  end;
+  EndFor(ln);
 end;
 
 { THE SUBJECT IS EVALUATED ONCE AND RELOADED BEFORE EVERY CASE TEST, so it has to
@@ -2137,10 +2878,13 @@ begin
     if FLex.Cur().Kind <> tkIdent then begin Fail('INPUT needs a variable', FLex.Cur().Line); Exit; end;
     vname := FLex.Cur().StrVal;
     tc := InputTypeCode(vname);
+    if (tc < 0) and (FLex.Peek().Kind in [tkDot, tkLBracket]) then
+    begin Fail('INPUT' + ONLY_A_VARIABLE, FLex.Cur().Line); Exit; end;
     if tc < 0 then begin Fail('cannot INPUT into a handle variable', FLex.Cur().Line); Exit; end;
     if AIsLine and (VarTypeOf(vname) <> vtString) then
     begin Fail('LINE INPUT needs a string ($) variable', FLex.Cur().Line); Exit; end;
     FLex.Advance();
+    if FLex.Cur().Kind in [tkDot, tkLBracket] then begin Fail('INPUT' + ONLY_A_VARIABLE, FLex.Cur().Line); Exit; end;
     if isFile then
     begin
       EmitLoadHidden(chTmp, ln);
@@ -2300,8 +3044,9 @@ var depth: Integer;
 begin
   if FLex.Cur().Kind <> tkIdent then begin Fail('SWAP needs a variable', FLex.Cur().Line); Exit; end;
   FLex.Advance();   // the name
-  if FLex.Cur().Kind = tkLBracket then
+  while (not FFailed) and (FLex.Cur().Kind in [tkLBracket, tkDot]) do
   begin
+    if FLex.Cur().Kind = tkDot then begin FLex.Advance(); FLex.Advance(); Continue; end;
     depth := 0;
     repeat
       if FLex.Cur().Kind = tkLBracket then Inc(depth)
@@ -2313,23 +3058,53 @@ begin
 end;
 
 procedure TPhosphorCompiler.EmitReadTarget(APos: Integer; out ATarget: TSwapTarget);
-var nidx, i: Integer;
+var
+  nidx, i: Integer;
+  kind: TVarType;      // of what the name read so far holds
 begin
   FLex.Reset(APos);
   ATarget.Name := FLex.Cur().StrVal;
+  ATarget.Field := '';
   ATarget.Line := FLex.Cur().Line;
-  ATarget.IsElem := FLex.Peek().Kind = tkLBracket;
+  ATarget.IsElem := FLex.Peek().Kind in [tkLBracket, tkDot];
   SetLength(ATarget.Slots, 0);
   if ATarget.IsElem then
   begin
-    if VarTypeOf(ATarget.Name) <> vtHandle then begin Fail('SWAP can index only a handle (@) variable', ATarget.Line); Exit; end;
+    SetLength(ATarget.Slots, 1);
+    ATarget.Slots[0] := NewHidden(vtAny);
+  end;
+  EmitLoadVar(ATarget.Name, ATarget.Line);
+  kind := VarTypeOf(ATarget.Name);
+  if ATarget.IsElem and (kind <> vtHandle) then
+  begin
+    Fail('SWAP can index only a handle (@) variable', ATarget.Line);
+    Exit;
+  end;
+  FLex.Advance();                 // the name
+  // Each step leaves a value on the stack; when another follows, that value is its handle.
+  while (not FFailed) and (FLex.Cur().Kind in [tkLBracket, tkDot]) do
+  begin
+    if not (kind in [vtHandle, vtAny]) then
+    begin
+      Fail('SWAP can go only through a handle (@) field', ATarget.Line);
+      Exit;
+    end;
     // The handle, then each index, into a temporary of its own (see THiddenSlot:
     // an index expression can re-enter this same SWAP).
     SetLength(ATarget.Slots, 1);
-    ATarget.Slots[0] := NewHidden(vtAny);
-    EmitLoadVar(ATarget.Name, ATarget.Line);
     EmitStoreHidden(ATarget.Slots[0], ATarget.Line);
-    FLex.Advance(); FLex.Advance(); // the name, '['
+    if FLex.Cur().Kind = tkDot then
+    begin
+      ParseFieldName(ATarget.Field);
+      if FFailed then Exit;
+      EmitLoadHidden(ATarget.Slots[0], ATarget.Line);
+      EmitField(opLoadField, ATarget.Field, ATarget.Line);
+      kind := VarTypeOf(ATarget.Field);
+      Continue;
+    end;
+    ATarget.Field := '';
+    kind := vtAny;
+    FLex.Advance();               // '['
     nidx := 0;
     repeat
       if nidx > 0 then FLex.Advance();   // the ','
@@ -2345,11 +3120,6 @@ begin
     for i := 0 to nidx do
       EmitLoadHidden(ATarget.Slots[i], ATarget.Line);
     FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_get')), 1 + nidx, ATarget.Line);
-  end
-  else
-  begin
-    EmitLoadVar(ATarget.Name, ATarget.Line);
-    FLex.Advance();               // the name
   end;
 end;
 
@@ -2361,6 +3131,11 @@ begin
     for i := 0 to High(ATarget.Slots) do
       EmitLoadHidden(ATarget.Slots[i], ATarget.Line);   // the handle, the indices
     EmitLoadHidden(ATemp, ATarget.Line);                 // the value to store
+    if ATarget.Field <> '' then
+    begin
+      EmitField(opStoreField, ATarget.Field, ATarget.Line);
+      Exit;
+    end;
     FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_set@')), Length(ATarget.Slots) + 1, ATarget.Line);
     FProg.Emit(opPop, 0, 0, ATarget.Line);               // discard arr_set's returned handle
   end
@@ -2397,13 +3172,22 @@ end;
   suffixes cannot see is a non-finite Double in a plain-named PARAMETER, which
   only a host can bind (CallFunction; see SuffixCheck) and which no store
   accepts: such a swap can still fail on its second store. }
+// The kind a target's own name says it holds; vtAny for an element, whose array decides.
+function TargetType(const ATarget: TSwapTarget): TVarType;
+begin
+  if ATarget.Field <> '' then Result := VarTypeOf(ATarget.Field)
+  else if ATarget.IsElem then Result := vtAny
+  else Result := VarTypeOf(ATarget.Name);
+end;
+
+{ A FIELD is checked as a scalar is: its name says its kind, int% and bool included. }
 function TPhosphorCompiler.NeedsSwapCheck(const ATo, AFrom: TSwapTarget): Boolean;
 var tt, tf: TVarType;
 begin
-  if ATo.IsElem then Exit(False);     // see above: an element write cannot fail last
-  if AFrom.IsElem then Exit(True);    // an element's kind is known only at run time
-  tt := VarTypeOf(ATo.Name);
-  tf := VarTypeOf(AFrom.Name);
+  tt := TargetType(ATo);
+  tf := TargetType(AFrom);
+  if tt = vtAny then Exit(False);     // see above: an element write cannot fail last
+  if tf = vtAny then Exit(True);      // an element's kind is known only at run time
   Result := not ((tt = tf) or ((tt = vtNumber) and (tf = vtInt)));
 end;
 
@@ -2415,13 +3199,13 @@ end;
   only the other check, arr_set@ (a library call) and the stores themselves. }
 function TPhosphorCompiler.SwapCheckSlot(const ATo: TSwapTarget): THiddenSlot;
 begin
-  if FInFunction and (LocalIndex(ATo.Name) < 0) then
+  if FInFunction and ((ATo.Field <> '') or (LocalIndex(ATo.Name) < 0)) then
   begin
-    Result.Idx := NewHiddenVar(VarTypeOf(ATo.Name));
+    Result.Idx := NewHiddenVar(TargetType(ATo));
     Result.IsLocal := False;
   end
   else
-    Result := NewHidden(VarTypeOf(ATo.Name));
+    Result := NewHidden(TargetType(ATo));
 end;
 
 procedure TPhosphorCompiler.ParseSwap;
@@ -2523,6 +3307,8 @@ begin
     'case':        AMsg := '''case'' without a matching ''select case''';
     'endselect':   AMsg := '''endselect'' without a matching ''select case''';
     'endfunction': AMsg := '''endfunction'' without a matching ''function''';
+    'endsub':      AMsg := '''endsub'' without a matching ''sub''';
+    'endtype':     AMsg := '''endtype'' without a matching ''type''';
     'then':        begin
                      AMsg := '''then'' belongs on an ''if'' line, not on one of its own';
                      ATerminator := False;
@@ -2728,7 +3514,10 @@ begin
       Fail(cname, t.Line);
       Exit;
     end;
-    if t.StrVal = 'function' then begin ParseFunction(); Exit; end;
+    if t.StrVal = 'function' then begin ParseFunction(False); Exit; end;
+    // Words only here: `sub` before a name. `sub:` is a label, `sub = 1` a variable.
+    if (t.StrVal = 'sub') and (FLex.Peek().Kind = tkIdent) then
+    begin ParseFunction(True); Exit; end;
     // Compile takes the ones at the top level; what arrives here is inside a block.
     if (t.StrVal = 'include') and (FLex.Peek().Kind = tkString) then
     begin
@@ -2817,6 +3606,11 @@ begin
         // at end of line, before a ':' separator, or at end of input)
         if AtStatementEnd() then
           FProg.Emit(opPushConst, FProg.Consts.Add(DefaultValue(FRetType)), 0, t.Line)
+        else if FInSub then
+        begin
+          Fail('a sub answers nothing: ''return'' takes no value in one', t.Line);
+          Exit;
+        end
         else
           ParseExpr();
         FProg.Emit(opRetFunc, 0, 0, t.Line);
@@ -2863,6 +3657,7 @@ begin
         if FLex.Cur().Kind <> tkIdent then begin Fail('READ needs a variable', FLex.Cur().Line); Exit; end;
         t := FLex.Cur();
         FLex.Advance();
+        if FLex.Cur().Kind in [tkDot, tkLBracket] then begin Fail('READ' + ONLY_A_VARIABLE, t.Line); Exit; end;
         FProg.Emit(opReadData, 0, 0, t.Line);
         EmitStoreVar(t.StrVal, t.Line);
         if FLex.Cur().Kind = tkComma then FLex.Advance() else Break;
@@ -2973,6 +3768,12 @@ begin
       end;
       Expect(tkRBracket, ''']''');
       if FFailed then Exit;
+      if FLex.Cur().Kind = tkDot then    // a@[i].x: the element is a record
+      begin
+        FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_get')), 1 + nidx, t.Line);
+        ParseFieldStatement(t.Line);
+        Exit;
+      end;
       if FLex.Cur().Kind = tkEQ then
       begin
         FLex.Advance();
@@ -2995,6 +3796,26 @@ begin
       else
         FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_get')), 1 + nidx, t.Line);
       FProg.Emit(opPop, 0, 0, t.Line);  // statement: discard the call result
+      Exit;
+    end;
+    if (VarTypeOf(t.StrVal) = vtHandle) and (FLex.Peek().Kind = tkDot) then
+    begin
+      EmitLoadVar(t.StrVal, t.Line);
+      FLex.Advance();
+      ParseFieldStatement(t.Line);
+      Exit;
+    end;
+    if (FLex.Peek().Kind = tkLParen) and (VarTypeOf(t.StrVal) = vtHandle) and FieldAfterParens(1) then
+    begin
+      FLex.Advance();
+      ParseCall(t.StrVal, t.Line);
+      if not FFailed then ParseFieldStatement(t.Line);
+      Exit;
+    end;
+    if TypeAhead() then
+    begin
+      Fail('a type is declared at the top level of the program, not inside a block, ' +
+           'a function or a one-line ''if''', t.Line);
       Exit;
     end;
     if (t.StrVal = 'print') or (t.StrVal = 'println') then
@@ -3287,6 +4108,14 @@ begin
     choosing it is another piece of work. Pinned in tests/probe_limits.lpr and
     asserted at runtime in tests/suite/19_language_contract.bas, so the limit is
     measured rather than promised. }
+  if (t.Kind = tkLParen) and FieldAfterParens(0) then
+  begin
+    FLex.Advance();
+    ParseExpr();
+    Expect(tkRParen, '")"');
+    if not FFailed then ParseFieldStatement(t.Line);
+    Exit;
+  end;
   exprStart := FProg.Count;
   ParseExpr();
   if FFailed then Exit;
@@ -3353,6 +4182,8 @@ destructor TPhosphorCompiler.Destroy;
 begin
   FVarIdx.Free;
   FLocalIdx.Free;
+  FSubIdx.Free;
+  FMakerIdx.Free;
   FLabelIdx.Free;
   inherited Destroy();
 end;
@@ -3375,15 +4206,18 @@ begin
   // compiler must not inherit a depth from the program before it.
   FExprDepth := 0; FStmtDepth := 0; FStmtTarget := ''; FStmtTargetRaw := ''; FInlineLine := 0;
   FLabelCount := 0; FGotoCount := 0; FBool := False;
-  FInFunction := False; FLocalCount := 0; FRetType := vtNumber;
+  FInFunction := False; FInSub := False; FLocalCount := 0; FRetType := vtNumber;
   FConstCount := 0;
   FFiles := nil; FFileKeys := nil;
+  FTypes := nil; FFieldLine := nil;
   // Created on the first Compile and cleared on every one: a reused compiler
   // must not find the last program's names, which the counts above reset.
   if FVarIdx = nil then FVarIdx := TNameIndex.Create();
   if FLocalIdx = nil then FLocalIdx := TNameIndex.Create();
+  if FSubIdx = nil then FSubIdx := TNameIndex.Create();
+  if FMakerIdx = nil then FMakerIdx := TNameIndex.Create();
   if FLabelIdx = nil then FLabelIdx := TNameIndex.Create();
-  FVarIdx.Clear(); FLocalIdx.Clear(); FLabelIdx.Clear();
+  FVarIdx.Clear(); FLocalIdx.Clear(); FLabelIdx.Clear(); FSubIdx.Clear(); FMakerIdx.Clear();
   FProg := TProgram.Create();
   FLex := TLexer.Create(ASource);
   try
@@ -3486,6 +4320,8 @@ begin
         ParseInclude();
         Continue;
       end;
+      if TypeAhead() then ParseType()
+      else
       ParseStatement();
       if FFailed then Break;
       if FLex.Cur().Kind = tkColon then
@@ -3504,6 +4340,9 @@ begin
       covered by having been written in the right place. }
     FParseDone := True;
     if not FFailed then ResolveGotos();
+    if not FFailed then CheckSubsAnswerNothing();
+    if not FFailed then CheckTypes();
+    if not FFailed then FProg.SealRecords();
   finally
     FLex.Free;
   end;

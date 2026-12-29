@@ -699,6 +699,8 @@ def main():
                 block = '\n'.join(body)
                 own = set(re.findall(r'(?im)^\s*(?:function|sub)\s+([a-z][a-z0-9_]*[$@%?]?)',
                                      block))
+                # TYPE x makes the function x@.
+                own |= {t + '@' for t in re.findall(r'(?im)^\s*type\s+([a-z][a-z0-9_]*)', block)}
                 out.append((i + 2, body, {o.lower() for o in own}))
                 i = j
             i += 1
@@ -711,13 +713,15 @@ def main():
         except OSError:
             continue
         rel = os.path.relpath(df, ROOT).replace('\\', '/')
+        # The sentences around an example speak of the records it makes.
+        makers = {o for _, _, own in fenced_blocks(txt) for o in own if o.endswith('@')}
         for lineno, line in enumerate(scannable(txt).splitlines(), 1):
             for m in re.finditer(r'`([a-z][a-z0-9_]*[$@%?]?)\s*\(', line):
                 nm = m.group(1)
                 base = nm.rstrip('?')
                 if nm in every or nm.lower() in every:
                     continue
-                if base in LANGUAGE or nm in LANGUAGE:
+                if base in LANGUAGE or nm in LANGUAGE or nm in makers:
                     continue
                 if nm in DELIBERATE or base in DELIBERATE:
                     continue
@@ -740,6 +744,8 @@ def main():
         except OSError:
             continue
         rel = os.path.relpath(df, ROOT).replace('\\', '/')
+        # The sentences around an example speak of the records it makes.
+        makers = {o for _, _, own in fenced_blocks(txt) for o in own if o.endswith('@')}
         for lineno, line in enumerate(scannable(txt).splitlines(), 1):
             for m in re.finditer(r'`([a-z][a-z0-9]*_[a-z0-9_]*[$@%?]?)`', line):
                 nm = m.group(1)

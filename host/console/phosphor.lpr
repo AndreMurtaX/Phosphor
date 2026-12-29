@@ -1410,10 +1410,37 @@ begin
   Result := ReadSourceFile(APath);
 end;
 
-{ A compiler that knows `include`: every one this host makes goes through here. }
+type
+  { What a compiler asks about a TYPE's name. The registry is built at the first
+    question, so a program that declares no type never pays for it. }
+  TLibraryNames = class
+    Eng: TPhosphorEngine;
+    function Has(const AName: String): Boolean;
+    destructor Destroy; override;
+  end;
+
+var
+  GLibraryNames: TLibraryNames = nil;
+
+function TLibraryNames.Has(const AName: String): Boolean;
+begin
+  if Eng = nil then Eng := EverythingThisBinaryProvides();
+  Result := Eng.Registry.HasName(AName);
+end;
+
+destructor TLibraryNames.Destroy;
+begin
+  Eng.Free;
+  inherited Destroy();
+end;
+
+{ A compiler that knows `include` and the library's names: every one this host makes
+  goes through here. }
 function NewCompiler: TPhosphorCompiler;
 begin
   Result := TPhosphorCompiler.Create();
+  if GLibraryNames = nil then GLibraryNames := TLibraryNames.Create();
+  Result.OnIsLibraryName := @GLibraryNames.Has;
   if GIncludes <> nil then Result.OnInclude := @GIncludes.Load;
 end;
 
@@ -3342,7 +3369,7 @@ const
     separately -- see DoEvaluate. }
   DBG_EVAL_PURE = [opNop, opPushConst, opPop, opNeg, opAdd, opSub, opMul,
                    opDivReal, opDivInt, opPow, opMod, opEQ, opNE, opLT, opLE,
-                   opGT, opGE, opLoadVar, opAnd, opOr, opNot, opStmt];
+                   opGT, opGE, opLoadVar, opAnd, opOr, opNot, opStmt, opLoadField];
 
   { An evaluation is a handful of instructions plus two per global. These bound
     the pathological expression rather than the ordinary one: `a$ + a$ + a$ ...`

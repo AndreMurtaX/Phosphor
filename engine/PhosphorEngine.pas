@@ -25,11 +25,11 @@ uses
   PhosphorCompiler, PhosphorVM, PhosphorHandles, PhosphorBytecode, PhosphorSandbox,
   PhosphorBudget,
   // library packages (engine/libs)
-  PhosphorArrayLib, PhosphorDictLib, PhosphorStrListLib, PhosphorStrLib, PhosphorNumLib,
+  PhosphorArrayLib, PhosphorDictLib, PhosphorStrListLib, PhosphorForEach, PhosphorStrLib, PhosphorNumLib,
   PhosphorJsonLib, PhosphorDateTimeLib, PhosphorRegexLib, PhosphorIoLib, PhosphorBufferLib,
   PhosphorConfigLib,
   PhosphorSysLib, PhosphorPlatformLib, PhosphorCallLib, PhosphorErrLib, PhosphorHostLib,
-  PhosphorRagLib, PhosphorCryptoLib;
+  PhosphorRagLib, PhosphorCryptoLib, PhosphorRecordLib;
 
 const
   PhosphorVersion = '0.1.0';
@@ -414,6 +414,8 @@ begin
   RegisterArrayFuncs(FRegistry);   // built-in library packages (engine/libs)
   RegisterDictFuncs(FRegistry);
   RegisterStrListFuncs(FRegistry);
+  RegisterForEach(FRegistry);
+  RegisterRecordFuncs(FRegistry);
   RegisterStrFuncs(FRegistry);
   RegisterNumFuncs(FRegistry);
   RegisterJsonFuncs(FRegistry);
@@ -602,6 +604,7 @@ begin
   comp := TPhosphorCompiler.Create();
   try
     comp.OnInclude := FOnInclude;
+    comp.OnIsLibraryName := @FRegistry.HasName;
     Result := comp.Compile(ASource, AProg);
     FFiles := comp.IncludeFiles;
     if not Result then

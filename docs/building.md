@@ -266,6 +266,7 @@ runner calls it. On 2026-12-28, Windows, in milliseconds with start-up taken off
 | `calls` | recursive calls | 1006 | 108 | 32 |
 | `floats` | Double arithmetic | 4487 | 285 | 255 |
 | `arrays` | array elements | 7459 | 562 | 355 |
+| `records` | fields of a thousand records | | 256 | 130 |
 | `strings` | library calls | 724 | 250 | 26 |
 
 Every golden is compared **byte for byte**, and a run ends `SUITE OK`,

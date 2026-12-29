@@ -22,7 +22,7 @@
 05_bool_to_number_var|cannot store bool into number variable
 06_number_as_condition|is not a condition
 07_bool_literal_to_number_var|cannot store bool into number variable
-08_bool_literal_as_condition|is not a condition
+08_string_as_condition|is not a condition
 09_fabricated_stringlist|not a valid string list handle
 10_nil_stringlist_handle|not a valid string list handle
 11_unknown_escape|unknown escape sequence
@@ -66,3 +66,34 @@
 50_include_unclosed_block|'if' on line 3 of ../suite/include/unclosed.inc without a matching 'endif'
 51_include_lexical_error|suite/include/lexical.inc:2:
 52_include_outside_the_sandbox|cannot include "../../../outside.inc": outside the sandbox
+53_sub_as_value|is a sub and answers nothing
+54_sub_returns_a_value|takes no value in one
+55_sub_with_a_suffix|a sub answers nothing, so its name takes no suffix
+56_unclosed_parenthesis|'(' on line 4 without a matching ')'
+57_number_from_a_call_as_condition|is not a condition
+58_for_each_without_in|expected 'in' after 'for each x'
+59_for_each_never_closed|'for' on line 3 without a matching 'next'
+60_type_in_a_block|a type is declared at the top level
+61_type_never_closed|'type' on line 2 without a matching 'endtype'
+62_field_twice|field 'x' is already in this type
+63_type_twice|type 'p' is already declared on line 2
+64_field_no_type_has|no type declares a field 'speeed'
+65_type_hides_a_library_name|would hide 'dict@'
+66_type_and_function_share_a_name|the program has a function of that name
+67_type_makes_itself_forever|would make another, without end
+68_too_many_values|takes at most 2 values, one for each field, and gets 3
+69_field_of_a_number|only a record has fields
+70_type_with_no_fields|a type needs at least one field
+71_type_with_a_suffix|a type's name takes no suffix
+72_dot_after_a_number_name|'x' has no fields: only a record has
+73_unclosed_inside_a_literal|'(' on line 3 without a matching ')'
+74_wrong_closer_in_a_literal|'{' on line 5 without a matching '}'
+75_wrong_token_in_an_open_bracket|a JSON object key must be a string
+76_innermost_bracket_open|'[' on line 4 without a matching ']'
+77_dot_before_a_digit|unexpected character '.'
+78_name_after_a_number|unexpected character '.'
+79_for_each_without_a_variable|expected a loop variable after 'for each'
+80_input_into_a_field|INPUT takes a variable
+81_read_into_a_field|READ takes a variable
+82_for_over_a_field|FOR takes a variable
+83_type_never_closed_then_a_program|'type' on line 2 without a matching 'endtype'

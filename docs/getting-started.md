@@ -108,6 +108,38 @@ notarised; the program inside survives it:
 codesign --force --options runtime --sign "Developer ID Application: ..." Notes.app
 ```
 
+## A first program with some shape to it
+
+Data that belongs together goes in a `type`; a list of it goes in an array that grows;
+`for each` walks the list; a `sub` is a function that answers nothing.
+
+```basic
+type enemy
+  name$, x = 100, lives = 3
+endtype
+
+sub hit(e@)
+  e@.lives -= 1
+  if e@.lives = 0 then println e@.name$ + " is gone"
+endsub
+
+wave@ = pdim@()
+arr_push@(wave@, enemy@("bat", 20, 1))
+arr_push@(wave@, enemy@("wolf"))
+arr_push@(wave@, enemy@("bear", 300))
+
+for each e@ in wave@
+  e@.x += 10
+  hit(e@)
+next
+println ubound(wave@, 1); " enemies, the last at "; wave@[3].x
+```
+
+`enemy@("wolf")` gives the first field and leaves the others at what the type says.
+A record is a handle, like an array: the `sub` changed the one in the list, not a copy.
+A bracket left open carries a call or a list over as many lines as it needs. All of it
+is in the [language reference](language-reference.md).
+
 ## Errors are values
 
 A library function that fails does not crash the program. It answers a value

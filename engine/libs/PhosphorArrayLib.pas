@@ -607,9 +607,6 @@ begin
   if GetArr(Args[0], a, Err) then Result := ValStr(a.TypeName());
 end;
 
-// Fabricates a raw handle value from an integer id. Used to test that libraries
-// validate handles: such a handle is not in the registry, so any array/dict/etc.
-// function rejects it (IsHandle is false) instead of dereferencing it.
 { Whether a handle names something that is still there: false for 0, which is what a
   record's `@` field starts with, and for what was freed. }
 function t_ishandle(const Args: array of TValue; out Err: TPhosphorError): TValue;
@@ -618,6 +615,9 @@ begin
   Result := ValBool((Args[0].Kind = vkHandle) and IsHandle(Args[0].Hnd));
 end;
 
+// Fabricates a raw handle value from an integer id. Used to test that libraries
+// validate handles: such a handle is not in the registry, so any array/dict/etc.
+// function rejects it (IsHandle is false) instead of dereferencing it.
 function t_pointer(const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin
   Err := NoError();

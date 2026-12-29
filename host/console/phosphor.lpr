@@ -3371,7 +3371,7 @@ const
     separately -- see DoEvaluate. }
   DBG_EVAL_PURE = [opNop, opPushConst, opPop, opNeg, opAdd, opSub, opMul,
                    opDivReal, opDivInt, opPow, opMod, opEQ, opNE, opLT, opLE,
-                   opGT, opGE, opLoadVar, opAnd, opOr, opNot, opStmt];
+                   opGT, opGE, opLoadVar, opAnd, opOr, opNot, opStmt, opLoadField];
 
   { An evaluation is a handful of instructions plus two per global. These bound
     the pathological expression rather than the ordinary one: `a$ + a$ + a$ ...`

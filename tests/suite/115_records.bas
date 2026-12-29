@@ -229,6 +229,21 @@ rem ---- TYPE is still a name ----
 type = 5
 type += 1
 assert_eq(type, 6, "type is a variable where no name follows it")
+if 1 = 2 then type or ishandle?(n@)
+if 1 = 2 then
+  type and ishandle?(n@)
+endif
+assert_eq(type, 6, "`type and` is an expression, as it was before there were types")
+
+rem ---- a default of the wrong kind says which field ----
+type wrong
+  one, two$ = 5
+endtype
+m$ = ""
+on error goto bad
+w@ = wrong@(1)
+on error goto 0
+assert_eq(m$, "cannot store int into string field 'two$'", "the field, by its name")
 goto done
 bad:
 m$ = errmsg$()

@@ -126,6 +126,21 @@ change the 120 of `draw_opacity@` to 255 and no star is seen through the bar.
 With a pad plugged in, `examples/swarm.bas` shakes it when the ship is hit. Its music comes in two
 seconds, and that of `examples/island.bas` in three.
 
+## Fire, snow and water
+
+```
+phosphor examples/sparks.bas
+```
+
+![Sparks](images/game-sparks.png)
+
+Four scenes made of particles, with no picture from a file: 1 is fireworks, 2 a fire, 3 snow and 4 a
+fountain, and SPACE goes to the next. Hold the mouse button on the fireworks and the rockets go up where
+the pointer is; move the pointer over the fire and it is carried, leaving its smoke behind. In
+`make_fire`, change the 6 of `particles_pull@(..., 6, -8)` to 60 and there is a wind.
+
+Reference: [particles](libraries/game.md#particles).
+
 ## Five games
 
 Each is one file of BASIC, with its pictures, sounds and levels in the folder of its name. All

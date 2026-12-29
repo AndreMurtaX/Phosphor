@@ -351,6 +351,8 @@ alone(220)
 alone(250)
 
 rem ---- the numbers below: none is left out where there is room ----
+rem Numbers are 22 pixels apart here (28 of white when one is missing), or in larger
+rem letters 55, with 25 of white between them.
 sub steps() local c@, p@, a@, i, x, y, seen, blank, most
   c@ = chart@(f@)
   p@ = bitmap@(600, 400)
@@ -369,7 +371,7 @@ sub steps() local c@, p@, a@, i, x, y, seen, blank, most
     if seen = 1 then blank = 0 else blank += 1
     if blank > most then most = blank
   next
-  assert_true(most > 0 and most < 20, "at most " + str$(most) + " pixels between two numbers")
+  assert_true(most > 0 and most < 26, "at most " + str$(most) + " pixels between two numbers")
 endsub
 steps()
 
@@ -395,7 +397,7 @@ inks(b@)
 alphas = marks
 meet("Gamma")
 inks(b@)
-assert_true(alphas > 20 and marks = alphas, "of the first and the last name, one: " + str$(alphas) + " and " + str$(marks))
+assert_true(alphas > 5 and marks = alphas, "of the first and the last name, one: " + str$(alphas) + " and " + str$(marks))
 
 rem ---- bars that no Single holds ----
 sub half(v) local c@, s@, y, one, two

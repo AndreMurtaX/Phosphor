@@ -164,8 +164,8 @@ And two things nobody had asked:
 
 - **SDL has a driver with no window** (`dummy`, with the `software` renderer), on every
   system and with no display. The game tests run on it: exact pixels, no window on
-  anybody's desktop. It is also what SDL falls back to on a machine without a display,
-  so `game_open@` refuses it there unless `SDL_VIDEO_DRIVER` asked for it.
+  anybody's desktop. A machine without a display gets its sibling, `offscreen`, without
+  asking, so `game_open@` refuses either unless `SDL_VIDEO_DRIVER` asked for it.
 - **The library built on Linux needs only libc**; X11, Wayland and the audio servers are
   loaded when present. The release job needs their headers, ALSA's, PulseAudio's and
   udev's included, or that driver is silently left out.

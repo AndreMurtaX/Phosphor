@@ -154,9 +154,57 @@ sound_play@(sound@(g@, "tests/games/none.wav"))
 assert_eq(game_error(), 2, "still the missing file, through the call round it")
 sound_stop@(t@)
 sound_play@(b@)
-assert_eq(game_error(), 1, "and later a mistake of its own")
+assert_eq(game_error(), 2, "and later too, for that 0 is its answer")
+sound_play@(never@)
+assert_eq(game_error(), 1, "one that never was is a mistake of its own")
+game_clearerror()
 b@ = sound@(pointer@(0), "tests/games/tone.wav")
 assert_int(game_clearerror(), 1, "no such game")
+
+rem ----- damaged files --------------------------------------------------------------
+sound_stop@(s@)
+music_play@(g@, "tests/games/tone.wav", true)
+for i = 1 to 4
+  if i = 1 then n$ = "nobody.wav"
+  if i = 2 then n$ = "hurt.ogg"
+  if i = 3 then n$ = "short.ogg"
+  if i = 4 then n$ = "short.mp3"
+  b@ = sound@(g@, "tests/games/" + n$)
+  assert_false(ishandle?(b@), n$ + " is no sound")
+  assert_int(game_clearerror(), 3, n$ + ", and that is told")
+  music_play@(g@, "tests/games/" + n$, true)
+  assert_int(game_error(), 3, n$ + " is no tune")
+  assert_true(instr(game_errmsg$(), n$) > 0, game_errmsg$())
+  assert_true(music_playing?(g@), "and the one before plays on")
+  game_clearerror()
+next
+rem A WAV may say where to loop. That is not looked at, and what is wrong there does no harm.
+sound_play@(sound@(g@, "tests/games/list.wav"))
+assert_int(game_error(), 0, "a damaged list of loops: " + game_errmsg$())
+listen@(g@, 20)
+rem Too short to begin again: the mixer would never have enough of it.
+music_play@(g@, "tests/games/one.wav", true)
+listen@(g@, 3)
+assert_int(game_error(), 0, "a single sample is a tune")
+assert_false(music_playing?(g@), "played once")
+
+rem ----- what was there before is not heard -----------------------------------------
+l@ = sound@(g@, "tests/games/loud.wav")
+q@ = sound@(g@, "tests/games/mute.wav")
+sound_play@(l@)
+h@ = listen@(g@, 3)
+assert_true(h@.left > 0.45, "a loud one, at another rate")
+sound_stop@(l@)
+sound_play@(q@)
+h@ = listen@(g@, 3)
+assert_eq(h@.left, 0, "silence after it is silence")
+music_play@(g@, "tests/games/loud.wav", true)
+listen@(g@, 3)
+music_play@(g@, "tests/games/mute.wav", true)
+h@ = listen@(g@, 3)
+assert_eq(h@.left, 0, "in the music too")
+music_stop@(g@)
+sound_stop@(q@)
 on error goto fault
 m$ = ""
 sound_play@(s@, 101, 0)
@@ -170,8 +218,12 @@ assert_eq(m$, "sound_play@: the side must be between -100 and 100", "too far")
 
 rem ----- the end --------------------------------------------------------------------
 sound_play@(s@)
+h@ = listen@(g@, 3)
+assert_eq(r(h@.left), 0.5, "it is heard")
 assert_false(ishandle?(sound_free@(s@)), "gone")
-assert_false(sound_playing?(s@), "with what it was playing")
+assert_false(sound_playing?(s@), "it plays no more")
+h@ = listen@(g@, 3)
+assert_eq(h@.left, 0, "nor is it heard")
 assert_int(game_clearerror(), 1, "a sound no more")
 music_play@(g@, "tests/games/tone.wav", true)
 sound_play@(t@)

@@ -16,7 +16,7 @@ interface
 
 uses
   SysUtils, Classes, FPImage, FPWritePNG,
-  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSdl, PhosphorPicture,
+  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorBudget, PhosphorSdl, PhosphorPicture,
   PhosphorGameLib, PhosphorGameAudio, PhosphorSvg;
 
 procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
@@ -84,6 +84,15 @@ begin
   end;
   Push(ev);
   Result := ValInt(1);
+end;
+
+{ From here on the run has so many milliseconds. }
+function f_limit(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValInt(0);
+  BudgetEnd();
+  BudgetBegin(0, Trunc(AsDouble(A[0])));
 end;
 
 function f_wheel(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -225,6 +234,7 @@ end;
 
 procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
 begin
+  Reg.Add('test_limit:n', @f_limit);
   Reg.Add('test_key:$?', @f_key);
   Reg.Add('test_deaf:?', @f_deaf);
   Reg.Add('test_heard:n', @f_heard);

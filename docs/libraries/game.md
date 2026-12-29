@@ -346,7 +346,9 @@ game_close@(g@)
 ```
 
 More to copy is in `examples/sparks.bas`: fireworks, a fire with its smoke, snow and a fountain,
-each a part of the file that needs nothing from the rest.
+each a part of the file that needs nothing from the rest. In a game with a camera, fireworks and
+snow stay in the window; a fire and a fountain stay at their place in the world, and their parts say
+where to draw what does not burn or flow.
 
 ## Keys, mouse and pads
 

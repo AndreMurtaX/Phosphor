@@ -154,12 +154,16 @@ A new page of `docs/`, `gallery.md`, linked from the README and from getting sta
 A new example, `sparks.bas`, has four small scenes with no picture from a file: fireworks, a fire with its
 smoke and its light, snow, a fountain. Each is a part of the file, between two lines
 of dashes, that can be copied whole into another game: it uses nothing of the rest but `g@`, takes its measures
-from the game it is in, and says above it what to write in the loop. Rain is not
+from the game it is in, and says above it what to write in the loop. **What it remembers from one step to the
+next is in a record it answers, never in a variable**, which would be one of the game it is copied into; so
+two shows of fireworks do not share a rocket. Fireworks and snow are of the window, and a camera does not move
+them; a fire and a fountain are of the world, and as drawings are of the window, their parts say what to take
+off when a camera moved. Rain is not
 among them, for it needs a picture of a drop: the reference shows it. `swarm.bas` gives up its own sparks.
 
 A gate keeps it whole: a program in `examples/` the page does not name fails, and so does a picture it
 shows that is not there, a first change that does nothing, and a scene of `sparks.bas` that needs something
-from outside its part. It is shown pages that are false every time it runs, and must refuse each. The page
+from outside its part, keeps something in a variable that is not local, or says nothing of the camera. It is shown pages that are false every time it runs, and must refuse each. The page
 and its pictures go in the archive of a release, with every page it leads to.
 
 ## The hard places

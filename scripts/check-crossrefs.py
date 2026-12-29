@@ -506,29 +506,55 @@ ARCHIVE_PAGES = ('docs/getting-started.md', 'docs/gallery.md', 'docs/try-it.md',
                  'docs/game-tutorial.md', 'docs/contact-manager.md', 'docs/libraries/')
 
 
-def check_archives(files):
-    """What a release puts in its archives, and that a reader of one finds there every
-    page and picture its pages lead to. On 2026-12-29 getting-started.md led to a
-    gallery that none of the three archives had."""
-    text = io.open(os.path.join(ROOT, '.github/workflows/release.yml'),
-                   encoding='utf-8').read()
+def packed(step, files):
+    """What one packaging step puts in its archive: {its path there: its path here}.
+    Its copies are followed as the shell would, line by line, comments left out; what
+    is there is a page only where the others look for it."""
+    step = re.sub(r'(?m)(^|\s)#.*$', '', step)
+    step = re.sub(r'\\\n\s*', ' ', step).replace('\\', '/')
+    made, inside = {''}, {}
+    for line in re.split(r'\n|&&|;', step):
+        words = [w.strip('"') for w in re.findall(r'"[^"]*"|[^\s,]+', line)]
+        flags = {w.lower() for w in words if w.startswith('-')}
+        words = [w for w in words if not w.startswith('-')]
+        there = [w[2:].strip('/') for w in words if re.match(r'\$d(/|$)', w)]
+        if not words or not there:
+            continue
+        if words[0] in ('mkdir', 'New-Item'):
+            made.update(there)
+        elif words[0] in ('cp', 'Copy-Item'):
+            for name in words[1:-1]:
+                name = name.rstrip('/')
+                # Into a folder that is there it goes under its own name; a folder to a
+                # place that is not there takes that name.
+                to = (there[-1] + '/' + os.path.basename(name)).lstrip('/')
+                if name in files:
+                    if there[-1] in made:
+                        inside[to] = name
+                elif flags & {'-r', '-recurse'}:
+                    if there[-1] not in made:
+                        to = there[-1]
+                    made.add(to)
+                    inside.update((to + f[len(name):], f) for f in files
+                                  if f.startswith(name + '/'))
+    return inside
+
+
+def lacking(text, files):
+    """What the archives that this release.yml packs do not have, a sentence for each."""
     steps = re.findall(r'- name: package\n(.*?)(?=\n      - )', text, re.S)
     if len(steps) != 3:
-        print('FAIL  crossrefs: release.yml packs %d archives, not 3' % len(steps))
-        return len(steps), 1
+        return ['release.yml packs %d archives, not 3' % len(steps)]
     bad = []
     for step in steps:
         archive = re.search(r'-(linux|windows|macos)-', step).group(1)
-        # What is copied is named from the root; where it goes begins with "$d.
-        named = set(m.replace('\\', '/').rstrip(',') for m in
-                    re.findall(r'(?<![\w$/\\."])[A-Za-z][\w./\\-]*', step))
-        inside = [f for f in files if any(f == n or f.startswith(n + '/') for n in named)]
-        for rel in inside:
+        inside = packed(step, files)
+        for at, rel in sorted(inside.items()):
             if not rel.endswith('.md') or not rel.startswith(ARCHIVE_PAGES):
                 continue
             page = io.open(os.path.join(ROOT, rel), encoding='utf-8').read()
             for to in re.findall(r'\]\(([^)\s#]+)', page):
-                goal = os.path.normpath(os.path.join(os.path.dirname(rel), to)).replace(os.sep, '/')
+                goal = os.path.normpath(os.path.join(os.path.dirname(at), to)).replace(os.sep, '/')
                 if '://' not in to and not any(f == goal or f.startswith(goal + '/')
                                                for f in inside):
                     bad.append('%s leads to %s, which the %s archive does not have'
@@ -536,12 +562,35 @@ def check_archives(files):
         for rel in ARCHIVE_PAGES:
             if not any(f.startswith(rel) for f in inside):
                 bad.append('%s is not in the %s archive' % (rel, archive))
+    return bad
+
+
+def check_archives(files):
+    """What a release puts in its archives, and that a reader of one finds there every
+    page and picture its pages lead to. On 2026-12-29 getting-started.md led to a
+    gallery that none of the three archives had."""
+    text = io.open(os.path.join(ROOT, '.github/workflows/release.yml'),
+                   encoding='utf-8').read()
+    files = set(files)
+    bad = lacking(text, files)
+    # The same file made wrong, in the three archives at once: each must be missed.
+    for what, line, wrong in [
+            ('commented out', r'(?m)^( *)(.*docs[/\\]images .*)$', r'\1# \2'),
+            ('commented out after a command', r'(?m)^( *)(.*docs[/\\]images .*)$', r'\1true # \2'),
+            ('copied to another place', r'\$d([/\\])docs[/\\]images', r'$d\1images'),
+            ('copied without what is in it', r'(?m)^( *cp) -r( docs/images.*)$|'
+             r'^(.*docs\\images .*) -Recurse$', r'\1\2\3')]:
+        missed = [b for b in lacking(re.sub(line, wrong, text), files) if 'docs/images/' in b]
+        for archive in ('linux', 'windows', 'macos'):
+            if not any('the %s archive' % archive in b for b in missed):
+                bad.append('nothing, says this check of the %s archive, with the pictures %s'
+                           % (archive, what))
     if bad:
         print('WHAT THE ARCHIVES OF A RELEASE LACK (.github/workflows/release.yml):')
         for b in bad:
             print('  ' + b)
         print('')
-    return len(steps), 1 if bad else 0
+    return 3, 1 if bad else 0
 
 
 def main():

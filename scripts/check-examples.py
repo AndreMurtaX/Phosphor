@@ -52,7 +52,9 @@ false in one way each are judged first (proven), and every one must be refused.
 AND THE PICTURES of every page are there, by the same letters, large and small: a
 Windows disk would forgive what the web does not. AND A SCENE OF examples/sparks.bas
 CAN BE COPIED: its header says that a part needs nothing from the rest of the file,
-so no part may (parts).
+so no part may: every name in it is its own, for one that is not local is a variable
+of the game it is copied into, and fireworks that kept their pause in `rest` halved
+that of swarm.bas; and it stays whole when a camera moves, or says how (parts).
 
 Exit 0 = every example compiles and nothing reads a function as a variable.
 Exit 1 = otherwise, each named with the compiler's own message.
@@ -524,38 +526,101 @@ def proven(exe, out):
     images = os.path.join(ROOT, 'docs', 'images')
     if there(images, 'Game-Cave.PNG') or not there(images, 'game-cave.png'):
         wrong.append('the letters of the name of a picture are not looked at')
-    # A part that reads something of the program around it, and one that calls it.
-    for body, because in (('x = WIDE', 'WIDE'), ('show()', 'show')):
-        said = parts(exe, 'const WIDE = 320\ng@ = 0\nsub show()\nendsub\n'
-                          'rem --- a ---\nsub a()\n  %s\nendsub\n' % body, out)
-        if not any(because in what for what in said):
+    for body, because in PARTS_FALSE + [(TRUE_PART, None)]:
+        said = parts(exe, 'const WIDE = 320\ng@ = 0\nk = 1 : gust = 9\nsub show()\nendsub\n'
+                          'rem --- a ---\n%s\nrem --- b ---\nsub other() local rest\n  rest = 1\nendsub\n'
+                     % (TRUE_PART.replace('  x = 0', body) if because else body), out)
+        if because is None and said:
+            wrong.append('a true part was refused: %s' % said)
+        elif because and not any(because in what for what in said):
             wrong.append('a part with `%s` passed, or for another reason: %s' % (body, said))
+    for before, after, because in PARTS_ASTRAY:
+        said = parts(exe, 'g@ = 0\nrem --- a ---\n' + TRUE_PART.replace(before, after), out)
+        if before not in TRUE_PART or not any(because in what for what in said):
+            wrong.append('a part with %r passed, or for another reason: %s' % (after, said))
     return wrong
+
+
+# A part that can be copied; what it may not have in place of `x = 0`; and what it may
+# not leave out.
+TRUE_PART = """rem With game_camera@(g@, cx, cy):  a(b@, x - cx)
+type bang
+  s@, n
+  rest = 0.5e1, on?                   : rem WIDE is only said
+endtype
+function make@() local b@
+  b@ = bang@(particles@(g@), 1)
+  return b@
+endfunction
+sub a(b@, x) local i, p@
+  x = 0
+  for i = 1 to 2
+    b@.rest -= i : b@.on? = not b@.on?
+  next
+  for each p@ in b@.s@
+    draw_text@(g@, x, i, "WIDE " + str$(i), 255)
+  next
+endsub
+"""
+PARTS_FALSE = [('  x = WIDE', 'WIDE'), ('  show()', 'show'), ('  x = gust', 'gust'),
+               ('  x = nobody', 'nobody'), ('  x = rest', 'rest'), ('  rest = 1', 'rest'),
+               ('  if x > 1 then hidden = 1', 'hidden'), ('  input told', 'told')]
+PARTS_ASTRAY = [('game_camera@', 'a camera', 'camera'),
+                ('x = 0', 'x = game_width(g@)', 'window'),
+                ('0.5e1', 'gust', 'gust'),
+                ('endtype\n', 'endtype\nstate = 1\n', 'state')]
+
+
+def words():
+    """What is no name of a variable: the words the compiler keeps, read from it, and
+    those that have a meaning only inside a statement."""
+    source = read(os.path.join(ROOT, 'engine', 'PhosphorCompiler.pas'))
+    body = source[source.index('function TPhosphorCompiler.IsReservedWord'):]
+    kept = set(re.findall(r"'(\w+)'", body[:body.index('Result := True')]))
+    return kept | {'sub', 'endsub', 'type', 'endtype', 'each', 'in'}
 
 
 def parts(exe, source, out):
     """What the parts of a program, from one `rem --- name ---` to the next, need of
-    the rest of it other than g@. A name nobody assigned is 0 and no error, so a part
-    copied without its constant would run, and draw everything in a corner."""
+    the rest of it other than g@, or do to it. A name that is not local is a variable
+    of the whole program, and one nobody assigned is 0 and no error: so a part copied
+    without its constant runs, and draws everything in a corner; and one that keeps
+    something in a variable takes it from the game it is copied into."""
     pieces = re.split(r'^rem --- (.*?) -+$\n', source, flags=re.M)
     if len(pieces) < 3:
         return ['it has no part between lines of dashes']
-    outside = {n.lower() for n in re.findall(
-        r'^\s*(?:const\s+|for\s+)?([A-Za-z_]\w*[$%@?]?)\s*=', pieces[0], re.M)} - {'g@'}
+    known = words() | {'g@'}
+    # A name that is called is a function, and the compiler knows those there are; one
+    # after a dot is a field, and one after a digit the e of 1e5.
+    name_ = r'(?<![\w.$%@?])([A-Za-z_]\w*[$%@?]?)(?![\w$%@?]|\s*\()'
     wrong = []
     for name, text in zip(pieces[1::2], pieces[2::2]):
         said = compiled(exe, 'g@ = 0\n' + text, out)[0]
         if said:
             wrong.append('%s: alone, the compiler says: %s' % (name, said))
-        text = re.sub(r'"[^"\n]*"|\brem\b.*', '', text)
-        for head, body in re.findall(r'^((?:sub|function)\b[^\n]*)\n(.*?)^end(?:sub|function)\b',
-                                     text, re.M | re.S):
-            word = r'[A-Za-z_]\w*[$%@?]?'
-            own = {n.lower() for n in re.findall(word, head)}
-            used = {n.lower(): n for n in re.findall(word, body)}
-            for n in sorted((set(used) - own) & outside):
-                wrong.append('%s: %s uses %s, which is given its value outside the part'
-                             % (name, head.split('(')[0], used[n]))
+        # No string, then no comment, in either way of writing one.
+        code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', text)
+        code = re.sub(r":?\s*\brem\b.*|'.*", '', code, flags=re.I)
+        # The fields of a type are its own; what they begin with is not.
+        code = re.sub(r'^(type +\w+)\n(.*?)^endtype',
+                      lambda m: re.sub(r'(^|,)\s*[A-Za-z_]\w*[$%@?]?(?=\s*(?:[,=]|$))', r'\1',
+                                       m.group(2), flags=re.M), code, flags=re.M | re.S | re.I)
+        routine = re.compile(r'^((?:sub|function)\b[^\n]*)\n(.*?)^end(?:sub|function)\b',
+                             re.M | re.S | re.I)
+        for head, body in routine.findall(code) + [('outside its routines', routine.sub('', code))]:
+            own = known | {n.lower() for n in re.findall(r'[A-Za-z_]\w*[$%@?]?', head)}
+            for n in sorted({n for n in re.findall(name_, body) if n.lower() not in own}):
+                wrong.append('%s: %s uses %s, which is not local: it is a variable of the '
+                             'game the part is copied into' % (name, head.split('(')[0], n))
+        # A camera moves the particles and not what is drawn, nor the window.
+        made = len(re.findall(r'(?<!\w)particles@\(', code, re.I))
+        if made > len(re.findall(r'particles_camera@\(particles@\(g@\), 0, 0\)', code, re.I)):
+            if 'game_width(' in code:
+                wrong.append('%s: its measures are of the window, and a camera takes it out '
+                             'of there: particles_camera@(p@, 0, 0)' % name)
+            elif 'draw_' in code and 'game_camera@' not in text:
+                wrong.append('%s: a camera moves its particles and not what it draws, and it '
+                             'does not say what to write then' % name)
     return wrong
 
 

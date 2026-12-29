@@ -133,6 +133,41 @@ What each failure means:
   BASIC only decides. Under 300 moved from BASIC, come back to the owner.
 - **5.** Packaging is solved before stage 3 starts.
 
+### What the prototype answered (2026-12-28, SDL 3.4.22)
+
+1. **Yes.** SDL and the LCL share the process on the three systems. On macOS SDL keeps
+   the application object it finds and reads the events itself. One thing is ours to do:
+   `game_open@` calls `MacActivate`, or the window never gets the keyboard and SDL drops
+   every key.
+2. **Yes.** A modal LCL dialog opened over a running game showed, answered and closed on
+   Linux and macOS, and the game went on. On Windows it was not opened (it was the
+   owner's desktop); the GUI tests of stage 3 do it in the CI. `game_message@` is not
+   needed.
+3. **Yes**, with Direct3D 11, Metal and OpenGL: masked around each call, and `1 / 0` is
+   still an error afterwards.
+4. **1,000 sprites fit many times over.** Each held by a record, moved, read back and
+   bounced from BASIC, at 60 frames a second a frame has 16.7 ms:
+
+   | | BASIC | whole frame |
+   |---|---|---|
+   | the owner's PC, Direct3D 11 | 1.7 ms | 2.2 ms |
+   | Mac mini M1, Metal | 1.6 ms | 1.8 ms |
+   | Ubuntu 24.04, no GPU | 1.5 ms | 4.2 ms |
+
+   4,000 take 6.9, 6.3 and 15.4 ms. `sprite_velocity@` is not needed.
+5. **Yes.** Beside the program on Windows and Linux; in `Contents/Frameworks` of a `.app`,
+   signed after the copy (`codesign --verify --deep --strict` passes).
+
+And two things nobody had asked:
+
+- **SDL has a driver with no window** (`offscreen`, with the `software` renderer), on every
+  system and with no display. The game tests run on it: exact pixels, no window on
+  anybody's desktop. It is also what SDL falls back to on a machine without a display,
+  so `game_open@` refuses it there unless `SDL_VIDEO_DRIVER` asked for it.
+- **The library built on Linux needs only libc**; X11, Wayland and the audio servers are
+  loaded when present. The release job needs their headers, ALSA's, PulseAudio's and
+  udev's included, or that driver is silently left out.
+
 ## Stage 3 — window, sprites, input
 
 **The loop belongs to the program.** `game_step?` shows what was drawn, waits for the

@@ -91,11 +91,12 @@ clear of the rocks. Then try:
 - **A missing file**: rename `examples/stars/rock.png` and run it again. The program says which
   file is not there and ends.
 
-Give it to somebody as one file, with its pictures and sounds inside:
+Give it to somebody as a folder that needs nothing else, with the program, its pictures
+and sounds and the SDL libraries in it (make the folder `out` first):
 
 ```
 phosphor compile examples/stars.bas stars.pbc
-phosphor pack --assets examples/stars stars.pbc Stars.exe
+phosphor pack --no-console --assets examples/stars stars.pbc out/Stars.exe
 ```
 
 Reference: [game](libraries/game.md), [game-audio](libraries/game-audio.md).

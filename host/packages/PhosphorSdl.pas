@@ -141,6 +141,7 @@ var
   SDL_GetRendererName: function(r: PSdlRenderer): PAnsiChar; cdecl;
   SDL_SetRenderVSync: function(r: PSdlRenderer; vsync: LongInt): Boolean; cdecl;
   SDL_SetWindowSize: function(w: PSdlWindow; width, height: LongInt): Boolean; cdecl;
+  SDL_SetWindowPosition: function(w: PSdlWindow; x, y: LongInt): Boolean; cdecl;
   SDL_SetRenderLogicalPresentation: function(r: PSdlRenderer; w, h, mode: LongInt): Boolean; cdecl;
   SDL_SetRenderTarget: function(r: PSdlRenderer; t: PSdlTexture): Boolean; cdecl;
   SDL_SetRenderDrawColor: function(r: PSdlRenderer; cr, cg, cb, ca: Byte): Boolean; cdecl;
@@ -370,6 +371,7 @@ begin
   Need(Pointer(SDL_GetRendererName), 'GetRendererName');
   Need(Pointer(SDL_SetRenderVSync), 'SetRenderVSync');
   Need(Pointer(SDL_SetWindowSize), 'SetWindowSize');
+  Need(Pointer(SDL_SetWindowPosition), 'SetWindowPosition');
   Need(Pointer(SDL_SetRenderLogicalPresentation), 'SetRenderLogicalPresentation');
   Need(Pointer(SDL_SetRenderTarget), 'SetRenderTarget');
   Need(Pointer(SDL_SetRenderDrawColor), 'SetRenderDrawColor');

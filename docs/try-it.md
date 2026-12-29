@@ -130,7 +130,8 @@ phosphor examples/jewels.bas
 Swap two neighbours to line up three alike, with the mouse (click one and then the other, or
 drag) or with the arrows and SPACE. A swap that lines nothing up goes back. What falls may line
 up again: a chain is worth more. Time runs, and every jewel that goes gives some back. The jewels
-are SVG files, so they stay sharp in a large window up to the size they were asked for.
+are SVG files, drawn at twice the size they are shown at, so they are sharp in a window twice as
+large.
 
 ```
 phosphor examples/garden.bas

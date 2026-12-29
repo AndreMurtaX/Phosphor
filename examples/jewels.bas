@@ -48,7 +48,10 @@ models@ = pdim@()
 colors@ = dim@()
 for i = 1 to 6
   name$ = word$("ruby amber emerald sapphire amethyst pearl", i, " ")
-  arr_push@(models@, sprite_visible@(sprite_svg@(g@, "jewels/" + name$ + ".svg", 42, 42), false))
+  rem Drawn at twice the size and shown at half, they are sharp in a window
+  rem twice as large as the game, which is how it opens on most screens.
+  model@ = sprite_svg@(g@, "jewels/" + name$ + ".svg", 84, 84)
+  arr_push@(models@, sprite_visible@(sprite_scale@(model@, 0.5), false))
   arr_push@(colors@, color(word$("$7864FF $46C8FF $96F05A $FFB45A $FF96DC $FFFFFF", i, " ")))
 next
 if game_error() <> 0 then

@@ -250,7 +250,11 @@ sub go(w@, dt)
 endsub
 
 function open?(column, row)
-  if column < 1 or column > COLUMNS then return column >= 0 and column <= COLUMNS + 1
+  rem One step outside, and only where the maze itself is open at the side.
+  if column < 1 or column > COLUMNS then
+    if column < 0 or column > COLUMNS + 1 then return false
+    return tilemap_get(map@, max(1, min(COLUMNS, column)), row) >= PATH_
+  endif
   return tilemap_get(map@, column, row) >= PATH_
 endfunction
 

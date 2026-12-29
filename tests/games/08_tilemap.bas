@@ -55,7 +55,6 @@ assert_int(test_pixel(p$, 5, 1), red, "a sprite in front of both, whatever its l
 assert_int(test_pixel(p$, 9, 1), blue, "the older one where the newer is empty")
 assert_int(test_pixel(p$, 20, 1), 16777215, "the background behind")
 tilemap_free@(n@)
-assert_int(test_pixel(p$, 1, 1), blue, "the saved picture is what it was")
 game_save@(g@, p$)
 assert_int(test_pixel(p$, 1, 1), blue, "and the last frame still has it")
 shot(g@, p$)

@@ -1518,7 +1518,11 @@ begin
     end;
     g.NoCard := String(SDL_GetRendererName(g.Renderer)) = 'software';
     { With no graphics card a step takes time by the pixel of the window. }
-    if g.NoCard and (winw > g.Width) then SDL_SetWindowSize(g.Window, g.Width, g.Height);
+    if g.NoCard and (winw > g.Width) then
+    begin
+      SDL_SetWindowSize(g.Window, g.Width, g.Height);
+      SDL_SetWindowPosition(g.Window, $2FFF0000, $2FFF0000);          // in the middle again
+    end;
     SDL_SetRenderVSync(g.Renderer, 0);              // the pace is ours, on every monitor
     SDL_RaiseWindow(g.Window);
     g.Due := SDL_GetTicksNS();

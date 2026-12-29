@@ -67,7 +67,7 @@ sub begin_game() local i
   rise = 0
   gems = 0
   for i = 1 to 8
-    put_gem(6 + i * 6, val(word$("8 6 5 8 6 5 8 5", i, " ")))
+    put_gem(6 + i * 6, val(word$("8 6 5 8 6 5 8 6", i, " ")))
   next
 endsub
 

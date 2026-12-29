@@ -99,3 +99,22 @@ before, none is heard less. No judge has seen these corrections.
 
 Charts, icons, games, sound, maps and SVG go to `main` together. What no judge has read yet: the
 corrections of round 4 in games and sound, and maps and SVG as a whole. Those rounds come after.
+
+## After the merge: round 5 of games and sound, round 1 of maps, SVG and the example games
+
+**Games and sound, round 5: not a pass.** One blocker: an MP3 made of parts of different kinds
+lost everything after the first. Two majors, one cause: the limit of a step counted pixels of the
+game where the work is by pixels of the window. **Decided here:** where parts of different rates
+meet, one shorter than thirteen pieces (about a third of a second) may be left out, and the page
+says so; the reader of SDL_mixer needs that many to be sure of a rate.
+
+**Maps, SVG and the example games, round 1: not a pass.** Two blockers: a drawing with no
+`viewBox` came out at a wrong size on a machine that writes a comma for the point, and in
+`garden.bas` a bee could leave the maze for ever. Eleven majors, ten of them of SVG: opacity,
+clip and mask on the outermost element, `@` rules of a style sheet, borders of nested drawings,
+clip paths of clip paths, boxes of groups, depth, cost, and things drawn wrong that no list
+named. All are drawn now, except what `docs/libraries/game.md` lists. Clean: paths against a
+drawer of the judge's own, 8,620 damaged files, hits on a map, packing, the sandbox.
+
+All are corrected on the branch `judged-1`, each with a test that fails without its correction,
+except those of the example games, which were played by a program before and after.

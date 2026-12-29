@@ -114,6 +114,11 @@ sub load_level() local text$, line$, column, row, n
   tilemap_load@(wall@, file_readalltext$(game_folder$() + "factory/wall.csv"))
   map@ = tilemap@(g@, "factory/tiles.png", TILE, TILE, columns, rows)
   tilemap_load@(map@, text$)
+  if game_error() <> 0 then
+    println "level" + str$(level) + ".csv: " + game_errmsg$()
+    game_close@(g@)
+    end
+  endif
   for n = 1 to 3
     tilemap_solid@(map@, n, true)
   next

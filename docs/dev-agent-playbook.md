@@ -1638,6 +1638,22 @@ the sweep above. Verify before fixing, as with everything on this page.
   **Not every finding asks for code.** An animation that plays once and is asked again starts
   over, which a program wants of a blow at each key; the sentence that promised otherwise went.
 
+- **2026-12-29 · maps, SVG and the example games, judged** (round 1: thirteen serious findings).
+  **What is skipped is counted as drawn until someone looks.** `opacity` on the outermost
+  `<svg>`, a border that cuts, a clip path on a clip path: each was read, or not, and the rest
+  came out wrong with no word. The measure against a browser passed 608 of 632 files, because
+  icons seldom use them. A format needs its own list, feature by feature, beside the sample.
+  **Take the root through the same door as the others.** The outermost element had a routine of
+  its own, and so missed everything the common one had learned.
+  **`Format('%g')` writes a comma on half the world's machines.** A number that a program will
+  read again is written with the point named. No runner is set to such a country: the test sets
+  `formatsettings("decimalseparator", ",")`.
+  **Outside the board is a place too.** The maze's side passage was open in every row, so a bee
+  that turned one step early flew up beside the maze for ever. A map's edge is a cell to test.
+  **A level is played by a program before it is played by a person.** A search over every
+  sequence of keys showed one gem that only a jump in the last pixel reached, and none at 30
+  steps a second.
+
 - **2026-12-28 · 2D games over SDL3** (stage 3 of the graphics design).
   **A library that finds no display may pretend.** SDL falls back to a driver that draws
   nowhere, so `game_open@` answered a game on a machine with no screen. It is refused

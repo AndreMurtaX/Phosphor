@@ -54,7 +54,7 @@ system; 3.4.0 is the oldest SDL3 that serves. A program with no game never loads
 | function | what it answers |
 | --- | --- |
 | `game_available?() → bool` | whether SDL3 can be loaded here |
-| `game_open@(title$, width, height) → handle` | the game, its window open. `width` and `height`, 1 to 16384, are the size the program draws in: the window starts at the largest whole multiple of it that fits the screen (320 by 240 is 1280 by 960 on a screen of 1080 lines; without a graphics card, the size itself), the player may resize it, and the picture grows with it, keeping its shape between bars. One game at a time: a second **raises**. `0` where it cannot be: `game_error()` `4` with no SDL, `5` with no display |
+| `game_open@(title$, width, height) → handle` | the game, its window open. `width` and `height`, 1 to 16384, are the size the program draws in: the window starts at the largest whole multiple of it that fits in nine tenths of the screen (320 by 240 is 1280 by 960 on a screen of 1080 lines); a game larger than that starts shrunk to it, and without a graphics card a small one starts at its own size, the player may resize it, and the picture grows with it, keeping its shape between bars. One game at a time: a second **raises**. `0` where it cannot be: `game_error()` `4` with no SDL, `5` with no display |
 | `game_step?(g@) → bool` | shows what there is, waits until 1/60 s after the last step, and reads keys, mouse and pads. `false` once the player has closed the window |
 | `game_close@(g@) → handle` | `0`. Its window, sprites, fonts and sounds are gone |
 | `game_delta(g@) → num` | the seconds between the last two steps, about 0.0167 and never more than 0.1. A speed times this is the same movement on a fast machine and on a slow one |
@@ -106,12 +106,13 @@ ends in `@` answers the sprite, so calls can be written one inside another.
 
 An SVG is lines and curves, so it is sharp at any size. `sprite_svg@` draws it **once**, at
 the size asked for, and what comes is a sprite like the others: the graphics card turns and
-scales it from there. Ask for the largest size it will have.
+scales it from there. Ask for the largest size it will have, and count the window: in one twice
+as large as the game, a sprite of 40 covers 80 pixels. Ask for 80 and say `sprite_scale@(s@, 0.5)`.
 
 | | |
 | --- | --- |
-| drawn | paths, rectangles, circles, ellipses, lines, polygons, groups; what `use` repeats; fill and stroke with colours and with linear and radial gradients; width, dashes, joins and ends of a stroke; opacity; transforms; `viewBox`; clip paths and masks; a style sheet whose rules name a tag, a class or an id |
-| left out, and the rest drawn | text, pictures inside the file, filters (soft shadows), patterns, markers, blend modes, animation, scripts, and rules of a style sheet that name one thing inside another |
+| drawn | paths, rectangles, circles, ellipses, lines, polygons, groups; what `use` repeats; fill and stroke with colours and with linear and radial gradients; width, dashes, joins and ends of a stroke; opacity; transforms and their origin; `viewBox`, and a drawing inside another; clip paths and masks; a style sheet whose rules name a tag, classes or an id, and what it keeps for a screen (`@media screen`) |
+| left out, and the rest drawn | text, pictures inside the file, filters (soft shadows), patterns, markers, blend modes, animation, scripts, `transform-box`, and rules of a style sheet that name one thing inside another, or stand under any other `@` |
 
 An editor's "convert text to paths" turns text into something that is drawn. Nothing outside the file is
 read, and no address in it is followed.
@@ -120,7 +121,8 @@ Measured on 632 SVG files found on a Windows PC, icons, logos and drawings, agai
 Microsoft Edge at 128 by 128: 608 are the same to the eye (at most 50 of the 16,384 pixels
 differ clearly), and of the 24 others the ones looked at use something of the second row, or are
 stretched by Edge and not here (2026-12-28). A file that is no SVG, or is damaged, is `game_error()` 3. One that would
-take more than some ten seconds to draw **raises**.
+take more than some ten seconds to draw, or more than 768 MB of memory at the size asked for,
+**raises**.
 
 ### Several images in one picture
 
@@ -174,7 +176,7 @@ game_close@(g@)
 | --- | --- |
 | `tilemap@(g@, file$, tilewidth, tileheight, columns, rows) → handle` | an empty map, its top left corner at 0, 0. `0` when the file is missing or damaged. What is left of the picture after the last whole tile is not used |
 | `tilemap_set@(m@, column, row, tile) → handle` | with that tile there. A place or a tile that does not exist **raises** |
-| `tilemap_get(m@, column, row) → int` | the tile there; 0 outside the map too |
+| `tilemap_get(m@, column, row) → int` | the tile there; 0 outside the map too. A column with a fraction is rounded, so the tile under a place is `tilemap_get(m@, int(x / 16) + 1, int(y / 16) + 1)` for tiles of 16 |
 | `tilemap_load@(m@, text$) → handle` | with the places the text says, and empty in all others. The text is a CSV: a line for a row, commas or semicolons between numbers |
 | `tilemap_solid@(m@, tile, on) → handle` | with that tile a wall, or no longer one. None is at first |
 | `sprite_hitsmap?(s@, m@) → bool` | whether the sprite is in a solid tile, as `sprite_hits?` would say of two sprites: standing beside one is not being in it |

@@ -371,6 +371,12 @@ ALLOWED = {
     # Spend stops the drawing by itself. TSvg.Hold counts the layers' memory.
     'PhosphorSvg.pas:NextNumber': 'moves on in a text at each turn; Spend had its length',
     'PhosphorSvg.pas:NumbersOf': 'one pass over an attribute, whose length Spend had',
+    'PhosphorSvg.pas:LengthsOf': 'one pass over an attribute, whose length Spend had',
+    'PhosphorSvg.pas:TSvg.DocumentType': 'moves on in the charged file; Spend for each name',
+    'PhosphorSvg.pas:TSvg.ReadRules': 'moves on in the charged text; Spend for each rule',
+    'PhosphorSvg.pas:TSvg.Cut': 'Spend and Hold for the pixels',
+    'PhosphorSvg.pas:Measured': 'the points of a path, which StrokeEdges charges',
+    'PhosphorSvg.pas:TSvg.DrawSolid': 'one look in one attribute',
     'PhosphorSvg.pas:ColorOf': 'at most four numbers of one attribute',
     'PhosphorSvg.pas:RefOf': 'one look in one attribute',
     'PhosphorSvg.pas:PaintFrom': 'one look in one attribute',
@@ -2732,6 +2738,8 @@ def report(holes):
 NARROWING_OK = {
     'PhosphorSvg.pas:Steps:Max/Min': 'of what Ceil gives, an integer',
     'PhosphorSvg.pas:TSvg.Paint:Max/Min': 'bytes of a pixel, integers both',
+    'PhosphorSvg.pas:TransformAt:Max/Min': 'a count of words, and at most 2',
+    'PhosphorSvg.pas:TSvg.ReadRules:Max/Min': 'a count of classes, and at most 99',
     'PhosphorGameAudio.pas:Mp3Begins:Max/Min': 'a layer from 1 to 3, and Int64 both',
     'PhosphorGameAudio.pas:Sounds:Max/Min': 'channels and samples of a format, integers all',
     'PhosphorGameLib.pas:GameWindowSize:Max/Min': 'the sides of a window, integers both, and at most nine tenths of the screen',

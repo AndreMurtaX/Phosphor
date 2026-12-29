@@ -331,9 +331,6 @@ ALLOWED = {
         'one step of the game, 0.1 s of sound at most: 4,800 frames',
     'PhosphorGameLib.pas:Circle':
         'at most 255 points, whatever the radius; the command was charged when it was made',
-    'PhosphorGameLib.pas:TGame.Painting':
-        'one sum for each sprite and drawing, which game_step? has charged; it is what '
-        'the budget is then asked for',
     'PhosphorGameLib.pas:TGame.ReadInput':
         'the events since the last step, which the player makes and not the program',
     'PhosphorGameLib.pas:Listed':

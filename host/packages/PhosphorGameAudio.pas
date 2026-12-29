@@ -307,9 +307,19 @@ begin
   begin
     if Length(fmt) < 40 then Exit;
     kind := LEtoN(PWord(f + 24)^);
-    if PLongWord(f + 20)^ = 0 then
+    { The loudspeakers it names are dropped with it, whichever they are: SDL_mixer leaves out
+      without a word every channel whose loudspeaker it has no place for, and the plain
+      format is heard whole. IMA ADPCM says one thing more, the samples of a block; the
+      other ADPCM's table is not where the plain format has it, so that one stays. }
+    if kind <> 2 then
     begin
-      SetLength(fmt, 16);
+      if kind = 17 then
+      begin
+        PWord(f + 16)^ := NtoLE(Word(2));
+        SetLength(fmt, 20);
+      end
+      else
+        SetLength(fmt, 16);
       f := PByte(fmt);
       PWord(f)^ := NtoLE(kind);
     end;
@@ -332,7 +342,6 @@ begin
     many := many div 8 * 4;
     PWord(f + 14)^ := NtoLE(Word(32));
     PWord(f + 12)^ := NtoLE(Word(f[2] * 4));
-    if Length(fmt) >= 40 then PWord(f + 18)^ := NtoLE(Word(32));
   end;
   at := 20 + Length(fmt) + 8;
   if at + many > size then SetLength(ABytes, at + many);
@@ -377,7 +386,7 @@ end;
 { Are there four pieces of an MP3 near the beginning, all alike and each right after the
   other, or fewer and then the end? The reader is content with less, and plays a program or
   a picture as noise, as loud as it can be. }
-function Mp3Begins(const ABytes: RawByteString): Boolean;
+function Mp3Begins(var ABytes: RawByteString): Boolean;
 const
   RATES: array[0..2] of Integer = (44100, 48000, 32000);
   KILOBITS: array[0..4, 1..14] of Word =
@@ -392,12 +401,14 @@ var
   size, at, next: Int64;
   many: Integer;
 
-  { What may follow the last piece: a tag, or zeros to the end. }
+  { What may follow so few pieces that they prove little: a tag, or, after two of them,
+    zeros to the end. }
   function Over(APlace: Int64): Boolean;
   begin
     Result := (APlace + 3 <= size) and CompareMem(p + APlace, PAnsiChar('TAG'), 3) or
               (APlace + 8 <= size) and CompareMem(p + APlace, PAnsiChar('APETAGEX'), 8);
     if Result then Exit;
+    if (many < 2) and (APlace < size) then Exit;
     while (APlace < size) and (p[APlace] = 0) do Inc(APlace);
     Result := APlace = size;
   end;
@@ -430,6 +441,34 @@ var
     end;
   end;
 
+  { Are they pieces of one file: the same kind, the same rate? }
+  function Alike(APlace, AOther: Int64): Boolean;
+  begin
+    Result := (Long(APlace) > 0) and (p[APlace + 1] = p[AOther + 1]) and
+              ((p[APlace + 2] xor p[AOther + 2]) and $0C = 0);
+  end;
+
+  { Cuts what follows the last piece, whatever it is: its reader hears a piece only when it
+    is followed by another or by the end. AFrom is the first; what only interrupts the
+    sound, with three pieces somewhere after it, is left for the reader to step over. }
+  procedure CutAfter(AFrom: Int64);
+  var
+    last, look, one, two: Int64;
+  begin
+    last := AFrom;
+    while Alike(last, AFrom) and (last + Long(last) <= size) do last := last + Long(last);
+    for look := last + 1 to size - 4 do
+      if p[look] = $FF then
+      begin
+        if not Alike(look, AFrom) then Continue;
+        one := look + Long(look);
+        if not Alike(one, AFrom) then Continue;
+        two := one + Long(one);
+        if Alike(two, AFrom) then Exit;
+      end;
+    SetLength(ABytes, p - PByte(ABytes) + last);
+  end;
+
 begin
   Result := True;
   p := PByte(ABytes);
@@ -444,13 +483,16 @@ begin
   begin
     next := at;
     many := 0;
-    while (many < 4) and (Long(next) > 0) and (p[next + 1] = p[at + 1]) and
-          ((p[next + 2] xor p[at + 2]) and $0C = 0) do
+    while (many < 4) and Alike(next, at) do
     begin
       next := next + Long(next);
       Inc(many);
     end;
-    if (many = 4) or ((many > 0) and (next <= size) and Over(next)) or ((many > 1) and (next > size)) then Exit;
+    if (many = 4) or ((many > 0) and (next <= size) and Over(next)) or ((many > 1) and (next > size)) then
+    begin
+      CutAfter(at);
+      Exit;
+    end;
     Inc(at);
   end;
   Result := False;

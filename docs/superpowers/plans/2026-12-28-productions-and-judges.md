@@ -66,7 +66,15 @@ and no wrong collision was found in round 3.
 
 All four are corrected on the branch `games-1`, each with a test that fails without its
 correction, except the names of `pack`, checked by hand. **No judge has seen these
-corrections.** The owner decides: merge, or a fourth round.
+corrections.**
+
+**Round 4, asked for by the owner: not a pass.** Three faults, none of them a blocker. Full
+circles larger than the game ran a save to 56 s of its 20; 100,000 small boxes that take 15 ms
+were refused with 400 ms left; `for each` lost the reason a missing picture leaves in a list.
+The first two had been answered three times by better prices, and each price was wrong at one
+end or the other. There are no prices now: the clock is asked before each large drawing, and
+a run ends late by one drawing at the most. Each correction was seen to fail its test when
+taken away. No judge has seen them.
 
 ## Set aside: sound (stage 4), 2026-12-29
 
@@ -77,5 +85,12 @@ some of them in silence (blocker: a wrong answer with no error), and an MP3 of l
 of a second with a tag after its end was refused (major). In round 3, 7,460 damaged files
 stopped nothing, and 682 real files of the owner's PC were all accepted.
 
-Both are corrected on the branch `audio-1`, with tests that fail without the corrections. **No
-judge has seen these corrections.** The owner decides: merge, or a fourth round.
+Both are corrected on the branch `audio-1`, with tests that fail without the corrections.
+
+**Round 4, asked for by the owner: not a pass.** Two faults, both older than round 3's
+corrections. A stereo WAV that gives its channels to loudspeakers other than the front two
+played as silence with no error (blocker; rare: none of the PC's own WAV files does it), and an
+MP3 with zeros after its end lost its last 26 ms (major). Round 3 had corrected one value of
+the first and one ending of the second. Now no WAV keeps its list of loudspeakers, and
+whatever follows the last piece of an MP3 is cut. Of 465 files compared with the version
+before, none is heard less. No judge has seen these corrections.

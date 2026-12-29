@@ -24,6 +24,12 @@ loops.ogg       tone.ogg with comments that tell it to loop for ever, by 0 sampl
 double.wav      a sine of half height in 64-bit samples, as numpy writes them, one channel.
 nowhere.wav     tone.wav in the last two channels of four, given to no loudspeaker, and
 four.wav        the same with nothing said of loudspeakers.
+behind.wav      tone.wav in two channels, given to the loudspeakers behind.
+blocks.wav      a square wave in blocks of IMA ADPCM, in the longer header, for no loudspeaker.
+zeros.mp3       the first three pieces of tone.mp3 and zeros after them, and
+trailer.mp3     all of them, with a line of text after them.
+gap.mp3         tone.mp3 twice, some text, and tone.mp3 again, without its first piece, which
+                says how many follow.
 click.mp3       the first three pieces of tone.mp3 and a tag after them.
 ape.ogg         tone.ogg behind an APE tag.
 inside.wav      tone.mp3 in a WAV.
@@ -140,6 +146,12 @@ four = struct.pack('<%dh' % (FRAMES * 4), *[v for s in square for v in (0, 0, s,
 wav('nowhere.wav', struct.pack('<HHIIHHHHI', 0xfffe, 4, RATE, RATE * 8, 8, 16, 22, 16, 0) +
     bytes.fromhex('0100000000001000800000aa00389b71'), four)
 wav('four.wav', struct.pack('<HHIIHH', 1, 4, RATE, RATE * 8, 8, 16), four)
+PCM = bytes.fromhex('0100000000001000800000aa00389b71')
+wav('behind.wav', struct.pack('<HHIIHHHHI', 0xfffe, 2, RATE, RATE * 4, 4, 16, 22, 16, 0x30) + PCM,
+    struct.pack('<%dh' % (FRAMES * 2), *[v for s in square for v in (s, s)]))
+# Each block begins with a sample as it is and the step; the steps after it go up and down.
+wav('blocks.wav', struct.pack('<HHIIHHHHI', 0xfffe, 1, RATE, RATE * 256 // 505, 256, 4, 22, 505, 0) +
+    b'\x11' + PCM[1:], (struct.pack('<hBB', 16384, 0, 0) + b'\x08\x80' * 126) * 19)
 with open(os.path.join(HERE, 'tone.mp3'), 'rb') as f:
     mp3 = f.read()
 wav('inside.wav', struct.pack('<HHIIHHH', 0x55, 1, RATE, 16000, 1, 0, 0), mp3 + bytes(len(mp3) % 2))
@@ -156,6 +168,10 @@ def pieces(data, count):
 
 
 damage('tone.mp3', 'click.mp3', lambda data: pieces(data, 3) + b'TAG' + bytes(125))
+damage('tone.mp3', 'zeros.mp3', lambda data: pieces(data, 3) + bytes(128))
+damage('tone.mp3', 'trailer.mp3', lambda data: data + b'nothing that sounds')
+damage('tone.mp3', 'gap.mp3', lambda data:
+       data[len(pieces(data, 1)):] * 2 + b'nothing that sounds' * 9 + data[len(pieces(data, 1)):])
 damage('tone.ogg', 'ape.ogg', lambda data: b'APETAGEX' + struct.pack('<IIII8x', 2000, 0, 0, 1 << 31) + data)
 damage('tone.mp3', 'noise.bin', lambda data: b'MZ' + bytes(98) + b''.join(
     b'\xff\xfb\x04\xc0' + bytes((i * j * 7 + i) % 251 for i in range(200)) for j in range(40)))

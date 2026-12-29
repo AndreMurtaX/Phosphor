@@ -103,14 +103,18 @@ const
     ns; a sprite is some 500 ns of BASIC's time a step. }
   MILLI_PER_PIXEL = 5120;
   MILLI_PER_DRAW = 64000;
-  MILLI_PER_PAINT = 320;            // 2.5 ns, a pixel drawn with no card
-  TILED = 1;                        // a pixel of a map, in those
-  TURNED = 6;                       // what a turned one costs,
-  ROUND_IT = 0.7;                   // and as much of the box it turns in
-  FLIPPED = 2;                      // a mirrored one
-  ONE_COMMAND = 2000;               // any draw_, however small
-  ONE_LETTER = 128;
-  LOOK_EVERY = 4000000;             // so many pixels between two looks at the clock
+  { A step drawn with no card, in pixels of 2.5 ns. The first four only say when to look at
+    the clock, and are on the high side; a look is due every 10 ms. }
+  LOOK_EVERY = 4000000;
+  SPRITE_PIXEL = 8;                 // each of a sprite, and of the box it turns in
+  DRAWN_PIXEL = 32;                 // each of the box round a drawing
+  ONE_DRAWING = 2000;               // any of them, however small
+  { The rest is what the budget is asked for, half of what was measured or less: only what
+    is surely too long is refused before it is drawn. }
+  MILLI_PER_PAINT = 320;
+  LEAST_TURNED = 3;                 // a pixel of a sprite at an angle
+  LEAST_FULL_CIRCLE = 5;
+  LEAST_DRAWING = 60;
   MILLI_PER_LOOK = 2560;            // one sprite asked whether it is hit
   MILLI_PER_TILE = 12800;           // drawn
   MILLI_PER_SVG = 1280;             // ten nanoseconds, which is what PhosphorSvg counts
@@ -256,9 +260,8 @@ type
     function TilesInSight: Int64;
     procedure ComposeMaps;
     procedure Compose;
-    function Play: Boolean;
+    function Play(const AWhat: String; var E: TPhosphorError): Boolean;
     function InPlace(ASprite: TSprite; out AX, AY, AWide, AHigh: Double): Boolean;
-    function Painting(ANext: Boolean): Int64;
     procedure ReadInput;
   end;
 
@@ -1010,7 +1013,6 @@ begin
   Send();
 end;
 
-{ The last step's picture, onto whatever the renderer draws on now. }
 { The area of the upright box round one that is turned; SDL makes a picture of that size. }
 function BoxOf(AWide, AHigh, AAngle: Double): Double;
 var
@@ -1022,48 +1024,92 @@ begin
   Result := (AWide * c + AHigh * si) * (AWide * si + AHigh * c);
 end;
 
-{ False when the run's time is over: a wrong price must not cost more than a moment. }
-function TGame.Play: Boolean;
+{ The last step's picture, onto whatever the renderer draws on now. False when the run's
+  time is over. Nobody foretells here what a frame costs: three rounds of prices were
+  wrong at one end or the other. The clock is asked before each drawing that is large and
+  after so many small ones, so a run ends late by one drawing at the most, and one that
+  alone is surely longer than what is left is not begun. }
+function TGame.Play(const AWhat: String; var E: TPhosphorError): Boolean;
 var
   i: Integer;
-  since: Int64;
+  since, least: Double;
 
-  function InTime(APixels: Double): Boolean;
+  { Before a drawing. APixels and ALeast: above, LOOK_EVERY and what follows it. }
+  function InTime(APixels, ALeast: Double): Boolean;
   begin
     Result := True;
     if not NoCard or not BudgetActive then Exit;
-    since := since + ONE_COMMAND + Trunc(Min(APixels, 1e12));
+    since := since + ONE_DRAWING + APixels;
+    least := least + LEAST_DRAWING + ALeast;
     if since < LOOK_EVERY then Exit;
-    since := 0;
     SDL_FlushRenderer(Renderer);                    // what was asked for so far is drawn now
-    Result := BudgetCharge(BudgetClockEvery);
+    if not BudgetCharge(BudgetClockEvery) then
+    begin
+      E := BudgetRefusal(AWhat);
+      Exit(False);
+    end;
+    Result := BudgetLinearOk(AWhat, Trunc(Min(least, 1e12)), MILLI_PER_PAINT, E);
+    since := 0;
+    least := 0;
+  end;
+
+  { The box round a drawing, as much of it as is in the game. }
+  function Room(const C: TCommand): Double;
+  var
+    left, top, right, bottom: Double;
+  begin
+    if C.Kind = ckText then Exit(Double(Length(C.Text)) * 64);
+    left := C.X;
+    top := C.Y;
+    right := C.W;                                   // of a line, its other end
+    bottom := C.H;
+    case C.Kind of
+      ckRect, ckFillRect: begin right := left + C.W; bottom := top + C.H; end;
+      ckCircle, ckFillCircle:
+      begin
+        left := left - C.W; right := left + 2.0 * C.W;
+        top := top - C.W; bottom := top + 2.0 * C.W;
+      end;
+      ckPicture: begin right := left + C.Picture.Width; bottom := top + C.Picture.Height; end;
+    end;
+    Result := Max(0.0, Min(Max(left, right), 1.0 * Width) - Max(Min(left, right), 0.0) + 1) *
+              Max(0.0, Min(Max(top, bottom), 1.0 * Height) - Max(Min(top, bottom), 0.0) + 1);
   end;
 
 var
   cr, cg, cb: Byte;
   rc: TSdlFRect;
   d: TDrawn;
+  area, sure: Double;
 begin
   Rgb(ShownBackground, cr, cg, cb);
   SDL_SetRenderDrawColor(Renderer, cr, cg, cb, 255);
   SDL_RenderClear(Renderer);
   since := 0;
+  least := 0;
   for i := 0 to High(ShownMaps) do
   begin
-    StampMap(Renderer, ShownMaps[i], ShownSmooth);
     with ShownMaps[i] do
-      if not InTime(Double(Columns) * TileW * Rows * TileH) then Exit(False);
+      if not InTime(Double(Columns) * TileW * Rows * TileH * SPRITE_PIXEL, 0) then Exit(False);
+    StampMap(Renderer, ShownMaps[i], ShownSmooth);
   end;
   for i := 0 to ShownCount - 1 do
   begin
-    Stamp(Renderer, ShownSprites[i], ShownSmooth);
     with ShownSprites[i] do
-      if not InTime(Double(Dst.w) * Dst.h * TURNED + BoxOf(Dst.w, Dst.h, Angle)) then Exit(False);
+    begin
+      area := Double(Dst.w) * Dst.h;
+      { By a quarter, or a half, a turn costs little more than none. }
+      if (Angle = 0) or (Frac(Angle / 90) = 0) then sure := 0 else sure := area * LEAST_TURNED;
+      if not InTime((area + BoxOf(Dst.w, Dst.h, Angle)) * SPRITE_PIXEL, sure) then Exit(False);
+    end;
+    Stamp(Renderer, ShownSprites[i], ShownSmooth);
   end;
   for i := 0 to Shown.Count - 1 do
     with Shown.Items[i] do
     begin
-      if not InTime(LOOK_EVERY div 64) then Exit(False);
+      area := Room(Shown.Items[i]);
+      if Kind = ckFillCircle then sure := area * LEAST_FULL_CIRCLE else sure := 0;
+      if not InTime(area * DRAWN_PIXEL, sure) then Exit(False);
       if Kind = ckPicture then
       begin
         d.Picture := Picture;
@@ -1084,99 +1130,7 @@ begin
         ckText: SDL_RenderDebugText(Renderer, X, Y, PAnsiChar(Text));
       end;
     end;
-  Result := InTime(LOOK_EVERY);
-end;
-
-{ What Play is going to cost with no card, in pixels drawn upright: of the step to come,
-  or of the last one again, for game_save@. Measured (2026-12-29), and on the low side: a
-  step is refused here only when it is surely too long, and Play looks at the clock as it
-  goes for the rest. A card draws them all in no time that counts. }
-function TGame.Painting(ANext: Boolean): Int64;
-var
-  i, w, h: LongInt;
-  sum, flat, times, most: Double;
-
-  function InSight(AX, AY, AWide, AHigh: Double): Double;
-  begin
-    Result := (Min(AX + AWide, 1.0 * Width) - Max(AX, 0.0));
-    if Result <= 0 then Exit(0);
-    AHigh := Min(AY + AHigh, 1.0 * Height) - Max(AY, 0.0);
-    if AHigh <= 0 then Exit(0);
-    Result := Result * AHigh;
-  end;
-
-  procedure OneSprite(AWide, AHigh, AAngle: Double; AFlipped: Boolean);
-  begin
-    if AAngle <> 0 then flat := flat + AWide * AHigh * TURNED + BoxOf(AWide, AHigh, AAngle) * ROUND_IT
-    else if AFlipped then flat := flat + AWide * AHigh * FLIPPED
-    else sum := sum + AWide * AHigh;
-  end;
-
-  procedure Commands(const AList: TCommands);
-  var
-    k: Integer;
-  begin
-    for k := 0 to AList.Count - 1 do
-      with AList.Items[k] do
-      begin
-        flat := flat + ONE_COMMAND;
-        case Kind of
-          { In a window that is not the game's size a slanted line costs as the box it
-            crosses; W and H are its other end. }
-          ckLine:
-            if ANext and (X <> W) and (Y <> H) then
-              sum := sum + InSight(Min(X, W), Min(Y, H), Abs(Double(W) - X), Abs(Double(H) - Y)) * 0.3;
-          ckFillRect: sum := sum + InSight(X, Y, W, H) / 4;
-          ckFillCircle:
-            if (X >= W) and (Y >= W) and (X + W <= Width) and (Y + W <= Height) then
-              sum := sum + 7.0 * W * W
-            else
-              sum := sum + InSight(X - W, Y - W, 2.0 * W, 2.0 * W) * 5;
-          ckText: flat := flat + Length(Text) * ONE_LETTER;
-          ckPicture: sum := sum + Double(Picture.Width) * Picture.Height;
-        end;
-      end;
-  end;
-
-var
-  c1, c2, r1, r2: Integer;
-  s: TSprite;
-  x, y, wide, tall: Double;
-begin
-  Result := 0;
-  if not NoCard then Exit;
-  sum := Double(Width) * Height / 4;
-  flat := 0;
-  if ANext then
-  begin
-    for i := 0 to Order.Count - 1 do
-    begin
-      s := TSprite(Order[i]);
-      if InPlace(s, x, y, wide, tall) then
-        OneSprite(wide, tall, s.Angle, s.FlipX or s.FlipY);
-    end;
-    for i := 0 to Maps.Count - 1 do
-      with TTileMap(Maps[i]) do
-        if PlacesIn(CameraX, CameraX + Self.Width, TileW, Columns, c1, c2) and
-           PlacesIn(CameraY, CameraY + Self.Height, TileH, Rows, r1, r2) then
-          sum := sum + Double(c2 - c1 + 1) * TileW * (r2 - r1 + 1) * TileH * TILED;
-    Commands(Drawing);
-  end
-  else
-  begin
-    for i := 0 to ShownCount - 1 do
-      with ShownSprites[i] do OneSprite(Dst.w, Dst.h, Angle, Flip <> 0);
-    for i := 0 to High(ShownMaps) do
-      with ShownMaps[i] do sum := sum + Double(Columns) * TileW * Rows * TileH * TILED;
-    Commands(Shown);
-  end;
-  { The window may be larger than the game, or smaller. What turns is drawn at its own size
-    first, whatever the window. }
-  times := 1;
-  if ANext and SDL_GetRenderOutputSize(Renderer, @w, @h) then
-    times := Sqr(Min(w / Width, h / Height));
-  most := Max(times, 1.0);
-  Result := Trunc(Min(sum * times + flat * most, 1e15));
+  Result := InTime(LOOK_EVERY, 0);
 end;
 
 // --- input -------------------------------------------------------------------
@@ -1576,17 +1530,8 @@ begin
   traps := SdlEnter();
   try
     g.Sort();
-    if not BudgetLinearOk('game_step?', g.Painting(True), MILLI_PER_PAINT, E) then
-    begin
-      g.Drawing.Count := 0;                         // or no step would ever pass again
-      Exit;
-    end;
     g.Compose();
-    if not g.Play() then
-    begin
-      E := BudgetRefusal('game_step?');
-      Exit;
-    end;
+    if not g.Play('game_step?', E) then Exit;
     if not SDL_RenderPresent(g.Renderer) then SdlFailed('game_step?');
     now := SDL_GetTicksNS();
     g.Due := g.Due + FRAME_NS;
@@ -1815,8 +1760,7 @@ begin
     GameFail(GAME_ERR_FILE, WHAT + ': this program may not write "' + path + '"');
     Exit;
   end;
-  if not GamePictureFits(WHAT, g.Width, g.Height, E) or
-     not BudgetLinearOk(WHAT, g.Painting(False), MILLI_PER_PAINT, E) then Exit;
+  if not GamePictureFits(WHAT, g.Width, g.Height, E) then Exit;
   pix := TPicturePixels.Create(g.Width, g.Height);
   try
     got := nil;
@@ -1828,8 +1772,7 @@ begin
       if target <> nil then
       begin
         SDL_SetRenderTarget(g.Renderer, target);
-        if not g.Play() then E := BudgetRefusal(WHAT)
-        else got := SDL_RenderReadPixels(g.Renderer, nil);
+        if g.Play(WHAT, E) then got := SDL_RenderReadPixels(g.Renderer, nil);
         SDL_SetRenderTarget(g.Renderer, nil);
         SDL_DestroyTexture(target);
       end;

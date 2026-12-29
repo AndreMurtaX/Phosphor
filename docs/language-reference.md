@@ -1493,9 +1493,10 @@ include "lib.bas"      ' top level; relative to this file; once per file
   The same is true of a **multi-line JSON literal**: one left open says *"'{' on
   line 12 without a matching '}'"*, naming the innermost container still open —
   the one you have to close first. A `(` or a `[` is reported the same way when the
-  line that should close it is not there. A key that is not a string, or a bracket that
-  does not match, is still reported on its own line, because the literal above it
-  is fine.
+  line that should close it is not there, and so is one that a closer of another kind
+  passes over: in `[ {"n": 2 ]` it is the `{` that was left open. A closer that nothing
+  open can match, and a key that is not a string, are reported on their own line,
+  because what is above them is fine.
 - **But those words are still ordinary names.** They are decided by the parser
   from where they appear, not reserved by the lexer, so `next = 5` and
   `elseif += 3` are assignments and always were. Only the word standing **alone**,

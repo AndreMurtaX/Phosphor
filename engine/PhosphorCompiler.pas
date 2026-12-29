@@ -443,11 +443,13 @@ end;
 
 { The same, where what is wanted is a value or a name and not the closer: after
   `max(1,` a `]` that closes something further out says the '(' never was, and so does
-  whatever a parameter list runs into (AAnything). }
+  the end of an included file, and whatever a parameter list runs into (AAnything) but
+  another opener, which is its own mistake. }
 function TPhosphorCompiler.RanIntoCloser(AAnything: Boolean): Boolean;
 var opener: TToken;
 begin
-  Result := (AAnything or (FLex.Cur().Kind in [tkRParen, tkRBracket, tkRBrace])) and
+  Result := (AAnything or (FLex.Cur().Kind in [tkRParen, tkRBracket, tkRBrace, tkEOL, tkEOF])) and
+            not (FLex.Cur().Kind in [tkLParen, tkLBracket, tkLBrace]) and
             FLex.UnclosedBehind(opener) and (opener.Line <> FLex.Cur().Line) and
             not FLex.Cur().Stray;
   if Result then FailUnclosed(opener);
@@ -1607,6 +1609,7 @@ end;
 procedure TPhosphorCompiler.ParseType;
 var
   ln, jOver, i, k, n, bound, fline: Integer;
+  opener: TToken;
   spelled, maker, f: String;
   fields: array of String;
   types: array of TVarType;
@@ -1624,7 +1627,12 @@ begin
     Exit;
   end;
   FLex.Advance();
-  if not TypeCloses() then begin FailUnterminated('type', ['endtype'], ln); Exit; end;
+  if not TypeCloses() then
+  begin
+    if FLex.AtLastEnd() and FLex.UnclosedBehind(opener) then FailUnclosed(opener)
+    else FailUnterminated('type', ['endtype'], ln);
+    Exit;
+  end;
   i := FMakerIdx.Find(maker);
   if i >= 0 then
   begin
@@ -2500,7 +2508,8 @@ begin
   FLex.Advance();
   if not IsKeyword('in') then
   begin
-    if vname = 'in' then Fail('expected a loop variable after ''for each''', FLex.Cur().Line)
+    if FLex.Cur().Kind in [tkDot, tkLBracket] then Fail('FOR EACH' + ONLY_A_VARIABLE, ln)
+    else if vname = 'in' then Fail('expected a loop variable after ''for each''', FLex.Cur().Line)
     else Fail('expected ''in'' after ''for each ' + vname + '''', FLex.Cur().Line);
     Exit;
   end;
@@ -2870,6 +2879,7 @@ begin
     if AIsLine and (VarTypeOf(vname) <> vtString) then
     begin Fail('LINE INPUT needs a string ($) variable', FLex.Cur().Line); Exit; end;
     FLex.Advance();
+    if FLex.Cur().Kind in [tkDot, tkLBracket] then begin Fail('INPUT' + ONLY_A_VARIABLE, FLex.Cur().Line); Exit; end;
     if isFile then
     begin
       EmitLoadHidden(chTmp, ln);

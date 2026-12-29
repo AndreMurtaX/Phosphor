@@ -59,6 +59,15 @@ assert_int(gui_test_handler_faults(), 1, "once")
 gui_clearerror()
 assert_true(game_step?(g@), "and outside it the game goes on")
 
+rem Nor does it open one, which would keep the forms and the timers waiting for ever.
+game_close@(g@)
+list_onclick@(l@, "launch")
+z = gui_test_fire(l@, "click")
+assert_int(gui_test_handler_faults(), 1, "opening one there raises")
+gui_clearerror()
+g@ = game_open@("g", 40, 30)
+assert_true(ishandle?(g@), "and none is left open")
+
 rem A sprite from a bitmap: its size, its colours, and what it is transparent in.
 b@ = bitmap@(6, 4)
 canvas_brushcolor@(b@, 255)
@@ -101,6 +110,10 @@ resume next
 counted:
 if instr(errmsg$(), "a game is open") > 0 then refused = refused + 1
 resume next
+
+function launch(sender@) local other@
+  other@ = game_open@("inside", 40, 30)
+endfunction
 
 function clicked(sender@) local ok?
   inside = 1

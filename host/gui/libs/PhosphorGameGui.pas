@@ -26,11 +26,22 @@ procedure RegisterGameGuiFuncs(Reg: TPhosphorRegistry);
 
 implementation
 
+{ A handler that runs a game keeps the event it answers from ever ending. }
+function NotInEvent(const AWhat: String; out E: TPhosphorError): Boolean;
+begin
+  E := NoError();
+  Result := not GuiInDispatch();
+  if not Result then
+    E := MakeError(peRuntime, AWhat + ': this is inside an event of a form or a timer; ' +
+                   'let it end, and run the game from the program itself');
+end;
+
 function MayOpen(out E: TPhosphorError): Boolean;
 var
   i: Integer;
 begin
-  E := NoError();
+  { One that could never take a step would only keep the forms and the timers waiting. }
+  if not NotInEvent('game_open@', E) then Exit(False);
   Result := True;
   for i := 0 to Screen.CustomFormCount - 1 do
     if Screen.CustomForms[i].Visible then
@@ -43,14 +54,9 @@ begin
   {$ifdef darwin} MacActivate(); {$endif}
 end;
 
-{ A handler that runs a game keeps the event it answers from ever ending. }
 function MayStep(out E: TPhosphorError): Boolean;
 begin
-  E := NoError();
-  Result := not GuiInDispatch();
-  if not Result then
-    E := MakeError(peRuntime, 'game_step?: this is inside an event of a form or a timer; ' +
-                   'let it end, and run the game from the program itself');
+  Result := NotInEvent('game_step?', E);
 end;
 
 { The bridge of control_set@ asks before it writes a property by name. }

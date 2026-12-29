@@ -223,6 +223,7 @@ step before, and is true for one step however long it is held.
 
 ```text
 phosphor compile game.bas game.pbc
+mkdir out
 phosphor pack --no-console --assets art game.pbc out/Game.exe
 ```
 
@@ -237,13 +238,14 @@ but not during:
 
 - **A game is not a form.** A game does not open while a form is shown, and while it is open
   showing one **raises**, `app_run` too, and a `timer@` does not tick. `game_step?` **raises**
-  inside an event of a form: a button may note that the game is to be played, and the program
+  inside an event of a form, and `game_open@` too: a button may note that the game is to be played, and the program
   plays it when the form is closed. Message boxes and file
   dialogs are fine.
 - **`game_step?` is where time passes.** A program that works for a second between two steps
   has a window that is frozen for a second.
 - **A time limit counts what is drawn.** With no graphics card a step takes time by the pixel,
-  eight times as much for one that is turned, and one too long for the limit **raises**.
+  eight times as much for one that is turned, and one too long for the limit **raises**,
+  before it draws where the size tells, or while it does.
 - **Under a sandbox** (`--sandbox`) pictures and fonts are read, and `game_save@` writes, only
   inside its root.
 

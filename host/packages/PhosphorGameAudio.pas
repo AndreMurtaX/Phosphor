@@ -276,7 +276,7 @@ var
 begin
   o := HandleObj(V.Hnd);
   Result := (o is TGameSound) and (TGameSound(o).Audio <> nil);
-  if Result then ASound := TGameSound(o)
+  if Result then begin ASound := TGameSound(o); GameFound(); end
   else
   begin
     ASound := nil;
@@ -361,8 +361,8 @@ begin
     GVoices[v].Sound := s;
     Inc(GStarts);
     GVoices[v].Started := GStarts;
-    sides.left := Min(1, 1 - pan / 100);
-    sides.right := Min(1, 1 + pan / 100);
+    sides.left := Min(1.0, 1 - pan / 100);
+    sides.right := Min(1.0, 1 + pan / 100);
     if not MIX_SetTrackAudio(GVoices[v].Track, s.Audio) or
        not MIX_SetTrackGain(GVoices[v].Track, volume / 100) or
        not MIX_SetTrackStereo(GVoices[v].Track, @sides) or

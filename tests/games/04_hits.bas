@@ -145,6 +145,20 @@ sprite_hitcircle@(s1@, 5)
 sprite_hitcircle@(s2@, 5)
 sprite_move@(s2@, 56, 58)
 assert_false(sprite_hits?(s1@, s2@), "circles 6 and 8 away are 10 away")
+rem A circle beside a box, for a hundred radii that are no whole numbers.
+sprite_hitbox@(sprite_angle@(s2@, 0), 20, 10)
+sprite_move@(s2@, 0, 0)
+n = 0
+for i = 1 to 100
+  sprite_hitcircle@(s1@, i / 10)
+  sprite_move@(s1@, 10 + i / 10, 0)
+  if sprite_hits?(s1@, s2@) then n = n + 1
+  sprite_move@(s1@, 10 + i / 10 - 0.000001, 0)
+  if not sprite_hits?(s1@, s2@) then n = n + 1
+  sprite_move@(s1@, 0, -5 - i / 10)
+  if sprite_hits?(s1@, s2@) then n = n + 1
+next
+assert_int(n, 0, "touching is no hit, and a millionth in is one")
 sprite_free@(s1@)
 sprite_free@(s2@)
 
@@ -186,7 +200,58 @@ on error goto fault
 m$ = ""
 ok? = game_step?(g@)
 on error goto 0
-assert_true(instr(m$, "game_step?: ") = 1, "too much is refused: " + m$)
+assert_true(instr(m$, "game_step?: that would take") = 1, "too much is refused: " + m$)
+ok? = game_step?(game_close@(g@))
+
+rem The same in a game larger than any window, where what is turned costs no less; mirrored
+rem ones, slanted lines, and full circles larger than the game.
+sub refused(kind, why$) local g@, s@, i, ok?
+  g@ = game_open@("large", 3000, 2000)
+  s@ = sprite_visible@(sprite_move@(sprite@(g@, a$), 1500, 1000), kind <= 2)
+  sprite_scale@(s@, 1638)
+  if kind = 1 then sprite_angle@(s@, 30)
+  if kind = 2 then sprite_flip@(s@, true, false)
+  for i = 1 to 40
+    if kind <= 2 then sprite_copy@(s@)
+  next
+  for i = 1 to 60000
+    if kind = 3 then draw_line@(g@, 0, 0, 2999, 1999, 255)
+    if kind = 4 and i <= 9000 then draw_fillcircle@(g@, 500, 400, 16384, 255)
+  next
+  m$ = ""
+  on error goto fault
+  ok? = game_step?(g@)
+  on error goto 0
+  assert_true(instr(m$, "game_step?: that would take") = 1, why$ + ": " + m$)
+  for i = 1 to 3
+    if kind >= 3 then ok? = game_step?(g@)
+  next
+  game_close@(g@)
+endsub
+refused(1, "turned")
+refused(2, "mirrored")
+refused(3, "lines")
+refused(4, "circles")
+
+rem After a refusal the last frame is still the last one shown, and may be saved.
+g@ = game_open@("after", 100, 80)
+s@ = sprite_move@(sprite@(g@, a$), 50, 40)
+ok? = game_step?(g@)
+sprite_angle@(sprite_scale@(s@, 1638), 30)
+for i = 1 to 9
+  sprite_tag@(sprite_copy@(s@), "copy")
+next
+on error goto fault
+ok? = game_step?(g@)
+on error goto 0
+m$ = ""
+on error goto fault
+game_save@(g@, "gametest-04-after.png")
+on error goto 0
+assert_eq(m$, "", "the last frame is saved")
+assert_int(test_pixel("gametest-04-after.png", 50, 40), 255, "with the sprite in it")
+assert_int(test_pixel("gametest-04-after.png", 10, 10), 0, "as small as it was")
+kill("gametest-04-after.png")
 game_close@(g@)
 kill(a$)
 end

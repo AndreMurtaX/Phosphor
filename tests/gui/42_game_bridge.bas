@@ -47,6 +47,18 @@ for i = 1 to 12
 next
 assert_int(ticks, 0, "no tick in 200 ms of game")
 
+rem Nor does a handler run the game: the event it answers would never end.
+l@ = listbox@(f@)
+list_onclick@(l@, "clicked")
+inside = 0
+gui_clearerror()
+z = gui_test_fire(l@, "click")
+assert_int(inside, 1, "the handler ran, up to its step")
+assert_int(gui_error(), 2, "which raised")
+assert_int(gui_test_handler_faults(), 1, "once")
+gui_clearerror()
+assert_true(game_step?(g@), "and outside it the game goes on")
+
 rem A sprite from a bitmap: its size, its colours, and what it is transparent in.
 b@ = bitmap@(6, 4)
 canvas_brushcolor@(b@, 255)
@@ -89,6 +101,12 @@ resume next
 counted:
 if instr(errmsg$(), "a game is open") > 0 then refused = refused + 1
 resume next
+
+function clicked(sender@) local ok?
+  inside = 1
+  ok? = game_step?(g@)
+  inside = 2
+endfunction
 
 function tick(sender@)
   ticks = ticks + 1

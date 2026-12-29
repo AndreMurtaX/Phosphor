@@ -103,13 +103,27 @@ b@ = sprite@(g@, "gametest-none.png")
 assert_false(ishandle?(b@), "no such file")
 assert_eq(game_error(), 2, "is error 2")
 assert_true(instr(game_errmsg$(), "gametest-none.png") > 0, "and names it")
+game_clearerror()
+b@ = sprite_layer@(sprite_move@(sprite@(g@, "gametest-none.png"), 1, 1), 2)
+assert_eq(game_error(), 2, "and stays error 2 through the calls written round it")
+assert_true(instr(game_errmsg$(), "gametest-none.png") > 0, game_errmsg$())
 file_writealltext(a$, "this is no picture at all")
 b@ = sprite@(g@, a$)
 assert_eq(game_error(), 3, "not a picture is error 3")
 b@ = sprite@(g@, "../../../../../../../etc/passwd")
 assert_eq(game_error(), 2, "outside the sandbox")
+assert_true(instr(game_errmsg$(), "is outside what this program may read") > 0, game_errmsg$())
+game_save@(g@, "../../../../../../../gametest-02-out.png")
+assert_true(instr(game_errmsg$(), "this program may not write") > 0, game_errmsg$())
+game_clearerror()
 sprite_move@(b@, 1, 1)
 assert_eq(game_error(), 1, "a sprite that never was does nothing")
+c@ = sprite_copy@(s@)
+sprite_free@(c@)
+b@ = sprite@(g@, "gametest-none.png")
+sprite_move@(c@, 1, 1)
+assert_eq(game_error(), 1, "one that is gone says so, whatever came before")
+sprite_flip@(sprite_flip@(s@, true, 0), 0, true)
 
 on error goto fault
 m$ = ""
@@ -121,6 +135,11 @@ m$ = ""
 sprite_opacity@(s@, 300)
 on error goto 0
 assert_true(instr(m$, "between 0 and 255") > 0, "no opacity past 255")
+on error goto fault
+m$ = ""
+sprite_play@(s@, 1, 1, 0, true)
+on error goto 0
+assert_true(instr(m$, "between 0.001 and 1000") > 0, "a point, whatever the machine writes: " + m$)
 game_close@(g@)
 assert_false(ishandle?(s@), "the game took its sprites with it")
 kill(a$)

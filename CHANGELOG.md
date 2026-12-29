@@ -23,7 +23,9 @@
 - **2D games**: `game_open@`, `sprite@` and what goes with them (turning, scaling,
   transparency, layers, animation, who touches whom), text in any font, keyboard, mouse
   and game controllers, drawn by the graphics card through SDL3
-  ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game.
+  ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game. A record
+  type can no longer be called `sprite`, `font` or `sound`: it would hide `sprite@`, `font@`
+  or `sound@`.
 - **Sounds and music in a game**: `sound@`, `sound_play@` with a volume and a side, and
   `music_play@`, from WAV, OGG, MP3 and FLAC
   ([docs/libraries/game-audio.md](docs/libraries/game-audio.md)).

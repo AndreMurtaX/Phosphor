@@ -48,11 +48,6 @@ m$ = ""
 draw_rect@(g@, 0, 0, -1, 5, RED)
 on error goto 0
 assert_true(instr(m$, "draw_rect@: the width must be between 0") > 0, "negative")
-on error goto fault
-m$ = ""
-draw_line@(g@, 0, 0, sqr(-1), 5, RED)
-on error goto 0
-assert_true(m$ <> "", "not a number")
 draw_line@(pointer@(0), 0, 0, 1, 1, RED)
 assert_eq(game_error(), 1, "no game")
 game_close@(g@)

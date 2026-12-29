@@ -108,6 +108,15 @@ notarised; the program inside survives it:
 codesign --force --options runtime --sign "Developer ID Application: ..." Notes.app
 ```
 
+## The icon
+
+Every window shows the icon of the program it belongs to: Phosphor's own under `phosphor
+run`, and a light green one for an executable made by `pack`. The file itself keeps
+Phosphor's icon in Explorer. For a bundle of your own on macOS, put an `.icns` in its
+`Contents/Resources` and name it in `Info.plist`; `pack` never overwrites that file. The
+drawings, with those for `.bas` and `.pbc` files, are in
+[assets/icons](../assets/icons/README.md).
+
 ## A first program with some shape to it
 
 Data that belongs together goes in a `type`; a list of it goes in an array that grows;

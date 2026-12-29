@@ -1357,6 +1357,15 @@ begin
   Result := ClipRetryPaste(AText);
 end;
 
+{ MAINICON, which the LCL loads into Application.Icon and Windows shows for the file,
+  and PROGRAMICON. Written by assets/icons/make_icons.py. }
+{$R ../../assets/icons/phosphor.res}
+
+var
+  { This executable carries a program (Main sets it before anything runs), so its
+    windows wear the program's icon and not the interpreter's. }
+  GIsPacked: Boolean = False;
+
 { Bring the widgetset up. This is what `uses Interfaces` would have done in its
   initialization section, done here instead: once, on purpose, and only when
   GuiPossible has already said there is something to connect to. }
@@ -1373,6 +1382,8 @@ begin
   {$ENDIF}
   {$ENDIF}
   Application.Initialize;
+  if GIsPacked then
+    Application.Icon.LoadFromResourceName(HInstance, 'PROGRAMICON');
   {$IFDEF DARWIN}
   MacActivateOnFirstWindow();
   {$ENDIF}
@@ -6130,6 +6141,7 @@ begin
 
   if embState = esOk then
   begin
+    GIsPacked := True;
     // Asked for BEFORE the program runs, so a windowed application launched from
     // a file manager never flashes a console. Anything the program prints then
     // goes to the null device -- which is what "no console" means, and why the

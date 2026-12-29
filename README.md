@@ -1,5 +1,10 @@
 # Phosphor BASIC
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icons/logo-on-dark.svg">
+  <img alt="Phosphor" src="assets/icons/logo-on-light.svg" width="420">
+</picture>
+
 An embeddable BASIC interpreter written in Free Pascal (FPC 3.2.2 / Lazarus).
 Desktop only — Windows, Linux and macOS (Apple silicon). MIT licensed.
 
@@ -171,7 +176,7 @@ together still do not bound.
 
 **One binary, and it decides at startup.** `phosphor` links the LCL and asks a
 single question when it starts: is a graphical session reachable? If it is, it brings
-the widgetset up and registers the 439 LCL GUI functions alongside everything else; if
+the widgetset up and registers the 442 LCL GUI functions alongside everything else; if
 it is not, it registers none of them and is a plain console interpreter. A GUI program
 therefore needs no flag and no second file, and a `.bas` that never opens a window runs
 identically on a desktop, over a pipe, in CI and on a headless server.

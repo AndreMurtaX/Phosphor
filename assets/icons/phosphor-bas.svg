@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<title>Phosphor BASIC source</title>
+<defs><linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE9E1"/></linearGradient><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17352A"/><stop offset="1" stop-color="#050D0A"/></linearGradient><linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B6FFD0"/><stop offset="1" stop-color="#2BE57B"/></linearGradient><linearGradient id="cursor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD98A"/><stop offset="1" stop-color="#FFA62B"/></linearGradient></defs>
+<path fill="url(#paper)" stroke="#7E9A8B" stroke-width="14" d="M224 40 L640 40 L864 264 L864 920 Q864 984 800 984 L224 984 Q160 984 160 920 L160 104 Q160 40 224 40 Z"/><path fill="#A9C4B5" d="M640 40 L864 264 L704 264 Q640 264 640 200 Z"/>
+<rect x="256" y="312" width="512" height="432" rx="96" fill="url(#glass)"/>
+<g transform="translate(256 278) scale(0.5)"><path fill-rule="evenodd" fill="url(#light)" d="M340 214 C468 200 596 200 664 212 C746 226 782 262 790 330 C797 392 797 446 790 508 C782 578 746 614 664 628 C606 638 510 640 432 637 L432 776 Q432 810 398 810 L334 810 Q300 810 300 776 L300 254 Q300 218 340 214 Z M432 330 L432 519 C510 523 584 521 632 513 C658 508 668 496 671 470 C675 436 675 402 671 370 C668 344 658 332 632 328 C584 320 510 322 432 330 Z"/><rect x="506" y="706" width="284" height="104" rx="26" fill="url(#cursor)"/></g>
+<rect x="256" y="794" width="330" height="34" rx="17" fill="#1F6B47"/>
+<rect x="334" y="858" width="400" height="34" rx="17" fill="#1F6B47" fill-opacity="0.5"/>
+</svg>

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A window has a button on the Windows taskbar.** None had: a window that went behind
+  another could only be found by moving that one. `form_taskbar@(f@, false)` leaves one
+  window out, and `app_taskbar?(false)` all of them
+  ([docs/libraries/gui-form.md](docs/libraries/gui-form.md#on-the-taskbar)).
+- **Phosphor has an icon**, and so have its programs, its two kinds of file and the
+  editor ([assets/icons](assets/icons/README.md)).
 - **Shorter to write.** A boolean is a condition (`if ready? then`, `while true`); a
   line break inside `( )` or `[ ]` is a space; and `sub … endsub` is a function that
   answers nothing. Every program that compiled before compiles to the same bytecode.

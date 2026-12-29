@@ -1525,6 +1525,18 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · an icon, and a button on the taskbar.**
+  **Ask the system, not the property.** `ShowInTaskBar` said what was wanted, while a
+  window on Windows has a button only when nobody owns it: an existing window needs its
+  owner changed, and `stNever` hides the form's button by showing the LCL's own hidden
+  window with one. `gui_test_taskbar?` asks the window itself, and found both.
+  **An icon Windows accepts can end every GUI program.** The LCL reads a PNG inside an
+  `.ico` only at 256 pixels; smaller ones raised before the first window. The file in
+  Explorer looked right. A resource is tested by the program that loads it.
+  **Windows can be tested where nobody sees them**: start the program with
+  `STARTUPINFO.lpDesktop` naming a desktop made by `CreateDesktop`. `EnumDesktopWindows`
+  then lists the windows, their owners and their icons, and the owner of the PC keeps
+  the keyboard.
 - **2026-12-28 · shorter syntax, growing arrays, records.** Three productions, each read
   by judges who had not written it (docs/superpowers/plans/2026-12-28-productions-and-judges.md).
   **A better message is a claim about every other failure too.** An unclosed `(` was to be

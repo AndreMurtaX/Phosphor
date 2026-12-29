@@ -41,7 +41,8 @@ procedure RegisterForEach(Reg: TPhosphorRegistry);
 implementation
 
 type
-  { What: 0 a Double, 1 an int, 2 a handle; -1 - length for a string, whose Bits is
+  { What: 0 a Double, 1 an int, 2 a handle, 3 a handle of 0 with what the call that
+    failed left in Int (PhosphorGameLib, Nothing); -1 - length for a string, whose Bits is
     then where its text starts, counted from the string's first byte. }
   TEntry = record
     What: Int64;
@@ -57,7 +58,9 @@ begin
   Result.Bits := 0;
   case V.Kind of
     vkInt:    begin Result.What := 1; Result.Bits := V.Int; end;
-    vkHandle: begin Result.What := 2; Result.Bits := V.Hnd; end;
+    vkHandle:
+      if (V.Hnd = 0) and (V.Int <> 0) then begin Result.What := 3; Result.Bits := V.Int; end
+      else begin Result.What := 2; Result.Bits := V.Hnd; end;
     vkString: Result.What := -1 - Int64(Length(V.Str));
   else
     Result.What := 0;
@@ -171,9 +174,10 @@ begin
     end;
     1: Result := ValInt(e.Bits);
     2: Result := ValHandle(e.Bits);
+    3: begin Result := ValHandle(0); Result.Int := e.Bits; end;
   else
     // Compared by subtraction: a forged length near the end of the range cannot wrap.
-    if e.What > 2 then begin Err := NotItems(); Exit; end;
+    if e.What > 3 then begin Err := NotItems(); Exit; end;
     len := -1 - e.What;
     if (e.Bits < 0) or (e.Bits > Length(Args[0].Str)) or (len > Length(Args[0].Str) - e.Bits) then
     begin

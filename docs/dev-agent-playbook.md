@@ -1553,6 +1553,11 @@ the sweep above. Verify before fixing, as with everything on this page.
   **Sweep the boundary, not only the inside.** Collisions had been compared with 4,000 random
   pairs, and random pairs never just touch: turned by 180 degrees, the sine of pi put squares
   side by side in each other. The answer at the edge is a cell of the grid of its own.
+  **What three better estimates did not cure, no estimate will.** The price of a frame was
+  too low at one end or too high at the other in rounds 1 to 4. Asking the clock between
+  drawings, by their size, needs no price that is right, only one that is not too low.
+  **A mark on a value is lost by whatever takes the value apart**: `for each` rebuilt a
+  handle from its number and dropped the reason beside it. Grep for `ValHandle(`.
   **A price per thing is wrong when the thing has a size.** Every sprite was charged the same,
   and ten of 16,380 pixels a side ran 48 s under a limit of 20. A limit is tested with the
   largest things the page allows, not with many small ones.

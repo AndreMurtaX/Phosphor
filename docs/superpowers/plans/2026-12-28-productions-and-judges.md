@@ -66,4 +66,12 @@ and no wrong collision was found in round 3.
 
 All four are corrected on the branch `games-1`, each with a test that fails without its
 correction, except the names of `pack`, checked by hand. **No judge has seen these
-corrections.** The owner decides: merge, or a fourth round.
+corrections.**
+
+**Round 4, asked for by the owner: not a pass.** Three faults, none of them a blocker. Full
+circles larger than the game ran a save to 56 s of its 20; 100,000 small boxes that take 15 ms
+were refused with 400 ms left; `for each` lost the reason a missing picture leaves in a list.
+The first two had been answered three times by better prices, and each price was wrong at one
+end or the other. There are no prices now: the clock is asked before each large drawing, and
+a run ends late by one drawing at the most. Each correction was seen to fail its test when
+taken away. No judge has seen them.

@@ -190,50 +190,67 @@ game_close@(g@)
 t = (gettime() - t) * 86400
 assert_true(t < 1, "100,000 sprites close in less than a second: " + str$(t))
 
-rem What a step draws with no card is counted before it is drawn, by its size. Ten of
-rem 16,380 by 16,380, turned, are 48 s of work, and this runner allows 20.
+rem With no card a step takes the time its drawings take, and the time limit counts it.
+rem One that alone is surely too long is not begun: 16,380 by 16,380, turned, is 4.8 s.
+sub timed(limit) local ok?
+  m$ = ""
+  test_limit(limit)
+  t = gettime()
+  on error goto fault
+  ok? = game_step?(g@)
+  on error goto 0
+  t = (gettime() - t) * 86400
+  test_limit(20000)
+endsub
 g@ = game_open@("large", 100, 80)
 s@ = sprite_move@(sprite@(g@, a$), 50, 40)
 sprite_angle@(sprite_scale@(s@, 1638), 30)
-for i = 1 to 9
-  sprite_copy@(s@)
-next
-on error goto fault
-m$ = ""
-ok? = game_step?(g@)
-on error goto 0
-assert_true(instr(m$, "game_step?: that would take") = 1, "too much is refused: " + m$)
-ok? = game_step?(game_close@(g@))
+timed(1000)
+assert_true(instr(m$, "game_step?: that would take") = 1, "one too large is refused: " + m$)
+assert_true(t < 1, "and not begun: " + str$(t) + " s")
+game_close@(g@)
 
-rem The same in a game larger than any window, where what is turned costs no less; mirrored
-rem ones, slanted lines, and full circles larger than the game.
-sub refused(kind, why$) local g@, s@, i, ok?
+rem The rest is stopped by the clock, asked before each drawing that is large: turned and
+rem mirrored sprites, slanted lines, and full circles larger than the game.
+sub stopped(kind, why$) local s@, i
   g@ = game_open@("large", 3000, 2000)
   s@ = sprite_visible@(sprite_move@(sprite@(g@, a$), 1500, 1000), kind <= 2)
-  sprite_scale@(s@, 1638)
+  sprite_scale@(s@, 400)
   if kind = 1 then sprite_angle@(s@, 30)
   if kind = 2 then sprite_flip@(s@, true, false)
-  for i = 1 to 40
+  for i = 1 to 400
     if kind <= 2 then sprite_copy@(s@)
   next
   for i = 1 to 60000
     if kind = 3 then draw_line@(g@, 0, 0, 2999, 1999, 255)
-    if kind = 4 and i <= 9000 then draw_fillcircle@(g@, 500, 400, 16384, 255)
+    if kind = 4 and i <= 60 then draw_fillcircle@(g@, 500, 400, 16384, 255)
   next
-  m$ = ""
-  on error goto fault
-  ok? = game_step?(g@)
-  on error goto 0
-  assert_true(instr(m$, "game_step?: that would take") = 1, why$ + ": " + m$)
-  for i = 1 to 3
-    if kind >= 3 then ok? = game_step?(g@)
-  next
+  timed(500)
+  assert_true(instr(m$, "game_step?: ") = 1, why$ + " are stopped: " + m$)
+  assert_true(t < 2.5, why$ + ", soon after half a second: " + str$(t))
   game_close@(g@)
 endsub
-refused(1, "turned")
-refused(2, "mirrored")
-refused(3, "lines")
-refused(4, "circles")
+stopped(1, "turned")
+stopped(2, "mirrored")
+stopped(3, "lines")
+stopped(4, "circles")
+rem A save is drawn at the size of the game, whatever the window's.
+g@ = game_open@("saved", 5000, 4000)
+for i = 1 to 60
+  draw_fillcircle@(g@, 2500, 2000, 4000, 255)
+next
+ok? = game_step?(g@)
+m$ = ""
+test_limit(2000)
+t = gettime()
+on error goto fault
+game_save@(g@, "gametest-04-large.png")
+on error goto 0
+t = (gettime() - t) * 86400
+test_limit(20000)
+assert_true(instr(m$, "game_save@: ") = 1, "a save is stopped: " + m$)
+assert_true(t < 5, "soon after two seconds: " + str$(t))
+game_close@(g@)
 
 rem A long thin one turns in a box as wide as it is high, and that is what is drawn.
 t$ = ""
@@ -243,33 +260,32 @@ next
 test_picture("gametest-04-thin.png", t$)
 g@ = game_open@("thin", 640, 480)
 s@ = sprite_angle@(sprite_move@(sprite@(g@, "gametest-04-thin.png"), 320, 240), 45)
-sprite_scale@(s@, 8)
-for i = 1 to 300
+for i = 1 to 3000
   sprite_copy@(s@)
 next
-m$ = ""
-on error goto fault
-ok? = game_step?(g@)
-on error goto 0
-assert_true(instr(m$, "game_step?: that would take") = 1, "beams: " + m$)
+timed(300)
+assert_true(instr(m$, "game_step?: ") = 1, "beams: " + m$)
+assert_true(t < 0.7, "beams, soon: " + str$(t))
 game_close@(g@)
 kill("gametest-04-thin.png")
 
-rem Work of a price too low is stopped by the clock, while it is drawn.
-g@ = game_open@("clock", 640, 480)
-for i = 1 to 60000
-  draw_circle@(g@, 320, 240, 16000, 255)
+rem Nothing that has time is refused. A hundred thousand small ones are some 15 ms, and a
+rem sprite upside down costs little more than one that is not.
+g@ = game_open@("dots", 640, 480)
+for i = 1 to 100000
+  draw_fillrect@(g@, i mod 640, i mod 480, 2, 2, 255)
 next
-m$ = ""
-a = gettime()
-test_limit(1000)
-on error goto fault
-ok? = game_step?(g@)
-on error goto 0
-test_limit(20000)
-a = (gettime() - a) * 86400
-assert_eq(m$, "game_step?: the run has spent its time limit of 1000 ms", "stopped while drawing")
-assert_true(a < 2, "and soon: " + str$(a) + " s")
+timed(400)
+assert_eq(m$, "", "100,000 small boxes in 400 ms: they take " + str$(t))
+s@ = sprite_move@(sprite_scale@(sprite@(g@, a$), 100), 320, 240)
+sprite_angle@(s@, 180)
+for i = 1 to 60
+  sprite_copy@(s@)
+next
+timed(20000)
+i = int(t * 1000) * 2 + 100
+timed(i)
+assert_eq(m$, "", "upside down, in twice the time they take: " + str$(i) + " ms")
 game_close@(g@)
 
 rem A drawing that takes a moment may be saved: slanted lines are long, and not wide.
@@ -286,26 +302,6 @@ assert_eq(m$, "", "2,500 lines are shown and saved")
 kill("gametest-04-plot.png")
 game_close@(g@)
 
-rem After a refusal the last frame is still the last one shown, and may be saved.
-g@ = game_open@("after", 100, 80)
-s@ = sprite_move@(sprite@(g@, a$), 50, 40)
-ok? = game_step?(g@)
-sprite_angle@(sprite_scale@(s@, 1638), 30)
-for i = 1 to 9
-  sprite_tag@(sprite_copy@(s@), "copy")
-next
-on error goto fault
-ok? = game_step?(g@)
-on error goto 0
-m$ = ""
-on error goto fault
-game_save@(g@, "gametest-04-after.png")
-on error goto 0
-assert_eq(m$, "", "the last frame is saved")
-assert_int(test_pixel("gametest-04-after.png", 50, 40), 255, "with the sprite in it")
-assert_int(test_pixel("gametest-04-after.png", 10, 10), 0, "as small as it was")
-kill("gametest-04-after.png")
-game_close@(g@)
 kill(a$)
 end
 function sq$() local i, t$

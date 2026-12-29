@@ -428,8 +428,8 @@ end;
 function TPhosphorCompiler.CloserMissing(AKind: TTokenKind): Boolean;
 var opener: TToken;
 begin
-  Result := FLex.UnclosedBehind(opener) and (opener.Line <> FLex.Cur().Line) and
-            not FLex.Cur().Stray;
+  Result := FLex.UnclosedBehind(opener) and not FLex.Cur().Stray and
+            ((opener.Line <> FLex.Cur().Line) or FLex.AtFileEnd());
   if not Result then Exit;
   case AKind of
     tkRParen:   Result := opener.Kind = tkLParen;
@@ -444,14 +444,19 @@ end;
 { The same, where what is wanted is a value or a name and not the closer: after
   `max(1,` a `]` that closes something further out says the '(' never was, and so does
   the end of an included file, and whatever a parameter list runs into (AAnything) but
-  another opener, which is its own mistake. }
+  another opener, which is its own mistake. In a brace a line may end anywhere, so there
+  the end of one says nothing of the brace: `"b": 2 +` is about its own `+`. }
 function TPhosphorCompiler.RanIntoCloser(AAnything: Boolean): Boolean;
 var opener: TToken;
 begin
-  Result := (AAnything or (FLex.Cur().Kind in [tkRParen, tkRBracket, tkRBrace, tkEOL, tkEOF])) and
-            not (FLex.Cur().Kind in [tkLParen, tkLBracket, tkLBrace]) and
-            FLex.UnclosedBehind(opener) and (opener.Line <> FLex.Cur().Line) and
-            not FLex.Cur().Stray;
+  Result := FLex.UnclosedBehind(opener) and not FLex.Cur().Stray;
+  if not Result then Exit;
+  if FLex.AtFileEnd() then
+    Result := opener.Kind <> tkLBrace
+  else
+    Result := (AAnything or (FLex.Cur().Kind in [tkRParen, tkRBracket, tkRBrace])) and
+              not (FLex.Cur().Kind in [tkLParen, tkLBracket, tkLBrace]) and
+              (opener.Line <> FLex.Cur().Line);
   if Result then FailUnclosed(opener);
 end;
 
@@ -1629,7 +1634,7 @@ begin
   FLex.Advance();
   if not TypeCloses() then
   begin
-    if FLex.AtLastEnd() and FLex.UnclosedBehind(opener) then FailUnclosed(opener)
+    if FLex.AtFileEnd() and FLex.UnclosedBehind(opener) then FailUnclosed(opener)
     else FailUnterminated('type', ['endtype'], ln);
     Exit;
   end;
@@ -2508,8 +2513,8 @@ begin
   FLex.Advance();
   if not IsKeyword('in') then
   begin
-    if FLex.Cur().Kind in [tkDot, tkLBracket] then Fail('FOR EACH' + ONLY_A_VARIABLE, ln)
-    else if vname = 'in' then Fail('expected a loop variable after ''for each''', FLex.Cur().Line)
+    if vname = 'in' then Fail('expected a loop variable after ''for each''', FLex.Cur().Line)
+    else if FLex.Cur().Kind in [tkDot, tkLBracket] then Fail('FOR EACH' + ONLY_A_VARIABLE, ln)
     else Fail('expected ''in'' after ''for each ' + vname + '''', FLex.Cur().Line);
     Exit;
   end;

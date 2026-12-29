@@ -130,11 +130,16 @@ check('repl: an included file left open is an error, not a wait for more lines',
 # A bracket open where an included file ends is named there, on the line it is on: what
 # follows in the main file is not its closer.
 for tail in ('max(1,', 'max(', '(1 +', 'max(1,2', '(1 + abs('):
-    write('app/open.bas', 'println 1\nx = ' + tail + '\n')
-    write('app/opener.bas', 'include "open.bas"\nprintln 2\n')
-    rc, out, err = run('run', os.path.join(WORK, 'app', 'opener.bas'))
-    check('a bracket open at the end of an included file: ' + tail,
-          rc != 0 and "open.bas:2: '('" in err and 'without a matching' in err, repr((rc, err)))
+    for end in ('\n', ''):
+        write('app/open.bas', 'println 1\nx = ' + tail + end)
+        write('app/opener.bas', 'include "open.bas"\nprintln 2\n')
+        rc, out, err = run('run', os.path.join(WORK, 'app', 'opener.bas'))
+        check('a bracket open at the end of an included file: ' + tail + repr(end),
+              rc != 0 and "open.bas:2: '('" in err and 'without a matching' in err, repr((rc, err)))
+write('app/open.bas', 'println 1\ntype p\n a@ = {"k": 1,\n')
+rc, out, err = run('run', os.path.join(WORK, 'app', 'opener.bas'))
+check('a brace open in a default, at the end of an included file',
+      rc != 0 and "open.bas:3: '{'" in err, repr((rc, err)))
 
 
 # --- the terminal debugger ------------------------------------------------------------

@@ -89,6 +89,7 @@ type
     procedure Insert(ASource: TLexer; ALineBase: Integer);
     function AtEnd: Boolean;
     function AtLastEnd: Boolean;     // AtEnd, or at the line break just before it
+    function  AtFileEnd: Boolean;         // nothing is left of this file, included or not
     function LastLine: Integer;
     { The innermost bracket open at the cursor, when its own closer never comes. }
     function UnclosedBehind(out AOpener: TToken): Boolean;
@@ -784,6 +785,12 @@ end;
 function TLexer.AtLastEnd: Boolean;
 begin
   Result := (FIndex >= FCount - 2) and (Cur().Kind in [tkEOL, tkEOF]);
+end;
+
+function TLexer.AtFileEnd: Boolean;
+begin
+  Result := (Cur().Kind = tkEOF) or
+            ((Cur().Kind = tkEOL) and (FIndex + 1 < FCount) and (FTokens[FIndex + 1].Kind = tkEOF));
 end;
 
 function TLexer.LastLine: Integer;

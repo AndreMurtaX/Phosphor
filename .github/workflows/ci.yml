@@ -42,7 +42,7 @@ jobs:
           cd "$RUNNER_TEMP/debs"
           for f in fpc-laz_3.2.2-210709_amd64.deb fpc-src_3.2.2-210709_amd64.deb \
                    lazarus-project_4.8.0-0_amd64.deb; do
-            curl -fsSL --retry 5 --retry-delay 10 -o "$f" "$base/$f/download"
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$f" "$base/$f/download"
           done
           printf '%s\n' \
             '92000f2b831184e153aab0c910f8ae9240450e5c6d76dc189cf53116ee501d83  fpc-laz_3.2.2-210709_amd64.deb' \
@@ -139,7 +139,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $url = 'https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2064%20bits/Lazarus%204.8/lazarus-4.8-fpc-3.2.2-win64.exe/download'
           $exe = Join-Path $env:RUNNER_TEMP 'lazarus-4.8-fpc-3.2.2-win64.exe'
-          curl.exe -fsSL --retry 5 --retry-delay 10 -o $exe $url
+          curl.exe -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o $exe $url
           $md5 = (Get-FileHash -Algorithm MD5 $exe).Hash.ToLower()
           if ($md5 -ne 'eb7e75999b6370d4ef9bba1ac407d6c9') { throw "lazarus installer MD5 $md5 is not the published one" }
           Start-Process -Wait -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\lazarus'
@@ -152,7 +152,7 @@ jobs:
           $dlls = Join-Path $env:RUNNER_TEMP 'dlls'
           New-Item -ItemType Directory -Force $dlls | Out-Null
           $zip = Join-Path $env:RUNNER_TEMP 'sqlite.zip'
-          curl.exe -fsSL --retry 5 --retry-delay 10 -o $zip 'https://www.sqlite.org/2026/sqlite-dll-win-x64-3540000.zip'
+          curl.exe -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o $zip 'https://www.sqlite.org/2026/sqlite-dll-win-x64-3540000.zip'
           $sha3 = python -c "import hashlib,sys; print(hashlib.sha3_256(open(sys.argv[1],'rb').read()).hexdigest())" $zip
           if ($sha3 -ne 'f5fb500c73a3afd89976386bb8e4fdc8b5b65c052e187fb1ada1f5de034cd45b') { throw "sqlite zip SHA3-256 $sha3 is not the published one" }
           Expand-Archive $zip -DestinationPath $dlls
@@ -262,90 +262,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-logs
-          path: ci-*.log
-
-  # THE MAC (2026-12-28), Apple silicon: Lazarus 4.8 for Cocoa and the released
-  # FPC 3.2.4, checked against the MD5 SourceForge publishes. NOT the 3.2.4rc1 on
-  # Lazarus's own page: Apple's linker stops on what it writes for this program
-  # ("Malformed method list", the first run of this job).
-  # SQLite is the system's. `bash` here is the 3.2 macOS ships, as on anybody's Mac.
-  macos:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Toolchain -- Lazarus 4.8 for macOS and its FPC 3.2.4
-        run: |
-          set -euo pipefail
-          base='https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%204.8'
-          cd "$RUNNER_TEMP"
-          fpc='https://sourceforge.net/projects/freepascal/files/Mac%20OS%20X/3.2.4'
-          curl -fsSL --retry 5 --retry-delay 10 -o fpc-3.2.4.intelarm64-macosx.dmg "$fpc/fpc-3.2.4.intelarm64-macosx.dmg/download"
-          curl -fsSL --retry 5 --retry-delay 10 -o lazarus-darwin-aarch64-4.8.zip "$base/lazarus-darwin-aarch64-4.8.zip/download"
-          [ "$(md5 -q fpc-3.2.4.intelarm64-macosx.dmg)" = 8d4e9902df583a1da153726447c6eac2 ]
-          [ "$(md5 -q lazarus-darwin-aarch64-4.8.zip)" = cbae6277b656739f5846d363a9220d6b ]
-          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/fpc" fpc-3.2.4.intelarm64-macosx.dmg
-          sudo installer -pkg "$(ls -d "$RUNNER_TEMP"/fpc/*.*pkg | head -1)" -target /
-          mkdir lazarus-zip && unzip -q lazarus-darwin-aarch64-4.8.zip -d lazarus-zip
-          units="$(find "$RUNNER_TEMP/lazarus-zip" -type d -path '*lcl/units/aarch64-darwin' | head -1)"
-          [ -n "$units" ] || { echo "FAIL  no LCL units for aarch64-darwin in the archive"; find lazarus-zip -maxdepth 3; exit 1; }
-          echo "LAZARUSDIR=${units%/lcl/units/aarch64-darwin}" | tee -a "$GITHUB_ENV"
-          fpc -iV
-
-      - name: build
-        run: |
-          bash scripts/build.sh 2>&1 | tee ci-build.log
-          exit "${PIPESTATUS[0]}"
-      - name: test-suite
-        if: success() || failure()
-        run: |
-          bash scripts/test-suite.sh 2>&1 | tee ci-test-suite.log
-          exit "${PIPESTATUS[0]}"
-      - name: test-suite -ProveFailure
-        if: success() || failure()
-        run: |
-          bash scripts/test-suite.sh -ProveFailure 2>&1 | tee ci-prove.log
-          exit "${PIPESTATUS[0]}"
-      - name: test-classic
-        if: success() || failure()
-        run: |
-          bash scripts/test-classic.sh 2>&1 | tee ci-test-classic.log
-          exit "${PIPESTATUS[0]}"
-      - name: test-examples
-        if: success() || failure()
-        run: |
-          bash scripts/test-examples.sh 2>&1 | tee ci-test-examples.log
-          exit "${PIPESTATUS[0]}"
-      - name: test-packages
-        if: success() || failure()
-        run: |
-          bash scripts/test-packages.sh 2>&1 | tee ci-test-packages.log
-          exit "${PIPESTATUS[0]}"
-      - name: test-gui
-        if: success() || failure()
-        run: |
-          bash scripts/test-gui.sh 2>&1 | tee ci-test-gui.log
-          exit "${PIPESTATUS[0]}"
-      - name: test
-        if: success() || failure()
-        run: |
-          bash scripts/test.sh 2>&1 | tee ci-test.log
-          exit "${PIPESTATUS[0]}"
-
-      - name: nothing was skipped
-        if: success() || failure()
-        run: |
-          allowed=':SKIP  V:a re-shown console \(Windows only'
-          if grep -HE '^SKIP|SKIPPED' ci-*.log | grep -vE "$allowed"; then
-            echo "FAIL  a runner skipped work on the machine that exists to run all of it"
-            exit 1
-          fi
-          echo "PASS  nothing skipped but the Windows-only case"
-
-      - name: keep the logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-logs
           path: ci-*.log

@@ -1,0 +1,106 @@
+# The macOS job, in a workflow of its own (2026-12-28). GitHub's Apple silicon
+# machines are few: a run can wait fifteen minutes, find none and be cancelled,
+# and inside ci.yml that turned the whole of ci red and closed the release gate.
+# Here it says only what it knows. The Mac mini's runs are the ones that decide.
+name: macos
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # THE MAC (2026-12-28), Apple silicon: Lazarus 4.8 for Cocoa and the released
+  # FPC 3.2.4, checked against the MD5 SourceForge publishes. NOT the 3.2.4rc1 on
+  # Lazarus's own page: Apple's linker stops on what it writes for this program
+  # ("Malformed method list", the first run of this job).
+  # SQLite is the system's. `bash` here is the 3.2 macOS ships, as on anybody's Mac.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain -- Lazarus 4.8 for macOS and its FPC 3.2.4
+        run: |
+          set -euo pipefail
+          base='https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%204.8'
+          cd "$RUNNER_TEMP"
+          fpc='https://sourceforge.net/projects/freepascal/files/Mac%20OS%20X/3.2.4'
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o fpc-3.2.4.intelarm64-macosx.dmg "$fpc/fpc-3.2.4.intelarm64-macosx.dmg/download"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o lazarus-darwin-aarch64-4.8.zip "$base/lazarus-darwin-aarch64-4.8.zip/download"
+          [ "$(md5 -q fpc-3.2.4.intelarm64-macosx.dmg)" = 8d4e9902df583a1da153726447c6eac2 ]
+          [ "$(md5 -q lazarus-darwin-aarch64-4.8.zip)" = cbae6277b656739f5846d363a9220d6b ]
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/fpc" fpc-3.2.4.intelarm64-macosx.dmg
+          sudo installer -pkg "$(ls -d "$RUNNER_TEMP"/fpc/*.*pkg | head -1)" -target /
+          mkdir lazarus-zip && unzip -q lazarus-darwin-aarch64-4.8.zip -d lazarus-zip
+          units="$(find "$RUNNER_TEMP/lazarus-zip" -type d -path '*lcl/units/aarch64-darwin' | head -1)"
+          [ -n "$units" ] || { echo "FAIL  no LCL units for aarch64-darwin in the archive"; find lazarus-zip -maxdepth 3; exit 1; }
+          # The LCL in the archive was compiled by FPC 3.2.4rc1, and the released
+          # compiler refuses it ("Can't find unit Forms"): compile it again.
+          laz="${units%/lcl/units/aarch64-darwin}"
+          "$laz/lazbuild" --build-all --recursive --ws=cocoa --lazarusdir="$laz" \
+            --pcp="$RUNNER_TEMP/lazarus-pcp" --compiler="$(command -v fpc)" \
+            "$laz/lcl/interfaces/lcl.lpk" > lcl-build.log 2>&1 || { tail -40 lcl-build.log; exit 1; }
+          echo "LAZARUSDIR=$laz" | tee -a "$GITHUB_ENV"
+          fpc -iV
+
+      - name: build
+        run: |
+          bash scripts/build.sh 2>&1 | tee ci-build.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-suite
+        if: success() || failure()
+        run: |
+          bash scripts/test-suite.sh 2>&1 | tee ci-test-suite.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-suite -ProveFailure
+        if: success() || failure()
+        run: |
+          bash scripts/test-suite.sh -ProveFailure 2>&1 | tee ci-prove.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-classic
+        if: success() || failure()
+        run: |
+          bash scripts/test-classic.sh 2>&1 | tee ci-test-classic.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-examples
+        if: success() || failure()
+        run: |
+          bash scripts/test-examples.sh 2>&1 | tee ci-test-examples.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-packages
+        if: success() || failure()
+        run: |
+          bash scripts/test-packages.sh 2>&1 | tee ci-test-packages.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-gui
+        if: success() || failure()
+        run: |
+          bash scripts/test-gui.sh 2>&1 | tee ci-test-gui.log
+          exit "${PIPESTATUS[0]}"
+      - name: test
+        if: success() || failure()
+        run: |
+          bash scripts/test.sh 2>&1 | tee ci-test.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: nothing was skipped
+        if: success() || failure()
+        run: |
+          allowed=':SKIP  V:a re-shown console \(Windows only'
+          if grep -HE '^SKIP|SKIPPED' ci-*.log | grep -vE "$allowed"; then
+            echo "FAIL  a runner skipped work on the machine that exists to run all of it"
+            exit 1
+          fi
+          echo "PASS  nothing skipped but the Windows-only case"
+
+      - name: keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-logs
+          path: ci-*.log

@@ -328,7 +328,8 @@ goes faster than 480 pixels a second leaves its dots apart.
 From there a particle is at its place + speed × age + pull × age² / 2.
 
 **Too many is not an error.** A game has 100,000 particles at most; those that would be more are not born.
-What they draw is theirs alone: `rnd` gives a game what it gave without them.
+Of a flow the youngest have the room there is.
+Their random numbers are their own: `rnd` gives a game what it gave without them.
 
 Those of rain are long and thin, so they need a picture. This one is 2 by 10, white:
 

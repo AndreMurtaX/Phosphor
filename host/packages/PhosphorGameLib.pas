@@ -88,6 +88,9 @@ procedure RegisterGameFuncs(Reg: TPhosphorRegistry);
 { How large the window of a game of AWidth by AHeight begins on a screen. }
 procedure GameWindowSize(AWidth, AHeight, AScreenW, AScreenH: Integer; out AWinW, AWinH: Integer);
 
+{ game_save@ of a window ATimes the game: what a test sees of a larger one. }
+function GameSaveTimes(const A: array of TValue; ATimes: Integer; out E: TPhosphorError): TValue;
+
 implementation
 
 const
@@ -249,18 +252,19 @@ type
     Blend: TBlend;
     Paused: Boolean;
     Seed: QWord;
+    Born: Int64;                    // so many so far, also those there was no room for
     Items: array of TParticle;
     Count: Integer;
     destructor Destroy; override;
     procedure Grow(ASeconds: Double);
     procedure Give(ASeconds: Double);
-    procedure Throw(AMany: Integer; AFirstAge, ABetween: Double);
+    procedure Throw(AMany: Int64; AYoungest, ABetween: Double);
     procedure Show;
   end;
 
   TDrawn = record
     Picture: TGamePicture;
-    Soft: Boolean;                  // smooth whatever game_smooth@ says
+    Soft: Boolean;                  // the dot: Play knows how large, and picks one
     Src, Dst: TSdlFRect;
     Angle: Double;
     Flip: LongInt;
@@ -334,9 +338,11 @@ type
     function RepeatedInSight: Int64;
     procedure PlaceMap(AMap: TTileMap);
     procedure ComposeMaps;
+    function SourceAt(ALayer, ASerial: Int64): Integer;
     procedure MoveParticles;
     procedure Compose;
-    function Play(const AWhat: String; AInWindow: Boolean; var E: TPhosphorError): Boolean;
+    function WindowTimes: Double;
+    function Play(const AWhat: String; ATimes: Double; var E: TPhosphorError): Boolean;
     function InPlace(ASprite: TSprite; out AX, AY, AWide, AHigh: Double): Boolean;
     procedure ReadInput;
   end;
@@ -1013,7 +1019,7 @@ destructor TParticles.Destroy;
 begin
   if Game <> nil then
   begin
-    Game.Sources.Remove(Self);
+    Game.Sources.Delete(Game.SourceAt(Layer, Serial));
     Game.Particles := Game.Particles - Count;
   end;
   if Picture <> nil then Release(Picture);
@@ -1037,60 +1043,87 @@ begin
   end;
   Game.Particles := Game.Particles - (Count - n);
   Count := n;
-  if n = 0 then Items := nil;
+  { A great burst that is over gives back what it held. }
+  if n = 0 then Items := nil
+  else if Length(Items) > n * 4 + 64 then SetLength(Items, n + n div 2);
 end;
 
 { What has flowed in the last so many seconds, each as old as it is by now. }
 procedure TParticles.Give(ASeconds: Double);
 var
-  came, first: Double;
+  came: Double;
 begin
   if Paused or (Flow <= 0) then Exit;
-  first := (1 - Owed) / Flow;                        // how long it was until the first
   came := Owed + ASeconds * Flow;
   Owed := Frac(came);
-  if came >= 1 then Throw(Trunc(Min(came, MOST_PARTICLES)), ASeconds - first, 1 / Flow);
+  if came >= 1 then Throw(Trunc(came), Owed / Flow, 1 / Flow);
 end;
 
-{ So many more, as far as there is room, each younger than the one before by ABetween. }
-procedure TParticles.Throw(AMany: Integer; AFirstAge, ABetween: Double);
+{ The AIndex-th number, from 0 and never 1, that the ANumber-th particle of a source draws.
+  It is worked out from those two and not from the one before (splitmix64), so what is gone
+  before it is seen costs nothing and changes nothing. }
+function Drawn(ASeed: QWord; ANumber: Int64; AIndex: Integer): Double;
 var
-  i, k: Integer;
-  r: array[0..6] of Double;
+  z: QWord;
+begin
+  {$PUSH}{$Q-}{$R-}
+  z := ASeed + (QWord(ANumber) * 8 + QWord(AIndex) + 1) * QWord($9E3779B97F4A7C15);
+  z := (z xor (z shr 30)) * QWord($BF58476D1CE4E5B9);
+  z := (z xor (z shr 27)) * QWord($94D049BB133111EB);
+  z := z xor (z shr 31);
+  {$POP}
+  Result := (z shr 11) / 9007199254740992.0;         // 2^53
+end;
+
+{ So many more, the youngest of an age and each before it older by ABetween. Those whose life
+  is shorter than that were born and are gone, and take no room; where there is no room for
+  all the others, the youngest have it, which live the longest. }
+procedure TParticles.Throw(AMany: Int64; AYoungest, ABetween: Double);
+var
+  i, oldest: Int64;
+  room, alive: Integer;
   heading, pace: Double;
 
-  function Between(const APair: TPair; AShare: Double): Double;
+  function Between(const APair: TPair; AIndex: Integer): Double;
   begin
-    Result := APair.First + (APair.Last - APair.First) * AShare;
+    Result := APair.First + (APair.Last - APair.First) * Drawn(Seed, Born + AMany - 1 - i, AIndex);
   end;
 
 begin
-  AMany := Min(AMany, MOST_PARTICLES - Game.Particles);
-  if Length(Items) < Count + AMany then SetLength(Items, Count + AMany + (Count + AMany) div 2);
-  for i := 0 to AMany - 1 do
+  room := MOST_PARTICLES - Game.Particles;
+  alive := 0;
+  oldest := -1;
+  i := 0;
+  { From the youngest on, more than half of those looked at live, so this is never long. }
+  while (i < AMany) and (alive < room) and (AYoungest + i * ABetween < Life.Last) do
   begin
-    { Always as many numbers, so the n-th is the same whatever the settings are. }
-    for k := 0 to High(r) do
+    if AYoungest + i * ABetween < Between(Life, 0) then
     begin
-      Seed := Seed xor (Seed shl 13);
-      Seed := Seed xor (Seed shr 7);
-      Seed := Seed xor (Seed shl 17);
-      r[k] := (Seed shr 11) / 9007199254740992.0;  // 2^53: from 0, and never 1
+      Inc(alive);
+      oldest := i;
     end;
+    Inc(i);
+  end;
+  if Length(Items) < Count + alive then SetLength(Items, Count + alive + (Count + alive) div 2);
+  i := oldest + 1;
+  while i > 0 do
+  begin
+    Dec(i);
     with Items[Count] do
     begin
-      Age := Max(AFirstAge - i * ABetween, 0.0);
-      Life := Between(Self.Life, r[0]);
-      if Age >= Life then Continue;                  // born and gone within the step
-      pace := Between(Self.Speed, r[1]);
-      heading := DegToRad(Self.Way.First + (r[2] - 0.5) * Self.Way.Last);
+      Age := AYoungest + i * ABetween;
+      Life := Between(Self.Life, 0);
+      if Age >= Life then Continue;
+      pace := Between(Self.Speed, 1);
+      heading := DegToRad(Self.Way.First + (Drawn(Seed, Born + AMany - 1 - i, 2) - 0.5) * Self.Way.Last);
       SpeedX := Cos(heading) * pace;
       SpeedY := Sin(heading) * pace;
-      X := Self.X + (r[3] - 0.5) * AreaW;
-      Y := Self.Y + (r[4] - 0.5) * AreaH;
-      Spin := Between(Self.Spin, r[5]);
+      X := Self.X + (Drawn(Seed, Born + AMany - 1 - i, 3) - 0.5) * AreaW;
+      Y := Self.Y + (Drawn(Seed, Born + AMany - 1 - i, 4) - 0.5) * AreaH;
+      Spin := Between(Self.Spin, 5);
       Angle := 0;
-      if (Self.Spin.First <> 0) or (Self.Spin.Last <> 0) then Angle := r[6] * 360;
+      if (Self.Spin.First <> 0) or (Self.Spin.Last <> 0) then
+        Angle := Drawn(Seed, Born + AMany - 1 - i, 6) * 360;
       PullX := Pull.First;
       PullY := Pull.Last;
       Scale1 := Scale.First;
@@ -1103,12 +1136,13 @@ begin
     Inc(Count);
     Inc(Game.Particles);
   end;
+  Born := Born + AMany;
 end;
 
 { Into what the game shows, as sprites are. }
 procedure TParticles.Show;
 var
-  i, wide, high, dot: Integer;
+  i, wide, high: Integer;
   far, size, x1, y1, share: Double;
 
   function Part(A, B: Byte): LongWord;
@@ -1142,16 +1176,14 @@ begin
       Dst.y := y1 - Dst.h / 2;
       Picture := Self.Picture;
       Soft := Picture = nil;
-      if Soft then
+      if not Soft then
       begin
-        dot := 0;
-        while (dot < DOT_SIZES - 1) and (2 shl dot < Dst.w) do Inc(dot);
-        Picture := Game.Dots[dot];
+        Src.x := 0;
+        Src.y := 0;
+        Src.w := Picture.Width;
+        Src.h := Picture.Height;
+        Picture.Shown := Game.Step;
       end;
-      Src.x := 0;
-      Src.y := 0;
-      Src.w := Picture.Width;
-      Src.h := Picture.Height;
       { The dot is round: to turn it would only cost time. }
       Angle := 0;
       if not Soft then Angle := Items[i].Angle + Spin * Age;
@@ -1162,7 +1194,6 @@ begin
               Part(Byte(Tint1 shr 8), Byte(Tint2 shr 8)) shl 8 or
               Part(Byte(Tint1 shr 16), Byte(Tint2 shr 16)) shl 16;
       Layer := Self.Layer;
-      Picture.Shown := Game.Step;
       Inc(Game.ShownCount);
     end;
 end;
@@ -1170,6 +1201,22 @@ end;
 function ByMaking(A, B: Pointer): Integer;
 begin
   Result := CompareValue(TParticles(A).Serial, TParticles(B).Serial);
+end;
+
+{ Which of the sources, back to front, is the first not behind this place. }
+function TGame.SourceAt(ALayer, ASerial: Int64): Integer;
+var
+  past, middle: Integer;
+begin
+  Result := 0;
+  past := Sources.Count;
+  while Result < past do
+  begin
+    middle := (Result + past) div 2;
+    with TParticles(Sources[middle]) do
+      if (Layer < ALayer) or ((Layer = ALayer) and (Serial < ASerial)) then Result := middle + 1
+      else past := middle;
+  end;
 end;
 
 { First the dead go, of every source, and then what flows comes, the oldest source first. }
@@ -1530,16 +1577,25 @@ begin
   Result := (AWide * c + AHigh * si) * (AWide * si + AHigh * c);
 end;
 
+{ How many pixels of the window one of the game is wide. }
+function TGame.WindowTimes: Double;
+var
+  outw, outh: LongInt;
+begin
+  Result := 1;
+  if SDL_GetRenderOutputSize(Renderer, @outw, @outh) then Result := Min(outw / Width, outh / Height);
+end;
+
 { The last step's picture, onto whatever the renderer draws on now. False when the run's
   time is over. Nobody foretells here what a frame costs: three rounds of prices were
   wrong at one end or the other. The clock is asked before each drawing that is large and
   after so many small ones, so a run ends late by one drawing at the most, and one that
-  alone is surely longer than what is left is not begun. }
-function TGame.Play(const AWhat: String; AInWindow: Boolean; var E: TPhosphorError): Boolean;
+  alone is surely longer than what is left is not begun. ATimes: how many pixels one of the
+  game is wide there. The window may be larger than the game, or smaller. }
+function TGame.Play(const AWhat: String; ATimes: Double; var E: TPhosphorError): Boolean;
 var
   i: Integer;
   since, least, times: Double;
-  outw, outh: LongInt;
 
   { Before a drawing. APixels and ALeast: above, LOOK_EVERY and what follows it, in pixels
     of the game. }
@@ -1591,6 +1647,20 @@ var
   area, sure: Double;
   nextmap: Integer;
 
+  { The dot, as large as it is painted or the next larger: one that is stretched is not round. }
+  procedure PickDot(var ADrawn: TDrawn);
+  var
+    n: Integer;
+  begin
+    n := 0;
+    while (n < DOT_SIZES - 1) and (2 shl n < ADrawn.Dst.w * ATimes) do Inc(n);
+    ADrawn.Picture := Dots[n];
+    ADrawn.Src.x := 0;
+    ADrawn.Src.y := 0;
+    ADrawn.Src.w := Dots[n].Width;
+    ADrawn.Src.h := Dots[n].Height;
+  end;
+
   { The maps that are behind this sprite and not yet drawn. }
   function MapsBefore(ASprite: Integer): Boolean;
   begin
@@ -1611,10 +1681,7 @@ begin
   SDL_RenderClear(Renderer);
   since := 0;
   least := 0;
-  { The window may be larger than the game, or smaller, and is what is painted. }
-  times := 1;
-  if AInWindow and SDL_GetRenderOutputSize(Renderer, @outw, @outh) then
-    times := Sqr(Min(outw / Width, outh / Height));
+  times := Sqr(ATimes);
   nextmap := 0;
   for i := 0 to ShownCount - 1 do
   begin
@@ -1626,6 +1693,7 @@ begin
       if (Angle = 0) or (Frac(Angle / 90) = 0) then sure := 0 else sure := area * LEAST_TURNED;
       if not InTime((area + BoxOf(Dst.w, Dst.h, Angle)) * SPRITE_PIXEL, sure) then Exit(False);
     end;
+    if ShownSprites[i].Soft then PickDot(ShownSprites[i]);
     Stamp(Renderer, ShownSprites[i], ShownSmooth or ShownSprites[i].Soft);
   end;
   if not MapsBefore(ShownCount) then Exit(False);
@@ -2108,7 +2176,7 @@ begin
   try
     g.Sort();
     g.Compose();
-    if not g.Play('game_step?', True, E) then Exit;
+    if not g.Play('game_step?', g.WindowTimes(), E) then Exit;
     if not SDL_RenderPresent(g.Renderer) then SdlFailed('game_step?');
     now := SDL_GetTicksNS();
     g.Due := g.Due + FRAME_NS;
@@ -2311,7 +2379,7 @@ begin
   end;
 end;
 
-function f_save(const A: array of TValue; out E: TPhosphorError): TValue;
+function GameSaveTimes(const A: array of TValue; ATimes: Integer; out E: TPhosphorError): TValue;
 const
   WHAT = 'game_save@';
 var
@@ -2322,12 +2390,14 @@ var
   pix: TPicturePixels;
   png: RawByteString;
   fs: TFileStream;
-  y: Integer;
+  y, wide, high: Integer;
   traps: TSdlTraps;
 begin
   E := NoError();
   Result := GameSame(A[0]);
   if not GameOf(WHAT, A[0], g) then Exit;
+  wide := g.Width * ATimes;
+  high := g.Height * ATimes;
   path := PathOf(A[1].Str);
   if LowerCase(ExtractFileExt(path)) <> '.png' then
   begin
@@ -2340,30 +2410,32 @@ begin
     GameFail(GAME_ERR_FILE, WHAT + ': this program may not write "' + path + '"');
     Exit;
   end;
-  if not GamePictureFits(WHAT, g.Width, g.Height, E) then Exit;
-  pix := TPicturePixels.Create(g.Width, g.Height);
+  if not GamePictureFits(WHAT, wide, high, E) then Exit;
+  pix := TPicturePixels.Create(wide, high);
   try
     got := nil;
     rgba := nil;
     traps := SdlEnter();
     try
       target := SDL_CreateTexture(g.Renderer, SDL_PIXELFORMAT_RGBA32,
-                                  SDL_TEXTUREACCESS_TARGET, g.Width, g.Height);
+                                  SDL_TEXTUREACCESS_TARGET, wide, high);
       if target <> nil then
       begin
         SDL_SetRenderTarget(g.Renderer, target);
-        if g.Play(WHAT, False, E) then got := SDL_RenderReadPixels(g.Renderer, nil);
+        if ATimes > 1 then                             // the target's own, not the window's
+          SDL_SetRenderLogicalPresentation(g.Renderer, g.Width, g.Height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        if g.Play(WHAT, ATimes, E) then got := SDL_RenderReadPixels(g.Renderer, nil);
         SDL_SetRenderTarget(g.Renderer, nil);
         SDL_DestroyTexture(target);
       end;
       if got <> nil then rgba := SDL_ConvertSurface(got, SDL_PIXELFORMAT_RGBA32);
       if E.Code <> peNone then
-      else if (rgba = nil) or (rgba^.w <> g.Width) or (rgba^.h <> g.Height) then
+      else if (rgba = nil) or (rgba^.w <> wide) or (rgba^.h <> high) then
         SdlFailed(WHAT)
       else
-        for y := 0 to g.Height - 1 do
-          Move((PByte(rgba^.pixels) + Int64(y) * rgba^.pitch)^, pix.Data[Int64(y) * g.Width * 4],
-               g.Width * 4);
+        for y := 0 to high - 1 do
+          Move((PByte(rgba^.pixels) + Int64(y) * rgba^.pitch)^, pix.Data[Int64(y) * wide * 4],
+               wide * 4);
     finally
       if got <> nil then SDL_DestroySurface(got);
       SdlLeave(traps);
@@ -2386,6 +2458,11 @@ begin
   except
     on EStreamError do GameFail(GAME_ERR_FILE, WHAT + ': "' + path + '" cannot be written');
   end;
+end;
+
+function f_save(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := GameSaveTimes(A, 1, E);
 end;
 
 // --- sprites -----------------------------------------------------------------
@@ -3802,26 +3879,6 @@ begin
   Result.Last := ALast;
 end;
 
-{ Where it is drawn among the others. }
-procedure PlaceSource(ASource: TParticles);
-var
-  i: Integer;
-  o: TParticles;
-begin
-  with ASource.Game do
-  begin
-    Sources.Remove(ASource);
-    i := Sources.Count;
-    while i > 0 do
-    begin
-      o := TParticles(Sources[i - 1]);
-      if (o.Layer < ASource.Layer) or ((o.Layer = ASource.Layer) and (o.Serial < ASource.Serial)) then Break;
-      Dec(i);
-    end;
-    Sources.Insert(i, ASource);
-  end;
-end;
-
 { The dot, white, at one of its sizes: solid to half of its radius, and then ever less. }
 function DotOf(AGame: TGame; ASize: Integer): TGamePicture;
 var
@@ -3902,15 +3959,8 @@ begin
   p.Tint2 := $FFFFFF;
   p.ShareX := 1;
   p.ShareY := 1;
-  { Any number but 0 begins the row, and two that are near begin rows that are not. }
-  p.Seed := $9E3779B97F4A7C15 xor (QWord(g.SourcesMade) shl 32) xor QWord(g.SourcesMade);
-  for i := 1 to 8 do
-  begin
-    p.Seed := p.Seed xor (p.Seed shl 13);
-    p.Seed := p.Seed xor (p.Seed shr 7);
-    p.Seed := p.Seed xor (p.Seed shl 17);
-  end;
-  PlaceSource(p);
+  p.Seed := Trunc(Drawn(0, g.SourcesMade, 0) * 9007199254740992.0);
+  g.Sources.Insert(g.SourceAt(p.Layer, p.Serial), p);
   p.Hnd := RegisterHandle(p);
   Result := ValHandle(p.Hnd);
 end;
@@ -3973,7 +4023,7 @@ begin
   Result := GameSame(A[0]);
   if not SourceOf(WHAT, A[0], p) or not Many(WHAT, A[1], many_, E) then Exit;
   n := Trunc(Min(many_, MOST_PARTICLES - p.Game.Particles));
-  if (n > 0) and BudgetLinearOk(WHAT, n, MILLI_PER_PARTICLE, E) then p.Throw(n, 0, 0);
+  if BudgetLinearOk(WHAT, n, MILLI_PER_PARTICLE, E) then p.Throw(Trunc(many_), 0, 0);
 end;
 
 function f_partflow(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -4094,8 +4144,9 @@ begin
   Result := GameSame(A[0]);
   if not SourceOf('particles_layer@', A[0], p) or (p.Layer = ArgI64(A[1])) then Exit;
   if not BudgetLinearOk('particles_layer@', p.Game.Sources.Count, BudgetMilliCopy, E) then Exit;
+  p.Game.Sources.Delete(p.Game.SourceAt(p.Layer, p.Serial));
   p.Layer := ArgI64(A[1]);
-  PlaceSource(p);
+  p.Game.Sources.Insert(p.Game.SourceAt(p.Layer, p.Serial), p);
 end;
 
 function f_partcamera(const A: array of TValue; out E: TPhosphorError): TValue;

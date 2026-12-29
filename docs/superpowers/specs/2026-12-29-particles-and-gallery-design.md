@@ -84,7 +84,8 @@ those of sprites; a side of the area from 0 to 1,000,000. A scale goes from 0 to
 
 **The dot** is solid white to half of its radius, and from there fades evenly to nothing at its edge. At
 scale 1 it is 8 pixels of the game across, at 0.25 it is 2, at 6 it is 48, and it is as round and soft at
-every size. `game_smooth@` is for pictures, and not for it.
+every size, counted in the pixels of the window and not of the game: a game of 320 by 240 is often shown four
+times as large. `game_smooth@` is for pictures, and not for it.
 
 The rules, each said once:
 
@@ -125,12 +126,14 @@ The rules, each said once:
   drawn. A burst is born, and stands where it began until the pause ends.
 - **Too many is not an error**, in a call or in the game. A game has 100,000 at most, of all its sources;
   those that would be more are not born, and are not owed later. In a step first the dead go, of every
-  source, and then the flows give theirs, the source made first before the others. A burst takes the whole
-  part of its number.
+  source, and then the flows give theirs, the source made first before the others. Of a flow, those whose life
+  ended within the step they were born in are gone, and take no room; when there is no room for all the
+  others, the youngest have it. A burst takes the whole part of its number.
 - **Each source has numbers of its own**, begun from which source of the game it is, the first, the second.
   So `rnd` gives a game what it gave without them; two sources alike do not throw the same explosion; and
   what the n-th particle of a source draws (its share between least and most, its way, its place in the
-  area) is the same in every run, whatever the others do. Every particle takes as many numbers as any other,
+  area) is the same in every run, whatever the others do. Counted are all that were asked for, also those
+  that found no room or are gone before they are seen. Every particle takes as many numbers as any other,
   spinning or not. *When* what flows is born, and how far each has gone, follow the clock, which is never
   the same twice: a test asks `game_delta` and allows for it.
 - A picture stands upright unless it spins, whatever way it goes: a slanted raindrop is drawn slanted in its

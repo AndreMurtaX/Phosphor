@@ -242,6 +242,12 @@ begin
   end;
 end;
 
+{ test_larger@(g@, path$, times): game_save@ of a window so many times the game. }
+function f_larger(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  Result := GameSaveTimes(A, ArgI32(A[2]), E);
+end;
+
 { test_same?(path$, path2$): whether two files are the same bytes. }
 function f_same(const A: array of TValue; out E: TPhosphorError): TValue;
 var
@@ -353,6 +359,7 @@ procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
 begin
   Reg.Add('test_count:$nn', @f_count);
   Reg.Add('test_same?:$$', @f_same);
+  Reg.Add('test_larger@:@$n', @f_larger);
   Reg.Add('test_pad:?', @f_pad);
   Reg.Add('test_shake:', @f_shake);
   Reg.Add('test_limit:n', @f_limit);

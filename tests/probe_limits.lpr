@@ -3616,11 +3616,12 @@ begin
     string$ is 30000000 units and the parse SCAN + BYTE 2 * 30000004 = about
     60000008, leaving about 166M; a render is 30000004 * 0.32 = 9600002, so
     the eighth no longer reaches the line and the 18th does. Step-only, so it
-    is the budget that stops the render and not whichever clock reads first. }
+    is the budget that stops the render and not whichever clock reads first. What the
+    time measures is memory: 3038 ms on a shared runner whose loop was no slower. }
   CheckTimed('json_value$ reports a render the budget stopped',
              's$ = "[" + chr$(34) + string$(30000000, 97) + chr$(34) + "]"' + LF +
              'j@ = json_parse@(s$)' + LF + Loop(40, 'v$ = json_value$(j@)'),
-             1000000, 0, 'json_value$: ', 3000);
+             1000000, 0, 'json_value$: ', 6000);
   { rag_analyze$, now LINEAR (its dedup was quadratic) and priced by the query:
     40000 words "w1 w2 ..." are 268894 bytes (188894 digits, 40000 w's and a
     separator after each), at RagAnalyzeMilliPerByte 1000000 (round 8; it was

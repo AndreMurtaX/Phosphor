@@ -106,16 +106,17 @@ assert_int(sprite_frame(s@), 4, "at its end")
 sprite_play@(s@, 2, 4, 1000, false)
 assert_int(sprite_frame(s@), 2, "and at its beginning")
 
-rem 60 images a second are one for each step, and not one more or less.
+rem 60 images a second are one for each step: the image is the one its time asks for. A
+rem step is a sixtieth to the last bit or nearly, and nearly is not one image less.
 sprite_play@(s@, 1, 4, 60, true)
 n = 0
+t = 0
 for i = 1 to 60
-  was = sprite_frame(s@)
   ok? = game_step?(g@)
-  if game_delta(g@) < 0.0168 and sprite_frame(s@) = was then n = n + 1
+  t = t + game_delta(g@)
+  if sprite_frame(s@) <> int(t * 60 + 0.01) mod 4 + 1 then n = n + 1
 next
-rem A busy machine makes a step a little late and the next one short: a few may stay.
-assert_true(n <= 6, "no image stays for two steps: " + str$(n) + " of 60")
+assert_int(n, 0, "every image in its time")
 
 rem Edges that only touch, turned by whole quarters: the squares are where they were.
 rem s1 reaches from 45 to 55 across, s2 from 55 to 65.

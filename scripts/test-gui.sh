@@ -96,7 +96,7 @@ fi
 manifest="$(grep -vE '^[[:space:]]*#' "$gui/manifest.txt" | tr '\n' ' ')"
 allok=0
 # A game draws in memory here, and needs SDL in bin/ (scripts/get-sdl.sh).
-export SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=software
+export SDL_VIDEO_DRIVER=dummy SDL_RENDER_DRIVER=software
 "$exe" --sdl-check > /dev/null 2>&1 && sdl_here=1 || sdl_here=0
 for name in $manifest; do
   case "$name" in *_game_*)

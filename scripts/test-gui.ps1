@@ -151,7 +151,7 @@ foreach ($b in $onDisk) {
 }
 
 # A game draws in memory here, and needs SDL in bin\ (scripts\get-sdl.ps1).
-$env:SDL_VIDEO_DRIVER = 'offscreen'
+$env:SDL_VIDEO_DRIVER = 'dummy'
 $env:SDL_RENDER_DRIVER = 'software'
 cmd /c "`"$exe`" --sdl-check > NUL 2> NUL < NUL"
 $sdlHere = ($LASTEXITCODE -eq 0)

@@ -1530,6 +1530,8 @@ the sweep above. Verify before fixing, as with everything on this page.
   nowhere, so `game_open@` answered a game on a machine with no screen. It is refused
   unless the environment asked for that driver, which is how every test here runs: no
   window on anybody's desktop, and exact pixels.
+  SDL has two such drivers. `offscreen` opens a window on Windows and Linux and asks for
+  OpenGL on a Mac, which it has not; `dummy` works on all three.
   **A feature left out for want of a header is not an error anywhere.** SDL compiled on a
   machine without ALSA's, PulseAudio's and udev's headers builds, passes its tests and is
   silent on somebody else's. `scripts/get-sdl.sh` reads the configuration back and says what

@@ -1,6 +1,6 @@
 rem A game and the windows of one program (host/gui/libs/PhosphorGameGui.pas): each
 rem would read the other's events, so it is one or the other. The runner draws games in
-rem memory (SDL_VIDEO_DRIVER=offscreen) and skips this file where SDL is not in bin/.
+rem memory (SDL_VIDEO_DRIVER=dummy) and skips this file where SDL is not in bin/.
 
 assert_true(game_available?(), "SDL is here")
 ticks = 0

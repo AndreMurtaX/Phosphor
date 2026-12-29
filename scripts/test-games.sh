@@ -28,7 +28,7 @@ strict_build phosphorgametest "$FPC" -Mobjfpc -Scghi -O2 -vewn "-T$os" \
 [ -x "$exe" ] || { echo "phosphorgametest did not build"; exit 1; }
 echo "game runner built: $exe"; echo
 
-export SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=software
+export SDL_VIDEO_DRIVER=dummy SDL_RENDER_DRIVER=software
 out="$(mktemp)"; err="$(mktemp)"; bad=""
 trap 'code=$?; rm -f "$out" "$err" "$bad"; runner_ended $code' EXIT
 

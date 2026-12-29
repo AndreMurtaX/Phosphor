@@ -7,7 +7,7 @@
   frame, and a wait is priced against the step ceiling that host sets: six frames would
   spend it. This one has a clock instead. And these tests need keys nobody pressed.
 
-  IT SHOWS NOTHING. The runner sets SDL_VIDEO_DRIVER=offscreen and
+  IT SHOWS NOTHING. The runner sets SDL_VIDEO_DRIVER=dummy and
   SDL_RENDER_DRIVER=software: the same pixels on every machine, and no window on
   anybody's desktop.
 ******************************************************************************}

@@ -34,7 +34,7 @@ if (-not (Test-Path $exe)) { throw "phosphorgametest did not build (fpc exit $LA
 Write-Host "game runner built: $exe" -ForegroundColor DarkGray
 Write-Host ''
 
-$env:SDL_VIDEO_DRIVER = 'offscreen'
+$env:SDL_VIDEO_DRIVER = 'dummy'
 $env:SDL_RENDER_DRIVER = 'software'
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "phosphor-run-$PID"
 if (-not (Test-Path $tmp)) { New-Item -ItemType Directory -Path $tmp | Out-Null }

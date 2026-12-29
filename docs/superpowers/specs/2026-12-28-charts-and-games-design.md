@@ -162,7 +162,7 @@ What each failure means:
 
 And two things nobody had asked:
 
-- **SDL has a driver with no window** (`offscreen`, with the `software` renderer), on every
+- **SDL has a driver with no window** (`dummy`, with the `software` renderer), on every
   system and with no display. The game tests run on it: exact pixels, no window on
   anybody's desktop. It is also what SDL falls back to on a machine without a display,
   so `game_open@` refuses it there unless `SDL_VIDEO_DRIVER` asked for it.
@@ -319,7 +319,7 @@ tilemap_solid@(m@, tile, on)       sprite_hitsmap?(s@, m@)
 
 ## Proof
 
-- **Two ways to test without a person.** `SDL_VIDEO_DRIVER=offscreen` with
+- **Two ways to test without a person.** `SDL_VIDEO_DRIVER=dummy` with
   `SDL_RENDER_DRIVER=software` makes `game_open@` draw in memory: no window. (Planned as a
   switch of our own; SDL had one.) Test-only functions in the test host press keys
   and read pixels back.

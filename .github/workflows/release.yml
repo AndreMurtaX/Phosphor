@@ -95,7 +95,8 @@ jobs:
           mkdir -p "$d/docs"
           cp bin/phosphor bin/libSDL3.so.0 bin/libSDL3_ttf.so.0 bin/libSDL3_mixer.so.0 LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
-             docs/embedding.md docs/debugging.md "$d/docs/"
+             docs/embedding.md docs/debugging.md docs/try-it.md docs/game-tutorial.md "$d/docs/"
+          mkdir -p "$d/assets" && cp -r assets/icons "$d/assets/icons"
           cp -r docs/libraries "$d/docs/libraries"
           cp -r examples "$d/examples"
           tar -czf "$d.tar.gz" "$d"
@@ -155,7 +156,9 @@ jobs:
           Copy-Item bin\phosphor.exe, LICENSE, THIRD-PARTY.md, README.md, CHANGELOG.md $d
           Copy-Item (Join-Path $env:RUNNER_TEMP 'sqlite\sqlite3.dll') $d
           Copy-Item bin\SDL3.dll, bin\SDL3_ttf.dll, bin\SDL3_mixer.dll $d
-          Copy-Item docs\getting-started.md, docs\language-reference.md, docs\function-reference.md, docs\embedding.md, docs\debugging.md "$d\docs"
+          Copy-Item docs\getting-started.md, docs\language-reference.md, docs\function-reference.md, docs\embedding.md, docs\debugging.md, docs\try-it.md, docs\game-tutorial.md "$d\docs"
+          New-Item -ItemType Directory -Force "$d\assets" | Out-Null
+          Copy-Item assets\icons "$d\assets\icons" -Recurse
           Copy-Item docs\libraries "$d\docs\libraries" -Recurse
           Copy-Item examples "$d\examples" -Recurse
           Compress-Archive -Path $d -DestinationPath "$d.zip"
@@ -215,7 +218,8 @@ jobs:
           # ditto keeps the links a framework is made of, and its signature.
           for l in SDL3 SDL3_ttf SDL3_mixer; do ditto "bin/$l.framework" "$d/$l.framework"; done
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
-             docs/embedding.md docs/debugging.md "$d/docs/"
+             docs/embedding.md docs/debugging.md docs/try-it.md docs/game-tutorial.md "$d/docs/"
+          mkdir -p "$d/assets" && cp -r assets/icons "$d/assets/icons"
           cp -r docs/libraries "$d/docs/libraries"
           cp -r examples "$d/examples"
           tar -czf "$d.tar.gz" "$d"

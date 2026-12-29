@@ -99,6 +99,8 @@ phosphor compile examples/stars.bas stars.pbc
 phosphor pack --no-console --assets examples/stars stars.pbc out/Stars.exe
 ```
 
+To write one of your own, follow [the tutorial](game-tutorial.md).
+
 Reference: [game](libraries/game.md), [game-audio](libraries/game-audio.md).
 
 ## Maps and SVG

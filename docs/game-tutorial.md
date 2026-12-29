@@ -1,0 +1,168 @@
+# A game, step by step
+
+From an empty window to a small game with a score and sound, in five steps. Each step is a
+whole program: save it over the one before, run it, and see what changed.
+
+You need `phosphor` with the SDL3 files beside it. A release has them; next to one you
+built, `scripts/get-sdl.ps1` or `scripts/get-sdl.sh` puts them there. Save the program as
+`mygame.bas` in the `examples` folder, so that it finds the pictures in `examples/stars`, and
+run it with `phosphor examples/mygame.bas`.
+
+## 1. A window
+
+```basic
+g@ = game_open@("My game", 320, 240)
+while game_step?(g@)
+  draw_text@(g@, 100, 110, "HELLO, PLAYER", 16777215)
+endwhile
+game_close@(g@)
+```
+
+A game is a loop. `game_step?` shows one picture, waits for the right moment, reads the keys
+and answers `false` once the window is closed: 60 times a second, on any machine.
+
+320 by 240 is the size the program draws in. Make the window larger and the picture grows
+with it; the program goes on counting in 320 by 240.
+
+A colour is a number: red + green × 256 + blue × 65536, so 16777215 is white.
+
+## 2. A ship that moves
+
+```basic
+g@ = game_open@("My game", 320, 240)
+ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 220)
+if game_error() <> 0 then println game_errmsg$()
+
+while game_step?(g@)
+  way = 0
+  if key_down?("left") then way = -1
+  if key_down?("right") then way = 1
+  sprite_moveby@(ship@, way * 160 * game_delta(g@), 0)
+endwhile
+game_close@(g@)
+```
+
+A **sprite** is a picture that stays: it is on the screen at every step until it is freed, and
+the program only says where. A **drawing**, like the text of step 1, is there for one step.
+
+`game_delta` is the time since the last step, in seconds. A speed times that time is the same
+movement on every machine: here, 160 pixels a second.
+
+A picture that is missing does not stop the program. It is a sprite that does not show, and
+`game_errmsg$()` says which file it was.
+
+## 3. Stars that fall
+
+```basic
+type thing
+  pic@, speed
+endtype
+
+g@ = game_open@("My game", 320, 240)
+ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 220)
+model@ = sprite_visible@(sprite@(g@, "stars/star.png"), false)
+sprite_frames@(model@, 12, 12)
+sprite_play@(model@, 1, 2, 4, true)
+falling@ = pdim@()
+wait_ = 0
+
+while game_step?(g@)
+  dt = game_delta(g@)
+  way = 0
+  if key_down?("left") then way = -1
+  if key_down?("right") then way = 1
+  sprite_moveby@(ship@, way * 160 * dt, 0)
+
+  wait_ -= dt
+  if wait_ <= 0 then
+    drop_one()
+    wait_ = 0.5
+  endif
+  for each t@ in falling@
+    sprite_moveby@(t@.pic@, 0, t@.speed * dt)
+    if sprite_y(t@.pic@) > 250 then forget(t@)
+  next
+endwhile
+game_close@(g@)
+end
+
+sub drop_one() local t@
+  t@ = thing@(sprite_copy@(model@), 50 + rnd(60))
+  sprite_move@(t@.pic@, 10 + rnd(300), -10)
+  sprite_visible@(t@.pic@, true)
+  arr_push@(falling@, t@)
+endsub
+
+sub forget(t@)
+  arr_removeitem@(falling@, t@)
+  sprite_free@(t@.pic@)
+  record_free(t@)
+endsub
+```
+
+Three things at once:
+
+- A **record** (`type thing`) keeps what belongs together: a picture and its speed.
+- An array that starts empty, `pdim@()`, holds as many as there are. `for each` walks it, and
+  the body may take the one it is on out of the array.
+- `sprite_copy@` makes a star like the hidden model. A hundred copies share one picture.
+
+The star's picture holds two images side by side. `sprite_frames@` says how large each is, and
+`sprite_play@` goes from the first to the second and back, 4 a second, for ever.
+
+What falls out of the window is freed. Without that the game would slow down in the end.
+
+## 4. Catch them
+
+Two lines before the loop:
+
+```basic
+catch@ = sound@(g@, "stars/catch.wav")
+sprite_tag@(model@, "star") : score = 0
+```
+
+and these inside it, after the `next`:
+
+```basic
+hit@ = sprite_firsthit@(ship@, "star")
+if ishandle?(hit@) then
+  score += 1
+  sound_play@(catch@)
+  for each t@ in falling@
+    if t@.pic@ = hit@ then forget(t@)
+  next
+endif
+draw_text@(g@, 6, 6, "SCORE " + str$(score), 16777215)
+```
+
+A copy of a sprite is like it in everything, its **tag** included, so every star is a
+`"star"`. `sprite_firsthit@` answers one that the ship touches, or the handle 0, which
+`ishandle?` tells apart.
+
+With no loudspeaker `sound@` answers 0, playing it does nothing, and the game is still a game.
+
+## 5. Something to be afraid of
+
+`examples/stars.bas` is this program with one more kind of thing that falls. Read it next: the
+rocks have a tag of their own and turn as they fall, touching one ends the game until SPACE
+is pressed, a game controller works beside the keys, and the stars come faster as the score
+grows. Then change it. Some ideas, from easy to less so:
+
+- a ship that goes up and down as well;
+- three lives, drawn as small ships in a corner;
+- music: `music_play@(g@, "tune.ogg", true)` before the loop;
+- the best score kept in a file, with `file_writealltext`.
+
+`examples/cave.bas` is another kind of game, with a map larger than the window.
+
+## Give it to somebody
+
+```
+phosphor compile examples/stars.bas stars.pbc
+phosphor pack --no-console --assets examples/stars stars.pbc out/Stars.exe
+```
+
+The folder `out`, made beforehand, then has all it needs: the program, its pictures and sounds,
+and the SDL3 files. On macOS name it `out/Stars.app`, and everything goes inside the application.
+
+Every function is in [game](libraries/game.md) and [game-audio](libraries/game-audio.md).

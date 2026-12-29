@@ -1525,6 +1525,13 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · the documentation, read as a newcomer.** The gates were green and the README
+  did not say that Phosphor has charts, games or records; four of its numbers were stale beside
+  one a gate held (`coverage.py` holds them all now); the release left out a page that another
+  page sends to; and a tutorial promised by the design had been written by nobody. **A gate
+  proves what is written, not what is missing**: before a merge, read the first pages from the
+  top, and tick the design's list of documents.
+
 - **2026-12-29 · an icon, and a button on the taskbar.**
   **Ask the system, not the property.** `ShowInTaskBar` said what was wanted, while a
   window on Windows has a button only when nobody owns it: an existing window needs its

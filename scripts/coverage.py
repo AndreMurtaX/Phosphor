@@ -463,6 +463,9 @@ def main():
             return None
         return len(re.findall(r"'([^']+\.py)'", m.group(1)))
 
+    engine_names = set()
+    for f in glob.glob(os.path.join(ROOT, 'engine', 'libs', '*.pas')):
+        engine_names |= set(registered_names(f))
     NUM = r'([0-9]+|[A-Za-z]+)'
     claims = [
         ('README.md',
@@ -491,6 +494,28 @@ def main():
          NUM + r'\s+LCL GUI functions',
          len(gui_names()),
          'LCL GUI functions'),
+        # Five more of the same page, each of which had gone stale while the one it
+        # is made of was right (2026-12-29).
+        ('README.md',
+         NUM + r'\s+names\s+from\s+`engine/libs`',
+         len(engine_names),
+         'names from engine/libs'),
+        ('README.md',
+         NUM + r'\s+from\s+`host/packages`',
+         len(set(all_names) - engine_names),
+         'names from host/packages'),
+        ('README.md',
+         r'registers\s+all\s+' + NUM + r'\s+names',
+         len(all_names),
+         'names the phosphor binary registers'),
+        ('README.md',
+         r'the\s+GUI\s+runner\s+adds\s+' + NUM,
+         len(gui_names()),
+         'names the GUI runner adds'),
+        ('README.md',
+         r'so\s+that\s+is\s+' + NUM + r'\s+in\s+one\s+process',
+         len(all_names) + len(gui_names()),
+         'names in one process'),
     ]
     # --- the reverse direction: a name a DOCUMENT calls must exist -------------
     # Everything above checks registered -> documented. Nothing checked

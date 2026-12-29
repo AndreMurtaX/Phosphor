@@ -12,6 +12,38 @@ The spiritual successor to Plan9Basic (Delphi/FireMonkey, now frozen). **Not a
 port:** several language decisions change on purpose — see
 [docs/decisions.md](docs/decisions.md).
 
+## What you can make with it
+
+- **Programs for the console**: files, dates, JSON, regular expressions, dictionaries,
+  password hashes, colours and keys, `PRINT USING`.
+- **Programs with windows**: forms, menus, grids, dialogs, a canvas, pictures with
+  transparency, and [charts](docs/libraries/gui-chart.md).
+- **[2D games](docs/libraries/game.md)** drawn by the graphics card: sprites, tile maps, SVG,
+  [sound and music](docs/libraries/game-audio.md), keyboard, mouse and game controllers.
+- **Programs that talk**: an [HTTP client](docs/libraries/http.md), a
+  [web server](docs/libraries/web.md), [SQLite](docs/libraries/sqlite.md), zip and gzip.
+- **Executables of their own**: `phosphor pack` makes one that needs no Phosphor to run.
+
+The language is a BASIC with records, arrays that grow and `for each`:
+
+```basic
+type enemy
+  name$, x = 100, lives = 3
+endtype
+
+wave@ = pdim@()
+arr_push@(wave@, enemy@("bat", 20))
+arr_push@(wave@, enemy@("wolf"))
+
+for each e@ in wave@
+  e@.x += 10
+  println e@.name$ + " is at " + str$(e@.x)
+next
+```
+
+[docs/try-it.md](docs/try-it.md) is a tour of what is new, in a few minutes: what to run and
+what you should see.
+
 **To use it rather than build it:** download a release from the repository's
 Releases page and start with [docs/getting-started.md](docs/getting-started.md).
 What changed in each version, and the limits to know before running a script
@@ -22,7 +54,7 @@ you did not write, are in [CHANGELOG.md](CHANGELOG.md).
 Phosphor runs Plan9Basic's **test oracle**, byte-exact green on Windows, Linux
 *and* macOS: 43 of its 45 `tests/suite` files have a counterpart here — 40 under the same
 names, three (`23_archive`, `32_http_offline`, `34_sqlite_full`) under
-`tests/packages` — alongside 27 suite files of Phosphor's own, the negative suite,
+`tests/packages` — alongside 72 suite files of Phosphor's own, the negative suite,
 and nine opt-in host packages (crt, base64, zip, gzip, http, sqlite, web, game, game-audio).
 `18_examples_catalog` is Plan9Basic's own website plumbing and out of scope;
 `11_encoding` is answered for base64 and gzip but not for its regex third.
@@ -46,7 +78,7 @@ POST**, and Plan9Basic's AI library has no counterpart here. See
 [docs/decisions.md](docs/decisions.md) for what changed on purpose.
 
 **843 built-in functions** are registered across those libraries and
-packages together -- 563 names from `engine/libs` and 272 from `host/packages` -- and
+packages together -- 563 names from `engine/libs` and 280 from `host/packages` -- and
 the `phosphor` binary registers all of them, which is why the resolution section below
 points back at this number instead of stating a second one. Every one is exercised by
 a test and listed in the reference -- both held by a gate in the acceptance suite
@@ -126,7 +158,7 @@ lazbuild --build-mode=Release host\console\phosphor.lpi
 #    TWO BUILD MODES, ON PURPOSE:
 #      Default -- debug info, for stepping through the host in the IDE.
 #      Release -- the same flags scripts\build.* passes. Measured on both:
-#                 identical in size on Windows (4,939,264 bytes), 72 bytes apart
+#                 identical in size on Windows, 72 bytes apart
 #                 on Linux -- an embedded path, not different code. Default is
 #                 34.5 MB of debug info. Build Release when the binary is what
 #                 you want.
@@ -143,8 +175,11 @@ To build the reusable engine package or the demo instead, see
 phosphor run  <file.bas>            run a program
 phosphor run  <file.bas> --out <path>         send the program's output to a file
 phosphor --no-console <file.bas>    run with no console window (see below)
+phosphor debug <file.bas>           step through it (docs/debugging.md)
+phosphor profile <file.bas>         run it, then list the lines that cost the most
+phosphor serve <file.bas>           an HTTP server: the program runs once per request
 phosphor compile [--check] <in.bas> <out.pbc> compile to portable .pbc bytecode
-phosphor pack [--no-console] <in.pbc> <out>   standalone executable (from bytecode)
+phosphor pack [--no-console] [--assets <folder>] <in.pbc> <out>   standalone executable
 phosphor --sandbox <dir> <file.bas> confine every path the script names to <dir>
 phosphor                            an interactive REPL (state persists)
 phosphor --version | --help | --diag
@@ -200,10 +235,10 @@ a standalone GUI application — the stub is this same complete binary.
 
 **A function name is resolved when the program runs, not when it compiles** — and
 that is what makes a `.pbc` portable. Which functions exist is a *host's* decision:
-`phosphor` registers all 835 names counted above — it links every package — the
+`phosphor` registers all 843 names counted above — it links every package — the
 package test runner adds the assertion library, and the GUI runner adds 460 more, as
 does `phosphor` itself wherever a graphical session is reachable. No GUI name
-collides with a library name, so that is 1292 in one process. The compiler has no
+collides with a library name, so that is 1303 in one process. The compiler has no
 registry at all and cannot know which names will exist; the VM asks whichever host
 loaded the program.
 
@@ -264,6 +299,7 @@ window; to embed the engine in your own Pascal program, see
   of every built-in, by library.
 - **[docs/try-it.md](docs/try-it.md)** — what is new, tried by hand: what to run and
   what you should see.
+- **[docs/game-tutorial.md](docs/game-tutorial.md)** — a small game, step by step.
 - **[docs/debugging.md](docs/debugging.md)** — `phosphor debug`: stepping, the call
   stack and variables in the terminal, the socket protocol an editor attaches to,
   and five things to try with the output each should produce.
@@ -335,14 +371,15 @@ level over. `check-boundary.py` joined on 2026-09-15 and made it ten.
 | ---------------- | ---------------------------------------------------------------- |
 | `engine/`        | the interpreter library. Host-agnostic, GUI-free.                |
 | `engine/libs/`   | the standard built-in libraries (Str, Num, Array, Dict, Json, …).|
-| `host/console/`  | the `phosphor` CLI: run / compile / pack / REPL.                 |
-| `host/gui/`      | the 19 LCL GUI packages under `libs/`, and `phosphorguitest`, the headless runner for the GUI suite. The GUI *host* is `phosphor` itself. |
+| `host/console/`  | the `phosphor` CLI: run / debug / profile / serve / compile / pack / REPL. |
+| `host/gui/`      | the 21 LCL GUI packages under `libs/`, and `phosphorguitest`, the headless runner for the GUI suite. The GUI *host* is `phosphor` itself. |
 | `host/embed/`    | an example of embedding the engine.                              |
-| `host/packages/` | opt-in packages: base64, zip, gzip, http, sqlite, crt, web.      |
-| `tests/`         | six corpora: `suite` (the oracle), `negative`, `classic`, `packages`, `gui`, `skeleton`, plus the assert library and the Pascal probes. |
+| `host/packages/` | opt-in packages: base64, zip, gzip, http, sqlite, crt, web, game, game-audio. |
+| `tests/`         | seven corpora: `suite` (the oracle), `negative`, `classic`, `packages`, `gui`, `games`, `skeleton`, plus the assert library and the Pascal probes. |
 | `examples/`      | runnable example programs — and they are RUN: `test-examples` byte-compares each to a golden (a windowed one is compiled, since the compiler needs no display). |
-| `benchmarks/`    | five small programs with known answers, timed by `scripts/bench.py`. |
-| `scripts/`       | `build`, `test`, `test-suite`, `test-classic`, `test-packages`, `test-gui`, `test-examples` (`.ps1`/`.sh`), and the ten source gates described above.|
+| `benchmarks/`    | six small programs with known answers, timed by `scripts/bench.py`. |
+| `scripts/`       | `build`, `test`, `test-suite`, `test-classic`, `test-packages`, `test-gui`, `test-games`, `test-examples` (`.ps1`/`.sh`), `get-sdl`, `bench.py`, and the ten source gates described above.|
+| `assets/icons/`  | the icons and the logo, and the script that draws them.          |
 | `docs/`          | the documentation above.                                         |
 
 Requirements are at the top, under [Prerequisites](#prerequisites): Lazarus with

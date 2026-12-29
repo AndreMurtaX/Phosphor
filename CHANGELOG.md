@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-How to try what is new, by hand: [docs/try-it.md](docs/try-it.md).
+How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a game:
+[docs/game-tutorial.md](docs/game-tutorial.md).
 
 - **A window has a button on the Windows taskbar.** None had: a window that went behind
   another could only be found by moving that one. `form_taskbar@(f@, false)` leaves one

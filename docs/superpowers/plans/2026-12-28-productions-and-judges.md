@@ -94,3 +94,8 @@ MP3 with zeros after its end lost its last 26 ms (major). Round 3 had corrected 
 the first and one ending of the second. Now no WAV keeps its list of loudspeakers, and
 whatever follows the last piece of an MP3 is cut. Of 465 files compared with the version
 before, none is heard less. No judge has seen these corrections.
+
+## Merged by the owner's decision, 2026-12-29
+
+Charts, icons, games, sound, maps and SVG go to `main` together. What no judge has read yet: the
+corrections of round 4 in games and sound, and maps and SVG as a whole. Those rounds come after.

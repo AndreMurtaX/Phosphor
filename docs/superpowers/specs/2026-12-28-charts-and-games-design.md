@@ -1,7 +1,10 @@
 # Charts, images and 2D games — design
 
 Status: **approved by the owner on 2026-12-28**, with a stage 0 before it:
-[a more comfortable language](2026-12-28-language-comfort-design.md).
+[a more comfortable language](2026-12-28-language-comfort-design.md). **Built: stages 0 to 5**, and
+merged on 2026-12-29 by the owner's decision, games and sound after four rounds of judges and
+maps and SVG before any ([the record](../plans/2026-12-28-productions-and-judges.md)). Open:
+stage 6, video.
 
 ## Intent
 

@@ -9,7 +9,8 @@ the language itself is in [language-reference.md](language-reference.md).
 One binary, `phosphor` (`phosphor.exe` on Windows). It is the interpreter, the
 REPL, the compiler to portable bytecode, the packer that makes a standalone
 executable, the debugger, and the host for GUI programs -- all in one file. Next
-to it: `LICENSE`, this documentation, and `examples/`.
+to it: the SDL3 files that games use, `LICENSE`, this documentation, and `examples/`.
+[try-it.md](try-it.md) is a tour of what is new, a few minutes long.
 
 ### What it needs from the machine
 
@@ -17,6 +18,7 @@ to it: `LICENSE`, this documentation, and `examples/`.
 | --- | --- | --- | --- |
 | the interpreter itself | nothing | `libgtk2.0-0` (the GUI library, linked even for console programs) | nothing |
 | the `sqlite_*` functions | `sqlite3.dll` -- **included** in the archive, beside `phosphor.exe` | `libsqlite3-0` | nothing: the system's own |
+| games | the SDL3 files -- **included**, beside `phosphor.exe` | the SDL3 files -- **included**, beside `phosphor` | the SDL3 frameworks -- **included**, beside `phosphor` |
 | `https` in the `http_*` functions | OpenSSL 3: `libssl-3-x64.dll` and `libcrypto-3-x64.dll` on the `PATH` or beside `phosphor.exe` (not included) | `libssl3` | nothing: the system's own |
 
 A missing library never stops a program that does not use it. A program that
@@ -51,7 +53,10 @@ phosphor --sandbox <dir> <file.bas>   confine every path the program names to <d
 phosphor compile <in.bas> <out.pbc>   compile to portable bytecode
 phosphor <file.pbc>                   run compiled bytecode
 phosphor pack <in.pbc> <out>          a standalone executable, no Phosphor needed to run it
+phosphor pack --assets <dir> ...      ...with a folder of pictures and sounds beside it
 phosphor debug <file.bas>             step through a program; see debugging.md
+phosphor profile <file.bas>           run it, then list the lines that cost the most
+phosphor serve <file.bas>             answer HTTP requests with it; see libraries/web.md
 phosphor <file.bas> one "two words"   give the program arguments: paramstr$(1), (2)
 phosphor <file.bas> -- --verbose      ...including ones that start with "-"
 phosphor --version | --help
@@ -182,6 +187,7 @@ ceiling unless a host that embeds Phosphor sets one (see
 - [embedding.md](embedding.md) -- linking the engine into your own Free Pascal
   program, with the execution ceilings a host can set.
 - [try-it.md](try-it.md) -- what is new, tried by hand in a few minutes.
+- [game-tutorial.md](game-tutorial.md) -- a small game, step by step.
 - `examples/` in the archive -- runnable programs, `inventory.bas` for records and lists
   among them, and six windowed ones that wait for you to close them: `gui_demo.bas`;
   `taskbar.bas`; `sales_chart.bas`, a chart that is saved as a PNG too; `stars.bas` and

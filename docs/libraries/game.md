@@ -23,7 +23,8 @@ endwhile
 game_close@(g@)
 ```
 
-Sounds and music have [a page of their own](game-audio.md). `examples/stars.bas` is a whole
+[A tutorial](../game-tutorial.md) builds a game step by step. Sounds and music have
+[a page of their own](game-audio.md). `examples/stars.bas` is a whole
 game in about 150 lines, and `examples/cave.bas` another, with a map to run and jump in.
 
 **A sprite stays, a drawing does not.** What `sprite@` makes is on the screen at every

@@ -327,7 +327,7 @@ Two supported ways to get a Linux binary, in order of preference:
   too. The project has two build modes and they are not interchangeable: `Default`
   carries debug info for stepping through the host in the IDE, and `Release` is
   what `scripts/build.sh` produces: the same flags, measured on both machines --
-  identical in size on Windows (4,939,264 bytes) and 72 bytes apart here, which
+  identical in size on Windows and 72 bytes apart here, which
   is an embedded path and not different code -- against `Default`'s 34.5 MB.
   Both pass `-vewn`, so the warnings and
   notes this project holds itself to are visible in the Messages window; making

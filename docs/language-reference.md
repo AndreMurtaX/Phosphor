@@ -1399,6 +1399,14 @@ the full catalog of every function is in
 | Indirect call | call anything by name, program routines first | `callfunc` |
 | Host services | event pump, clipboard (host-filled) | `processmessages` `copytext$` |
 | Retrieval (RAG) | local keyword index over markdown | `rag@` `rag_retrieve$` |
+| Console | colours, cursor, keys | `color$` `at$` `getkey$` |
+| Windows | forms, controls, menus, dialogs, a canvas | `form@` `button@` `mainmenu@` `app_run` |
+| Pictures and charts | PNG, JPEG, BMP, GIF, transparency; bars, lines, pies | `bitmap_load@` `canvas_draw@` `chart@` |
+| 2D games | sprites, maps, SVG, text, keys and pads | `game_open@` `sprite@` `tilemap@` `key_down?` |
+| Sound | effects and music in a game | `sound@` `sound_play@` `music_play@` |
+| Web | client, and a page answered by a program | `http_get$` `web_path$` |
+| Database | SQLite | `sqlite_open@` `sqlite_query@` |
+| Archives and encoding | zip, gzip, base64 | `zip_open@` `gzip_compress$` `base64_encode$` |
 
 > `sqr()` is **square root** (not square). Booleans print as `true` / `false`.
 

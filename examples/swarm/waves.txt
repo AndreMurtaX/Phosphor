@@ -9,7 +9,7 @@
 # they come in, from 20, near the top, to 200, near the bottom; 0 is a
 # new height for each. Who: moth, dart, spinner, rock and queen, who is
 # the end of a stage. A wave destroyed whole, not one missed, leaves a
-# prize.
+# prize. There are as many stages as this text has.
 
 stage THE DRIFT
 2 moth 5 0.4 60

@@ -153,3 +153,18 @@ this PC, 80 are drawn visibly otherwise, 52 of those nearer to Edge and none fur
 small drawings made by the judges, 1,520 are nearer and 12 further, all of them rare: a unit or a
 word that is not read (`vw`, `calc`), a drawing whose outermost element is hidden, or a point
 where the two programs read SVG differently.
+
+## Swarm and Island, 2026-12-29
+
+**Round 1: not a pass, with no blocker.** Three judges, and a fourth who tried to refute them.
+Four majors stood: in `swarm.bas` BEST could be less than the SCORE of the same game, and a name
+cut short in `waves.txt` was a queen; in `island.bas` a sentence of more than five lines went out
+of the window; and "hundreds of things", which the refuter reached only with the bombs held back,
+was made a minor one. Among the minor ones, a slip in either text was told late or never, the
+number of stages was fixed in the program, and the island's chart could be opened over a page.
+Clean: some 650,000 steps of Swarm, the whole of Island's story in more than one order, every file
+missing, empty, cut and spoilt, both games packed, and 30, 60 and 144 steps a second.
+
+All are corrected. Both texts are now read whole before the game begins, and a mistake is told with
+its line. A program played both again, with the edits the judges had made. **The lesson**: a text
+that people are invited to change is an input like any other, and is checked before it is used.

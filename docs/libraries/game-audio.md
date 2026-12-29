@@ -25,8 +25,8 @@ beside a `phosphor` you compiled, and `phosphor pack` sends along with a program
 `sound@` or `music_play@`. It is loaded at the first of those.
 
 Files are looked for, and mistakes are told, as in [the rest of a game](game.md):
-`game_error()` is `2` for a file that is not there, `3` for one that is no sound or is
-damaged, and `4` when SDL3_mixer itself is missing, where `sound@` answers `0`. Sounds and
+`game_error()` is `2` for a file that is not there, `3` for one that is no sound or cannot
+be read, and `4` when SDL3_mixer itself is missing, where `sound@` answers `0`. Sounds and
 music count in the 1024 MB of the game, and past that these calls **raise**.
 
 ## Sounds
@@ -64,5 +64,8 @@ One tune at a time. It is read from memory as it plays, so a long one costs its 
   `game_clearerror()`: a game should not stop because nobody can hear it.
 - **Sounds play by themselves.** They go on while the program is busy, even between two
   steps, except on a machine with no audio, where they move with `game_step?`.
-- **Play files you trust.** Files damaged on the way are found and refused, but the readers of
-  SDL3_mixer were written for a game's own files, and one made to do harm might.
+- **A damaged file is not always told.** An OGG carries sums, and one wrong byte in it is `3`;
+  so is a WAV that was cut. An MP3 or a FLAC is `3` only when nothing can be read at its
+  beginning: damaged further on, it is heard in part, or as silence, with no error.
+- **Play files you trust.** The readers of SDL3_mixer were written for a game's own files, and
+  one made to do harm might.

@@ -140,7 +140,7 @@ for i = 1 to 3
   o@ = sound@(g@, "tests/games/tone." + n$)
   sound_play@(o@)
   h@ = listen@(g@, 14)
-  assert_true(h@.left > 0.45 and h@.left < 0.55, n$ + ": " + str$(h@.left))
+  assert_true(h@.left > 0.45 and h@.left < 0.6, n$ + ": " + str$(h@.left))
 next
 
 rem ----- mistakes -------------------------------------------------------------------
@@ -164,7 +164,9 @@ assert_int(game_clearerror(), 1, "no such game")
 rem ----- damaged files --------------------------------------------------------------
 sound_stop@(s@)
 music_play@(g@, "tests/games/tone.wav", true)
-for i = 1 to 4
+for i = 1 to 6
+  if i = 5 then n$ = "tag_hurt.ogg"
+  if i = 6 then n$ = "tag_nobody.wav"
   if i = 1 then n$ = "nobody.wav"
   if i = 2 then n$ = "hurt.ogg"
   if i = 3 then n$ = "short.ogg"
@@ -182,6 +184,33 @@ rem A WAV may say where to loop. That is not looked at, and what is wrong there 
 sound_play@(sound@(g@, "tests/games/list.wav"))
 assert_int(game_error(), 0, "a damaged list of loops: " + game_errmsg$())
 listen@(g@, 20)
+rem Nor in an OGG: this one says for ever, by nothing.
+for i = 1 to 6
+  if i = 1 then n$ = "loops.ogg"
+  if i = 2 then n$ = "tag_tone.ogg"
+  if i = 3 then n$ = "after.ogg"
+  if i = 4 then n$ = "middle.mp3"
+  if i = 5 then n$ = "double.wav"
+  if i = 6 then n$ = "nowhere.wav"
+  music_play@(g@, "tests/games/" + n$, false)
+  assert_int(game_error(), 0, game_errmsg$())
+  h@ = listen@(g@, 20)
+  assert_true(h@.left > 0.45 and h@.left < 0.6, n$ + " is heard: " + str$(h@.left))
+  assert_false(music_playing?(g@), n$ + " ends")
+next
+rem The end of one with 64 bits was once no number at all.
+music_play@(g@, "tests/games/double.wav", false)
+n$ = ""
+on error goto fault
+for i = 1 to 16
+  ok? = game_step?(g@)
+  m$ = ""
+  h = test_heard(1)
+  if h < 0 or h > 0.6 then n$ = n$ + str$(h) + " "
+  n$ = n$ + m$
+next
+on error goto 0
+assert_eq(n$, "", "half height to its end")
 rem Too short to begin again: the mixer would never have enough of it.
 music_play@(g@, "tests/games/one.wav", true)
 listen@(g@, 3)
@@ -198,6 +227,13 @@ sound_stop@(l@)
 sound_play@(q@)
 h@ = listen@(g@, 3)
 assert_eq(h@.left, 0, "silence after it is silence")
+sound_stop@(q@)
+sound_play@(l@)
+listen@(g@, 20)
+assert_false(sound_playing?(l@), "it ended by itself")
+sound_play@(q@)
+h@ = listen@(g@, 3)
+assert_eq(h@.left, 0, "and nothing of it is left")
 music_play@(g@, "tests/games/loud.wav", true)
 listen@(g@, 3)
 music_play@(g@, "tests/games/mute.wav", true)

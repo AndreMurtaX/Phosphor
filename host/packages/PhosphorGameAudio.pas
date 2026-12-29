@@ -124,94 +124,371 @@ var
 { An OGG file is pages, each with a sum of its own bytes. The reader trusts lengths it finds
   inside, and one wrong byte there ends the program: a file whose sums are wrong, or that
   stops in the middle of a page, does not reach it. }
-function OggWhole(const ABytes: RawByteString): Boolean;
+function OggWhole(var ABytes: RawByteString): Boolean;
+const
+  LOOP: array[1..4] of AnsiChar = ('L', 'O', 'O', 'P');
+type
+  TReading = (rdSkip, rdMaker, rdCount, rdLength, rdText);
 var
   p: PByte;
-  size, at, long, i: Int64;
-  j, k: Integer;
-  sum: LongWord;
+  size, at, long, i, left: Int64;
+  j, k, packet, digits, same: Integer;
+  number: LongWord;
+  reading: TReading;
+  marked, named, over: Boolean;
+
+  function SumOf: LongWord;
+  var
+    i: Int64;
+  begin
+    Result := 0;
+    for i := 0 to long - 1 do
+      if (i >= 22) and (i <= 25) then Result := (Result shl 8) xor GCrc[Result shr 24]
+      else Result := (Result shl 8) xor GCrc[(Result shr 24) xor p[at + i]];
+  end;
+
+  { The second packet: a name, the maker's text, and so many texts like LOOPSTART=100,
+    each after its length. A page may end anywhere in it. }
+  procedure Comment(AByte: PByte);
+  begin
+    if reading in [rdMaker, rdCount, rdLength] then
+    begin
+      number := number shr 8 or LongWord(AByte^) shl 24;
+      Inc(digits);
+      if digits < 4 then Exit;
+      digits := 0;
+      left := number;
+      same := 0;
+      case reading of
+        rdMaker: reading := rdSkip;
+        rdCount: reading := rdLength;
+      else reading := rdText;
+      end;
+      if left > 0 then Exit;
+    end
+    else
+    begin
+      if (reading = rdText) and (same >= 0) and (same < 4) then
+      begin
+        if UpCase(AnsiChar(AByte^)) <> LOOP[same + 1] then same := -1
+        else
+        begin
+          Inc(same);
+          if same = 4 then begin AByte^ := Ord('x'); marked := True; end;
+        end;
+      end;
+      Dec(left);
+      if left > 0 then Exit;
+    end;
+    { A text is over, or was empty. }
+    if reading = rdText then reading := rdLength
+    else if reading = rdSkip then
+    begin
+      if named then reading := rdCount else reading := rdMaker;
+      named := True;
+    end;
+  end;
+
 begin
   if GCrc[1] = 0 then
     for j := 0 to 255 do
     begin
-      sum := LongWord(j) shl 24;
+      number := LongWord(j) shl 24;
       for k := 1 to 8 do
-        if sum and $80000000 <> 0 then sum := (sum shl 1) xor $04C11DB7 else sum := sum shl 1;
-      GCrc[j] := sum;
+        if number and $80000000 <> 0 then number := (number shl 1) xor $04C11DB7 else number := number shl 1;
+      GCrc[j] := number;
     end;
   Result := False;
+  UniqueString(ABytes);
   p := PByte(ABytes);
   size := Length(ABytes);
   at := 0;
+  packet := 0;
+  digits := 0;
+  same := 0;
+  number := 0;
+  named := False;
+  reading := rdSkip;
+  left := 7;
+  over := False;
   repeat
-    if (at + 27 > size) or (p[at] <> Ord('O')) or (p[at + 1] <> Ord('g')) or
-       (p[at + 2] <> Ord('g')) or (p[at + 3] <> Ord('S')) then Exit;
+    if (at + 27 > size) or not CompareMem(p + at, PAnsiChar('OggS'), 4) then
+    begin
+      if not over then Exit;
+      SetLength(ABytes, at);                        // a tag after the end, or zeros
+      Break;
+    end;
     long := 27 + p[at + 26];
     if at + long > size then Exit;
     for j := 0 to p[at + 26] - 1 do long := long + p[at + 27 + j];
     if at + long > size then Exit;
-    sum := 0;
-    for i := 0 to long - 1 do
-      if (i >= 22) and (i <= 25) then sum := (sum shl 8) xor GCrc[sum shr 24]
-      else sum := (sum shl 8) xor GCrc[(sum shr 24) xor p[at + i]];
-    if sum <> LongWord(p[at + 22]) or LongWord(p[at + 23]) shl 8 or
-              LongWord(p[at + 24]) shl 16 or LongWord(p[at + 25]) shl 24 then Exit;
-    Result := p[at + 5] and 4 <> 0;                 // the last page of its stream
+    if SumOf() <> LEtoN(PLongWord(p + at + 22)^) then Exit;
+    if packet < 2 then
+    begin
+      marked := False;
+      i := at + 27 + p[at + 26];
+      for j := 0 to p[at + 26] - 1 do
+      begin
+        for k := 1 to p[at + 27 + j] do
+        begin
+          if packet = 1 then Comment(p + i);
+          Inc(i);
+        end;
+        if p[at + 27 + j] < 255 then Inc(packet);
+      end;
+      if marked then PLongWord(p + at + 22)^ := NtoLE(SumOf());
+    end;
+    over := p[at + 5] and 4 <> 0;                   // the last page of its stream
     at := at + long;
   until at = size;
+  Result := True;
 end;
 
-{ A WAV that says it has no channels, or no samples a second, is divided by them. The
-  reader keeps the channels in a byte. }
-function WavSound(const ABytes: RawByteString): Boolean;
+{ The nearest Single to a Double, by their bits: what is not a number, or too large, is
+  silence and no trap. }
+function SingleBits(ABits: QWord): LongWord;
+var
+  d: Double absolute ABits;
+  s: Single;
+begin
+  s := 0;
+  if (ABits shr 52) and $7FF < 1023 + 127 then s := d;
+  Result := PLongWord(@s)^;
+end;
+
+{ A WAV as its reader takes it without a mistake: the format, the samples and no more, so
+  what is looked at here is all that it reads.
+    No channels or no samples a second are divided by; it keeps the channels in a byte.
+    Samples of 64 bits, which is what numpy writes, become 32: with one channel it loses
+      its place among them.
+    Channels given to no loudspeaker, a mask of 0, are heard as if nothing were said.
+    An MP3 in a WAV is the MP3. }
+function WavSound(var ABytes: RawByteString; out AIsMp3: Boolean): Boolean;
+const
+  MP3 = $55;
+  EXTENSIBLE = $FFFE;
 var
   p: PByte;
-  size, at, long: Int64;
+  size, at, long, data, many, i: Int64;
+  fmt: RawByteString;
+  f: PByte;
+  kind: Word;
+begin
+  Result := False;
+  AIsMp3 := False;
+  p := PByte(ABytes);
+  size := Length(ABytes);
+  fmt := '';
+  data := 0;
+  many := 0;
+  at := 12;
+  while (at + 8 <= size) and ((fmt = '') or (data = 0)) do
+  begin
+    long := LEtoN(PLongWord(p + at + 4)^);
+    if at + 8 + long > size then Exit;
+    if (data = 0) and CompareMem(p + at, PAnsiChar('data'), 4) then
+    begin
+      data := at + 8;
+      many := long;
+    end
+    else if (fmt = '') and CompareMem(p + at, PAnsiChar('fmt '), 4) then
+    begin
+      if long < 16 then Exit;
+      fmt := Copy(ABytes, at + 9, long);
+    end;
+    at := at + 8 + long + long and 1;
+  end;
+  if (fmt = '') or (data = 0) then Exit;
+  if Odd(Length(fmt)) then SetLength(fmt, Length(fmt) + 1);  // whatever it is, it is not read
+  f := PByte(fmt);
+  kind := LEtoN(PWord(f)^);
+  if kind = EXTENSIBLE then
+  begin
+    if Length(fmt) < 40 then Exit;
+    kind := LEtoN(PWord(f + 24)^);
+    if PLongWord(f + 20)^ = 0 then
+      PLongWord(f + 20)^ := NtoLE(LongWord((Int64(1) shl Min(18, f[2])) - 1));
+  end;
+  if kind = MP3 then
+  begin
+    AIsMp3 := True;
+    ABytes := Copy(ABytes, data + 1, many);
+    Exit(ABytes <> '');
+  end;
+  { The two ADPCM say more after the sixteen, and are read by the block. }
+  if (kind in [2, 17]) and ((Length(fmt) < 20) or (PWord(f + 12)^ = 0)) then Exit;
+  if (f[2] = 0) or (PLongWord(f + 4)^ = 0) or (PWord(f + 14)^ = 0) then Exit;
+  UniqueString(ABytes);
+  p := PByte(ABytes);
+  if (kind = 3) and (LEtoN(PWord(f + 14)^) = 64) then
+  begin
+    for i := 0 to many div 8 - 1 do
+      PLongWord(p + data + i * 4)^ := NtoLE(SingleBits(LEtoN(PQWord(p + data + i * 8)^)));
+    many := many div 8 * 4;
+    PWord(f + 14)^ := NtoLE(Word(32));
+    PWord(f + 12)^ := NtoLE(Word(f[2] * 4));
+    if Length(fmt) >= 40 then PWord(f + 18)^ := NtoLE(Word(32));
+  end;
+  at := 20 + Length(fmt) + 8;
+  if at + many > size then SetLength(ABytes, at + many);
+  p := PByte(ABytes);
+  Move(p[data], p[at], many);
+  SetLength(ABytes, at + many);
+  p := PByte(ABytes);
+  PLongWord(p + 4)^ := NtoLE(LongWord(at + many - 8));
+  Move(PAnsiChar('WAVEfmt ')^, p[8], 8);
+  PLongWord(p + 16)^ := NtoLE(LongWord(Length(fmt)));
+  Move(f^, p[20], Length(fmt));
+  Move(PAnsiChar('data')^, p[at - 8], 4);
+  PLongWord(p + at - 4)^ := NtoLE(LongWord(many));
+  Result := many > 0;
+end;
+
+{ How long the tags in front of a sound are: ID3v2, with the zeros after it, and APE. Any
+  kind of file may have them. }
+function TagsBefore(const ABytes: RawByteString): Int64;
+var
+  p: PByte;
+  size, at: Int64;
+begin
+  p := PByte(ABytes);
+  size := Length(ABytes);
+  Result := 0;
+  repeat
+    at := Result;
+    if (at + 10 <= size) and CompareMem(p + at, PAnsiChar('ID3'), 3) and
+       ((p[at + 6] or p[at + 7] or p[at + 8] or p[at + 9]) < $80) then
+    begin
+      Result := at + 10 + LongWord(p[at + 6]) shl 21 + LongWord(p[at + 7]) shl 14 +
+                LongWord(p[at + 8]) shl 7 + p[at + 9];
+      if p[at + 5] and $10 <> 0 then Result := Result + 10;
+      while (Result < size) and (p[Result] = 0) do Inc(Result);
+    end
+    else if (at + 32 <= size) and CompareMem(p + at, PAnsiChar('APETAGEX'), 8) then
+      Result := at + 32 + LEtoN(PLongWord(p + at + 12)^);
+  until (Result = at) or (Result >= size);
+end;
+
+{ Are there four pieces of an MP3 near the beginning, all alike and each right after the
+  other, or fewer and then the end? The reader is content with less, and plays a program or
+  a picture as noise, as loud as it can be. }
+function Mp3Begins(const ABytes: RawByteString): Boolean;
+const
+  RATES: array[0..2] of Integer = (44100, 48000, 32000);
+  KILOBITS: array[0..4, 1..14] of Word =
+    ((32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448),    // 1, layer 1
+     (32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384),       // 1, layer 2
+     (32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320),        // 1, layer 3
+     (32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256),       // 2, layer 1
+     (8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160));           // 2, layers 2 and 3
+  LOOK = 65536;
+var
+  p: PByte;
+  size, at, next: Int64;
+  many: Integer;
+
+  { 0 = no piece begins there. }
+  function Long(APlace: Int64): Integer;
+  var
+    layer, rate, bits, row: Integer;
+    old: Boolean;
+  begin
+    Result := 0;
+    if APlace + 4 > size then Exit;
+    if (p[APlace] <> $FF) or (p[APlace + 1] and $E0 <> $E0) then Exit;
+    layer := 4 - (p[APlace + 1] shr 1) and 3;
+    bits := p[APlace + 2] shr 4;
+    rate := (p[APlace + 2] shr 2) and 3;
+    if (layer = 4) or (rate = 3) or (bits = 0) or (bits = 15) or
+       ((p[APlace + 1] shr 3) and 3 = 1) then Exit;
+    old := (p[APlace + 1] shr 3) and 3 = 3;                 // MPEG 1
+    rate := RATES[rate];
+    if not old then
+      if (p[APlace + 1] shr 3) and 3 = 2 then rate := rate div 2 else rate := rate div 4;
+    if old then row := layer - 1 else row := Min(4, layer + 2);
+    bits := KILOBITS[row, bits] * 1000;
+    if layer = 1 then Result := (12 * bits div rate + (p[APlace + 2] shr 1) and 1) * 4
+    else
+    begin
+      if (layer = 3) and not old then Result := 72 else Result := 144;
+      Result := Result * bits div rate + (p[APlace + 2] shr 1) and 1;
+    end;
+  end;
+
 begin
   Result := True;
   p := PByte(ABytes);
   size := Length(ABytes);
-  at := 12;
-  while at + 8 <= size do
+  { Nothing but zeros may stand before it at any length. }
+  at := 0;
+  while (at < size) and (p[at] = 0) do Inc(at);
+  size := size - at;
+  p := p + at;
+  at := 0;
+  while at < Min(size, LOOK) do
   begin
-    long := LEtoN(PLongWord(p + at + 4)^);
-    if long = 0 then Break;                         // the reader stops there too
-    if (p[at] = Ord('f')) and (p[at + 1] = Ord('m')) and (p[at + 2] = Ord('t')) and (p[at + 3] = Ord(' ')) then
+    next := at;
+    many := 0;
+    while (many < 4) and (Long(next) > 0) and (p[next + 1] = p[at + 1]) and
+          ((p[next + 2] xor p[at + 2]) and $0C = 0) do
     begin
-      if (long < 16) or (at + 24 > size) then Exit(False);
-      { The compressed kinds are read on past the sixteen. }
-      if not (LEtoN(PWord(p + at + 8)^) in [1, 3]) and (long < 18) then Exit(False);
-      if (LEtoN(PWord(p + at + 10)^) and $FF = 0) or (LEtoN(PLongWord(p + at + 12)^) = 0) or
-         (LEtoN(PWord(p + at + 20)^) = 0) or (LEtoN(PWord(p + at + 22)^) = 0) then Exit(False);
+      next := next + Long(next);
+      Inc(many);
     end;
-    at := at + 8 + long + long and 1;
+    if (many = 4) or ((many > 0) and (next = size)) or ((many > 1) and (next > size)) then Exit;
+    Inc(at);
   end;
+  Result := False;
 end;
 
-{ Does it begin to sound? ALoops: for a thousandth of a second at least. The mixer starts a
-  loop over until it has what it was asked for, and from a shorter one it may never have it. }
-function Sounds(const ABytes: RawByteString; AOptions: LongWord; out ALoops: Boolean): Boolean;
+{ Does it begin to sound, and with which reader? The bytes are left as the reader gets
+  them, and AOptions name it: a file is never read as another kind than the one looked at.
+  ALoops: for a thousandth of a second at least. The mixer starts a loop over until it has
+  what it was asked for, and from a shorter one it may never have it. }
+function Sounds(var ABytes: RawByteString; AOptions: LongWord; out ALoops: Boolean): Boolean;
 const
   MOST_RATE = 768000;
+  { Ours, and what a system's own SDL3_mixer may have in its place. }
+  READERS: array[0..3, 0..1] of PAnsiChar =
+    (('WAV', 'WAV'), ('STBVORBIS', 'VORBIS'), ('DRFLAC', 'FLAC'), ('DRMP3', 'MPG123'));
 var
   kind: RawByteString;
+  reader, i: Integer;
+  mp3: Boolean;
   decoder: Pointer;
   spec: TSdlAudioSpec;
   buffer: array of Byte;
   got: LongInt;
-  enough, have: Int64;
+  before, enough, have: Int64;
 begin
   Result := False;
   ALoops := False;
+  before := TagsBefore(ABytes);
+  if before > 0 then Delete(ABytes, 1, before);
   if Length(ABytes) < 12 then Exit;
-  { The library has readers for more kinds than the four that are promised, and nobody has
-    tried those here. An MP3 begins with its tags or with eleven bits set. }
   kind := Copy(ABytes, 1, 4);
-  if kind = 'OggS' then begin if not OggWhole(ABytes) then Exit; end
-  else if kind = 'RIFF' then begin if not WavSound(ABytes) then Exit; end
-  else if (kind <> 'fLaC') and (Copy(kind, 1, 3) <> 'ID3') and
-          ((Ord(kind[1]) <> $FF) or (Ord(kind[2]) and $E0 <> $E0)) then Exit;
-  decoder := MIX_CreateAudioDecoder_IO(SDL_IOFromConstMem(@ABytes[1], Length(ABytes)), True, AOptions);
+  { An MP3 has no beginning of its own: it may be cut anywhere, and its reader looks for
+    the first piece that is whole. }
+  reader := 3;
+  if kind = 'OggS' then
+  begin
+    reader := 1;
+    if not OggWhole(ABytes) then Exit;
+  end
+  else if kind = 'RIFF' then
+  begin
+    if not WavSound(ABytes, mp3) then Exit;
+    if not mp3 then reader := 0;
+  end
+  else if kind = 'fLaC' then reader := 2;
+  if (reader = 3) and not Mp3Begins(ABytes) then Exit;
+  decoder := nil;
+  for i := 0 to 1 do
+    if decoder = nil then
+    begin
+      SDL_SetStringProperty(AOptions, 'SDL_mixer.audio.decoder', READERS[reader, i]);
+      decoder := MIX_CreateAudioDecoder_IO(SDL_IOFromConstMem(@ABytes[1], Length(ABytes)), True, AOptions);
+    end;
   if decoder = nil then Exit;
   try
     if not MIX_GetAudioDecoderFormat(decoder, @spec) or (spec.channels < 1) or (spec.freq < 1) then Exit;
@@ -251,9 +528,10 @@ begin
     try
       { Kept as the file has it and decoded while it plays: ten minutes of MP3 unpacked
         are 200 MB. A file's own loops are left out: `again` says whether it is played
-        again, and the reader trusts the length of a WAV's list of them. }
+        again. Its tags too: whoever takes them off decides what the rest is. }
       options := SDL_CreateProperties();
       SDL_SetBooleanProperty(options, 'SDL_mixer.audio.load.ignore_loops', True);
+      SDL_SetBooleanProperty(options, 'SDL_mixer.audio.load.skip_metadata_tags', True);
       if Sounds(bytes, options, ALoops) then
       begin
         SDL_SetPointerProperty(options, 'SDL_mixer.audio.load.preferred_mixer', GMixer);

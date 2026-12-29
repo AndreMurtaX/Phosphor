@@ -49,7 +49,9 @@ One tune at a time. It is read from memory as it plays, so a long one costs its 
 | function | what it answers |
 | --- | --- |
 | `music_play@(g@, file$, again) → handle` | `g@`. The file plays, for ever if `again` is true, or once. Another tune gives way to it; the same one goes on where it is, and one that is paused stays paused until `music_pause@(g@, false)`. A tune shorter than a thousandth of a second plays once. When the file cannot be read, what was playing stays |
+| `music_play@(g@, file$, again, seconds) → handle` | the same, growing from silence in that time, 0 to 60. The tune that was playing fades in the same time, so one goes as the other comes |
 | `music_stop@(g@) → handle` | `g@`, with no music |
+| `music_stop@(g@, seconds) → handle` | the music fades and is over in that time, 0 to 60. Until then it is playing; asked for again while it goes, it begins again |
 | `music_pause@(g@, on) → handle` | `g@`. The music waits where it is, or goes on |
 | `music_playing?(g@) → bool` | whether it is heard: `false` once it is over, stopped or paused |
 | `music_volume@(g@, n) → handle` | `g@`. How loud the music is, 0 to 100, for this tune and the next ones |

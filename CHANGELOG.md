@@ -11,6 +11,14 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   adventure whose story is a text too
   ([docs/try-it.md](docs/try-it.md#five-games)). `stars.bas` is no longer the same game
   every time it is run.
+- **Light and depth in 2D games.** `sprite_camera@` and `tilemap_camera@` say how much of the
+  camera's way a sprite or a map goes, so that a sky is far and a score stays in the window;
+  maps repeat without end (`tilemap_repeat@`), stand among the sprites (`tilemap_layer@`) and
+  have tiles that move (`tilemap_animate@`); drawings are seen through (`draw_opacity@`), and a
+  sprite may be light or shade (`sprite_blend@`). Music comes and goes in the seconds it is
+  given, and a pad shakes (`pad_rumble?`)
+  ([docs/libraries/game.md](docs/libraries/game.md#far-and-near)). A game that uses none of
+  it draws the same pixels as before.
 - **A window has a button on the Windows taskbar.** None had: a window that went behind
   another could only be found by moving that one. `form_taskbar@(f@, false)` leaves one
   window out, and `app_taskbar?(false)` all of them

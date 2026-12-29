@@ -1,6 +1,6 @@
 # game — a window, sprites, maps, keys and pads
 
-`host/packages/PhosphorGameLib.pas` · 75 functions · opt-in host package, linked into
+`host/packages/PhosphorGameLib.pas` · 83 functions · opt-in host package, linked into
 the shipped host (not into `phosphor serve`)
 
 ## What it is for
@@ -100,9 +100,41 @@ ends in `@` answers the sprite, so calls can be written one inside another.
 | `sprite_opacity@(s@, n) → handle` | from 0, not seen, to 255, solid |
 | `sprite_tint@(s@, color) → handle` | its colours multiplied by that one: white changes nothing, red leaves only the red |
 | `sprite_layer@(s@, n) → handle` | in front of those of a lower layer. All start at 0, and in one layer the newest is in front |
+| `sprite_camera@(s@, across, down) → handle` | moved by that [share of the camera's way](#far-and-near) |
+| `sprite_blend@(s@, how$) → handle` | `"normal"`; `"light"`, its colours added to what is behind; or `"shade"`, what is behind multiplied by them ([below](#light-and-shade)). Another word **raises** |
 | `sprite_visible@(s@, on) → handle` | shown or hidden. A hidden one hits nothing |
 | `sprite_visible?(s@) → bool` | whether it is shown |
 | `sprite_width(s@) → num`, `sprite_height(s@) → num` | its size as drawn, before it is turned |
+
+### Far and near
+
+When the camera goes 100 to the right, everything goes 100 to the left. `sprite_camera@` says
+how much of that a sprite does: 1, 1 is all of it, as they all begin; 0.3, 0.3 is a hill far
+away, that goes by slowly; 0, 0 is a picture that stays in the window, a heart or a pointer, whose
+place is then a place of the window; more than 1 is nearer than the game, leaves before the
+eye. From -10 to 10. [Maps](#maps-of-tiles) have the same.
+
+Who touches whom is judged **as it is seen**: a pointer that stays in the window touches what
+is under it, wherever the camera is.
+
+### Light and shade
+
+Fire, a lamp and a spark make what is behind them brighter, and `"light"` adds their colours to
+it: 100 over 50 is 150, and nothing goes past 255. A picture for it fades to **black** or to
+nothing at its edge; both add nothing. A shadow or coloured glass makes it darker: `"shade"`
+multiplies, so that a grey of 128 leaves half and white leaves all.
+
+```basic
+g@ = game_open@("Night", 320, 200)
+sprite_move@(sprite@(g@, "art/street.png"), 160, 100)
+lamp@ = sprite_blend@(sprite_move@(sprite@(g@, "art/glow.png"), 90, 60), "light")
+while game_step?(g@)
+  sprite_opacity@(lamp@, 200 + rnd(55))        : rem it flickers
+endwhile
+game_close@(g@)
+```
+
+`sprite_opacity@` weakens both. It is of the sprite and not of its picture: two copies may differ.
 
 ### Drawings from an SVG file
 
@@ -186,10 +218,31 @@ game_close@(g@)
 | `tilemap_load@(m@, text$) → handle` | with the places the text says, and empty in all others. The text is a CSV: a line for a row, commas or semicolons between numbers |
 | `tilemap_solid@(m@, tile, on) → handle` | with that tile a wall, or no longer one. None is at first |
 | `sprite_hitsmap?(s@, m@) → bool` | whether the sprite is in a solid tile, as `sprite_hits?` would say of two sprites: standing beside one is not being in it |
+| `tilemap_animate@(m@, tile, last, fps) → handle` | wherever `tile` is, the tiles from it to `last` (which may be before it) are shown in turn, `fps` a second and for ever: water, fire. The map still has `tile` there, for `tilemap_get` and for what is solid. All of one kind move together, and asked again for the same it goes on. `last` equal to `tile` stops it |
+| `tilemap_camera@(m@, across, down) → handle` | moved by that [share of the camera's way](#far-and-near) |
+| `tilemap_repeat@(m@, on) → handle` | beginning again where it ends, in every direction, for ever. `tilemap_get` and `sprite_hitsmap?` then go round too; `tilemap_set@` still wants a place of the map |
+| `tilemap_layer@(m@, n) → handle` | among the sprites: in front of those of lower layers, behind those of layer `n` and higher |
 | `tilemap_free@(m@) → handle` | `0`. It is gone |
 
-Maps are drawn behind every sprite, the first made at the back, and move with the camera. A
-game may have several: a far one, the ground, what is in front of the ground.
+Maps are drawn behind every sprite, the first made at the back, until they are given a layer, and
+move with the camera. A game may have several: a far one, the ground, what is in front of the
+ground. A sky that never ends is a small map:
+
+```basic
+g@ = game_open@("Sky", 320, 240)
+sky@ = tilemap@(g@, "cave/tiles.png", 16, 16, 2, 2)
+tilemap_load@(sky@, "1,0" + chr$(10) + "0,2")
+tilemap_camera@(tilemap_repeat@(sky@, true), 0.25, 0.25)
+x = 0
+while game_step?(g@)
+  x = x + 120 * game_delta(g@)
+  game_camera@(g@, x, 0)
+endwhile
+game_close@(g@)
+```
+
+The maps that repeat may show 20,000,000 tiles together in one step, and past that `game_step?`
+**raises**.
 
 **A CSV from a map editor.** Inside its own files [Tiled](https://www.mapeditor.org) counts as
 here, with 0 for empty; the CSV it exports counts from 0, with -1 for empty. A `-1` anywhere
@@ -207,6 +260,7 @@ the window: `game_camera@` does not move them. Each answers `g@`.
 
 | function | what it draws |
 | --- | --- |
+| `draw_opacity@(g@, n) → handle` | nothing by itself: the drawings asked for after it, text too, are seen through, from 0, not seen, to 255, solid. **Each step begins at 255**. Evening is `draw_opacity@(g@, 90)` and a dark `draw_fillrect@` over the window |
 | `draw_line@(g@, x1, y1, x2, y2, color) → handle` | a line, one pixel thick |
 | `draw_rect@(g@, x, y, width, height, color) → handle` | the edge of a box, from its top left corner |
 | `draw_fillrect@(g@, x, y, width, height, color) → handle` | a full one |
@@ -230,6 +284,7 @@ step before, and is true for one step however long it is held.
 | `pad_count() → int` | how many game controllers are plugged in, up to 8. The first is 1; they may come and go |
 | `pad_down?(n, button$) → bool`, `pad_hit?(n, button$) → bool` | a button by its place: `"south"` (A on an Xbox pad, the cross on a PlayStation one), `"east"`, `"west"`, `"north"`, `"up"`, `"down"`, `"left"`, `"right"`, `"start"`, `"back"`, `"guide"`, `"leftshoulder"`, `"rightshoulder"`, `"leftstick"`, `"rightstick"`. A pad that is not there presses nothing |
 | `pad_axis(n, axis$) → num` | `"leftx"`, `"lefty"`, `"rightx"`, `"righty"` from -1 to 1, down and right being more, and 0 near the middle; `"lefttrigger"` and `"righttrigger"` from 0 to 1 |
+| `pad_rumble?(n, strength, seconds) → bool` | the pad shakes, with a strength of 0 to 1 for up to 10 seconds, or until it is asked again; 0 stops it, and so does closing the game. `false` when that pad is not there or cannot |
 
 ## Giving a game to somebody
 

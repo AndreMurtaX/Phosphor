@@ -14,6 +14,17 @@ function listen@(g@, n) local h@, i, ok?
   return h@
 end function
 
+rem What was loudest in the last step, after so many seconds of them.
+function loudest(g@, seconds) local gone, ok?
+  gone = 0
+  while gone < seconds
+    ok? = game_step?(g@)
+    gone = gone + game_delta(g@)
+  endwhile
+  if test_heard(1) > test_heard(2) then return test_heard(1)
+  return test_heard(2)
+end function
+
 rem Rounded: a mixer works in single precision.
 function r(x)
   return round(x * 1000) / 1000
@@ -131,6 +142,68 @@ assert_int(game_clearerror(), 2, "a tune that is not there")
 assert_true(music_playing?(g@), "leaves the one that was")
 music_stop@(g@)
 assert_false(music_playing?(g@), "stopped")
+rem ----- coming and going -------------------------------------------------------------
+rem Of the half that the tune is, a tenth of the time gives at most a tenth and a step.
+rem Steps are counted by their own time: a slow machine has fewer and longer ones.
+assert_true(music_play@(g@, "tests/games/tone.wav", true, 1) = g@, "it answers the game")
+last = loudest(g@, 0.1)
+assert_true(last < 0.12, "it begins low: " + str$(last))
+assert_true(last > 0, "but it begins")
+half = loudest(g@, 0.4)
+assert_true(half > last and half < 0.36, "and grows: " + str$(half))
+loudest(g@, 0.8)
+assert_eq(r(loudest(g@, 0.05)), 0.5, "to all it is, and stays there")
+music_play@(g@, "tests/games/tone.wav", true, 1)
+assert_eq(r(loudest(g@, 0.05)), 0.5, "asked again for the same, it does not begin again")
+assert_true(music_stop@(g@, 1) = g@, "this too")
+loudest(g@, 0.6)
+last = loudest(g@, 0.05)
+assert_true(last < 0.25 and last > 0, "it goes down: " + str$(last))
+assert_true(music_playing?(g@), "and plays until it is over")
+loudest(g@, 0.8)
+assert_false(music_playing?(g@), "then it does not")
+assert_eq(loudest(g@, 0.05), 0, "and is silent")
+rem One goes as the other comes. On the right there is only the one that goes.
+music_play@(g@, "tests/games/tone.wav", true)
+loudest(g@, 0.1)
+music_play@(g@, "tests/games/left.wav", true, 1)
+loudest(g@, 0.4)
+h@ = listen@(g@, 1)
+assert_true(h@.right > 0.1 and h@.right < 0.35, "the one before fades: " + str$(h@.right))
+assert_true(music_playing?(g@), "the new one plays")
+loudest(g@, 1)
+h@ = listen@(g@, 1)
+assert_eq(h@.right, 0, "and is gone")
+assert_true(h@.left > 0.1, "the new one is not")
+music_play@(g@, "tests/games/tone.wav", true, 1)
+music_stop@(g@)
+listen@(g@, 1)
+h@ = listen@(g@, 2)
+assert_eq(h@.left + h@.right, 0, "to stop is to stop both")
+rem What is going is not what is playing: asked for again it comes back.
+music_play@(g@, "tests/games/tone.wav", true)
+loudest(g@, 0.1)
+music_stop@(g@, 0.2)
+music_play@(g@, "tests/games/tone.wav", true)
+loudest(g@, 0.5)
+assert_true(music_playing?(g@), "it began again")
+music_pause@(g@, true)
+music_stop@(g@, 5)
+assert_false(music_playing?(g@), "one that is paused has nothing to fade")
+music_pause@(g@, false)
+assert_eq(loudest(g@, 0.1), 0, "and does not come back")
+on error goto fault
+m$ = ""
+music_play@(g@, "tests/games/tone.wav", true, -1)
+on error goto 0
+assert_true(instr(m$, "the seconds must be between 0 and 60") > 0, m$)
+on error goto fault
+m$ = ""
+music_stop@(g@, 61)
+on error goto 0
+assert_true(instr(m$, "the seconds") > 0, m$)
+z = game_clearerror()
+
 
 rem ----- the other formats: a sine of half height ------------------------------------
 for i = 1 to 3

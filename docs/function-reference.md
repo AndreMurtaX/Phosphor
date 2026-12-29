@@ -1099,7 +1099,7 @@ server the request is empty and the response goes nowhere. See
 | `web_redirect(url$) → num` | `303` to `url$` |
 | `web_file(path$) → num` | send a file; its size, or `-1` |
 
-## Game — 2D games (75 names / 84 registry entries)
+## Game — 2D games (83 names / 93 registry entries)
 
 A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. Not in
 `phosphor serve`. See [libraries/game.md](libraries/game.md), where each is described in full.
@@ -1131,17 +1131,20 @@ A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. N
 | `sprite_hits?(a@, b@) → bool` | whether they overlap |
 | `sprite_hitbox@(s@, w, h)` / `sprite_hitcircle@(s@, r) → handle` | what counts as touching it |
 | `sprite_tag@(s@, text$) → handle` / `sprite_tag$(s@) → str` / `sprite_firsthit@(s@, tag$) → handle` | a word on it; the first with that word it touches |
+| `sprite_camera@(s@, across, down)` / `sprite_blend@(s@, how$) → handle` | the share of the camera's way it goes; `"normal"`, `"light"`, `"shade"` |
 | `tilemap@(g@, file$, tilew, tileh, columns, rows)` / `tilemap_free@(m@) → handle` | a grid of the tiles in a picture; gone |
 | `tilemap_set@(m@, column, row, tile) → handle` / `tilemap_get(m@, column, row) → int` | the tile at a place, 0 for none |
 | `tilemap_load@(m@, text$) → handle` | every place, from a CSV |
 | `tilemap_solid@(m@, tile, on) → handle` / `sprite_hitsmap?(s@, m@) → bool` | which tiles are walls; whether a sprite is in one |
+| `tilemap_camera@(m@, across, down)` / `tilemap_repeat@(m@, on)` / `tilemap_layer@(m@, n)` / `tilemap_animate@(m@, tile, last, fps) → handle` | its share of the camera's way; without end; among the sprites; a tile that moves |
+| `draw_opacity@(g@, n) → handle` | the drawings after it, in this step, 0 to 255 |
 | `draw_line@(g@, x1, y1, x2, y2, color)` / `draw_rect@(g@, x, y, w, h, color)` / `draw_fillrect@(…)` / `draw_circle@(g@, x, y, r, color)` / `draw_fillcircle@(…) → handle` | shapes, for one frame |
 | `draw_text@(g@, [f@,] x, y, text$, color) → handle` / `font@(g@, file$, size) → handle` | text, for one frame; a font |
 | `key_down?(name$) → bool` / `key_hit?(name$) → bool` | held; pressed since the last step |
 | `mouse_x() → num` / `mouse_y() → num` / `mouse_wheel() → num` / `mouse_down?(n) → bool` / `mouse_hit?(n) → bool` | the mouse |
-| `pad_count() → int` / `pad_down?(n, button$) → bool` / `pad_hit?(n, button$) → bool` / `pad_axis(n, axis$) → num` | game controllers |
+| `pad_count() → int` / `pad_down?(n, button$) → bool` / `pad_hit?(n, button$) → bool` / `pad_axis(n, axis$) → num` / `pad_rumble?(n, strength, seconds) → bool` | game controllers |
 
-## GameAudio — sounds and music for a game (11 names / 14 registry entries)
+## GameAudio — sounds and music for a game (11 names / 17 registry entries)
 
 Over SDL3_mixer: WAV, OGG, MP3 and FLAC. See [libraries/game-audio.md](libraries/game-audio.md).
 
@@ -1150,7 +1153,7 @@ Over SDL3_mixer: WAV, OGG, MP3 and FLAC. See [libraries/game-audio.md](libraries
 | `sound@(g@, file$) → handle` / `sound_free@(s@) → handle` | a sound; gone |
 | `sound_play@(s@[, volume, side]) → handle` | play it: 0 to 100, -100 left to 100 right |
 | `sound_stop@(s@) → handle` / `sound_playing?(s@) → bool` | silence it; whether it is heard |
-| `music_play@(g@, file$, again) → handle` / `music_stop@(g@) → handle` | the one tune |
+| `music_play@(g@, file$, again [, seconds]) → handle` / `music_stop@(g@ [, seconds]) → handle` | the one tune; coming and going in that time |
 | `music_pause@(g@, on) → handle` / `music_playing?(g@) → bool` | wait; whether it is heard |
 | `music_volume@(g@, n)` / `game_volume@(g@, n) → handle` | 0 to 100: the music; everything |
 

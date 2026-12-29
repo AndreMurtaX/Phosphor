@@ -86,7 +86,48 @@ ok? = pad_hit?(0, "south")
 on error goto 0
 assert_true(instr(m$, "the first pad is 1") > 0, "pads count from 1")
 
+rem A pad in memory, with motors and then without.
+assert_int(pad_count(), 0, "none yet")
+assert_false(pad_rumble?(1, 1, 1), "one that is not there does not shake")
+assert_int(test_pad(true), 1, "one is plugged in")
+ok? = game_step?(g@)
+assert_int(pad_count(), 1, "and is told of")
+assert_true(pad_rumble?(1, 0.5, 0.2), "it can")
+assert_int(test_shake(), 32768, "half of 65535")
+for i = 1 to 30
+  ok? = game_step?(g@)
+next
+assert_int(test_shake(), 0, "and is still after its time")
+assert_true(pad_rumble?(1, 1, 10), "again")
+assert_true(pad_rumble?(1, 0, 0), "nothing stops it")
+assert_int(test_shake(), 0, "at once")
+assert_true(pad_rumble?(1, 1, 10), "for long")
+assert_int(test_shake(), 65535, "all of it")
+assert_int(test_pad(false), 1, "another, without motors")
+ok? = game_step?(g@)
+assert_int(pad_count(), 1, "in its place")
+assert_false(pad_rumble?(1, 1, 1), "it cannot")
+on error goto fault
+m$ = ""
+ok? = pad_rumble?(1, 2, 1)
+on error goto 0
+assert_true(instr(m$, "the strength must be between 0 and 1") > 0, m$)
+on error goto fault
+m$ = ""
+ok? = pad_rumble?(1, 1, 11)
+on error goto 0
+assert_true(instr(m$, "the seconds must be between 0 and 10") > 0, m$)
+on error goto fault
+m$ = ""
+ok? = pad_rumble?(0, 1, 1)
+on error goto 0
+assert_true(instr(m$, "the first pad is 1") > 0, m$)
+assert_int(test_pad(true), 1, "one with motors")
+ok? = game_step?(g@)
+assert_true(pad_rumble?(1, 1, 10), "shakes")
+
 game_close@(g@)
+assert_int(test_shake(), 0, "until the game closes")
 assert_false(key_down?("a"), "with no game open nothing is held")
 assert_eq(game_error(), 1, "and that is told")
 g@ = game_open@("again", 10, 10)

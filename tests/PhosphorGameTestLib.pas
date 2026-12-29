@@ -242,8 +242,100 @@ begin
   end;
 end;
 
+{ test_count(path$, colour, within): how many pixels have each of their three within so much
+  of the colour's. }
+function f_count(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  fs: TFileStream;
+  s: RawByteString;
+  p: TPicturePixels;
+  i, n, wanted, within: Integer;
+begin
+  E := NoError();
+  s := '';
+  fs := TFileStream.Create(A[0].Str, fmOpenRead);
+  try
+    SetLength(s, fs.Size);
+    fs.ReadBuffer(s[1], Length(s));
+  finally
+    fs.Free;
+  end;
+  wanted := ArgI32(A[1]);
+  within := ArgI32(A[2]);
+  n := 0;
+  p := ReadPicture(s, nil);
+  try
+    for i := 0 to p.Width * p.Height - 1 do
+      if (Abs(p.Data[i * 4] - (wanted and 255)) <= within) and
+         (Abs(p.Data[i * 4 + 1] - (wanted shr 8 and 255)) <= within) and
+         (Abs(p.Data[i * 4 + 2] - (wanted shr 16 and 255)) <= within) then Inc(n);
+  finally
+    p.Free;
+  end;
+  Result := ValInt(n);
+end;
+
+{ A pad that is only in memory. SDL gives it to the game as any other, and tells it here
+  when it has to shake. }
+type
+  TVirtualPad = record
+    Version: LongWord;
+    Kind, Padding, Vendor, Product, Axes, Buttons, Balls, Hats, Touchpads, Sensors: Word;
+    Padding2: array[0..1] of Word;
+    ButtonMask, AxisMask: LongWord;
+    Name: PAnsiChar;
+    TouchpadList, SensorList, UserData: Pointer;
+    Update, SetPlayerIndex, Rumble, RumbleTriggers, SetLed, SendEffect, SetSensors, Cleanup: Pointer;
+  end;
+  TAttachVirtual = function(d: Pointer): LongWord; cdecl;
+  TDetachVirtual = function(id: LongWord): Boolean; cdecl;
+
+var
+  GPad: LongWord = 0;
+  GShake: Integer = -1;
+
+function Shaken(AData: Pointer; ALow, AHigh: Word): Boolean; cdecl;
+begin
+  if ALow = AHigh then GShake := ALow else GShake := -2;
+  Result := AData = nil;
+end;
+
+{ test_pad(motors): one is plugged in, with motors or without; the one before is pulled out. }
+function f_pad(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  d: TVirtualPad;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  traps := SdlEnter();
+  try
+    if GPad <> 0 then TDetachVirtual(SdlEntry('SDL_DetachVirtualJoystick'))(GPad);
+    FillChar(d, SizeOf(d), 0);
+    d.Version := SizeOf(d);
+    d.Kind := 1;                                  // a gamepad
+    d.Axes := 6;
+    d.Buttons := 15;
+    d.Name := 'A pad in memory';
+    if A[0].Bl then d.Rumble := @Shaken;
+    GPad := TAttachVirtual(SdlEntry('SDL_AttachVirtualJoystick'))(@d);
+  finally
+    SdlLeave(traps);
+  end;
+  Result := ValInt(Ord(GPad <> 0));
+end;
+
+{ test_shake(): how strongly it was last told to shake, 0..65535; -1 when never. }
+function f_shake(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValInt(GShake);
+end;
+
 procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
 begin
+  Reg.Add('test_count:$nn', @f_count);
+  Reg.Add('test_pad:?', @f_pad);
+  Reg.Add('test_shake:', @f_shake);
   Reg.Add('test_limit:n', @f_limit);
   Reg.Add('test_key:$?', @f_key);
   Reg.Add('test_deaf:?', @f_deaf);

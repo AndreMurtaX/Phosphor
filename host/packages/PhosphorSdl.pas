@@ -33,7 +33,11 @@ const
   SDL_TEXTUREACCESS_TARGET = 2;
   SDL_SCALEMODE_NEAREST = 0;
   SDL_SCALEMODE_LINEAR  = 1;
+  SDL_BLENDMODE_NONE = 0;
   SDL_BLENDMODE_BLEND = 1;
+  SDL_BLENDMODE_MUL = 8;
+  SDL_BLENDMODE_BLEND_PREMULTIPLIED = $10;
+  SDL_BLENDMODE_ADD_PREMULTIPLIED = $20;
   SDL_LOGICAL_PRESENTATION_LETTERBOX = 2;
   SDL_FLIP_HORIZONTAL = 1;
   SDL_FLIP_VERTICAL   = 2;
@@ -151,6 +155,7 @@ var
   SDL_RenderLines: function(r: PSdlRenderer; p: Pointer; count: LongInt): Boolean; cdecl;
   SDL_RenderRect: function(r: PSdlRenderer; rc: PSdlFRect): Boolean; cdecl;
   SDL_RenderFillRect: function(r: PSdlRenderer; rc: PSdlFRect): Boolean; cdecl;
+  SDL_RenderFillRects: function(r: PSdlRenderer; rects: PSdlFRect; n: LongInt): Boolean; cdecl;
   SDL_RenderGeometry: function(r: PSdlRenderer; t: PSdlTexture; v: PSdlVertex; nv: LongInt;
     idx: PLongInt; ni: LongInt): Boolean; cdecl;
   SDL_RenderDebugText: function(r: PSdlRenderer; x, y: Single; s: PAnsiChar): Boolean; cdecl;
@@ -166,6 +171,7 @@ var
   SDL_DestroyTexture: procedure(t: PSdlTexture); cdecl;
   SDL_SetTextureAlphaMod: function(t: PSdlTexture; a: Byte): Boolean; cdecl;
   SDL_SetTextureColorMod: function(t: PSdlTexture; r, g, b: Byte): Boolean; cdecl;
+  SDL_SetRenderDrawBlendMode: function(r: PSdlRenderer; mode: LongWord): Boolean; cdecl;
   SDL_SetTextureBlendMode: function(t: PSdlTexture; mode: LongWord): Boolean; cdecl;
   SDL_SetTextureScaleMode: function(t: PSdlTexture; mode: LongInt): Boolean; cdecl;
 
@@ -176,6 +182,7 @@ var
   SDL_GetScancodeFromKey: function(key: LongWord; md: Pointer): LongInt; cdecl;
   SDL_OpenGamepad: function(id: LongWord): PSdlGamepad; cdecl;
   SDL_CloseGamepad: procedure(p: PSdlGamepad); cdecl;
+  SDL_RumbleGamepad: function(p: PSdlGamepad; low, high: Word; ms: LongWord): Boolean; cdecl;
   SDL_GetGamepadAxis: function(p: PSdlGamepad; axis: LongInt): SmallInt; cdecl;
 
   SDL_IOFromConstMem: function(mem: Pointer; size: SizeUInt): PSdlIO; cdecl;
@@ -210,6 +217,7 @@ var
   MIX_SetTrackLoops: function(t: PMixTrack; loops: LongInt): Boolean; cdecl;
   MIX_PlayTrack: function(t: PMixTrack; options: LongWord): Boolean; cdecl;
   MIX_StopTrack: function(t: PMixTrack; fade: Int64): Boolean; cdecl;
+  MIX_TrackMSToFrames: function(t: PMixTrack; ms: Int64): Int64; cdecl;
   MIX_PauseTrack: function(t: PMixTrack): Boolean; cdecl;
   MIX_ResumeTrack: function(t: PMixTrack): Boolean; cdecl;
   MIX_TrackPlaying: function(t: PMixTrack): Boolean; cdecl;
@@ -224,6 +232,8 @@ var
 function SdlLoad(out AWhy: String): Boolean;
 function TtfLoad(out AWhy: String): Boolean;
 function MixLoad(out AWhy: String): Boolean;
+{ Another function of the SDL3 that is loaded, by its whole name; nil without it. }
+function SdlEntry(const AName: String): Pointer;
 
 var
   { Where the program's executable is, ending in a separator, when the host knows it
@@ -281,6 +291,12 @@ begin
   SetMXCSR(ATraps.Csr);        // the sticky flags too: none of SDL's survives here
   {$ENDIF}
   SetExceptionMask(ATraps.Mask);
+end;
+
+function SdlEntry(const AName: String): Pointer;
+begin
+  if GSdl = NilHandle then Exit(nil);
+  Result := GetProcedureAddress(GSdl, AName);
 end;
 
 function SdlFileNames: TStringArray;
@@ -375,12 +391,14 @@ begin
   Need(Pointer(SDL_SetRenderLogicalPresentation), 'SetRenderLogicalPresentation');
   Need(Pointer(SDL_SetRenderTarget), 'SetRenderTarget');
   Need(Pointer(SDL_SetRenderDrawColor), 'SetRenderDrawColor');
+  Need(Pointer(SDL_SetRenderDrawBlendMode), 'SetRenderDrawBlendMode');
   Need(Pointer(SDL_RenderClear), 'RenderClear');
   Need(Pointer(SDL_RenderPresent), 'RenderPresent');
   Need(Pointer(SDL_RenderLine), 'RenderLine');
   Need(Pointer(SDL_RenderLines), 'RenderLines');
   Need(Pointer(SDL_RenderRect), 'RenderRect');
   Need(Pointer(SDL_RenderFillRect), 'RenderFillRect');
+  Need(Pointer(SDL_RenderFillRects), 'RenderFillRects');
   Need(Pointer(SDL_RenderGeometry), 'RenderGeometry');
   Need(Pointer(SDL_RenderDebugText), 'RenderDebugText');
   Need(Pointer(SDL_RenderTexture), 'RenderTexture');
@@ -402,6 +420,7 @@ begin
   Need(Pointer(SDL_GetScancodeFromKey), 'GetScancodeFromKey');
   Need(Pointer(SDL_OpenGamepad), 'OpenGamepad');
   Need(Pointer(SDL_CloseGamepad), 'CloseGamepad');
+  Need(Pointer(SDL_RumbleGamepad), 'RumbleGamepad');
   Need(Pointer(SDL_GetGamepadAxis), 'GetGamepadAxis');
   Need(Pointer(SDL_IOFromConstMem), 'IOFromConstMem');
   Need(Pointer(SDL_CreateProperties), 'CreateProperties');
@@ -497,6 +516,7 @@ begin
   Need(Pointer(MIX_SetTrackLoops), 'SetTrackLoops');
   Need(Pointer(MIX_PlayTrack), 'PlayTrack');
   Need(Pointer(MIX_StopTrack), 'StopTrack');
+  Need(Pointer(MIX_TrackMSToFrames), 'TrackMSToFrames');
   Need(Pointer(MIX_PauseTrack), 'PauseTrack');
   Need(Pointer(MIX_ResumeTrack), 'ResumeTrack');
   Need(Pointer(MIX_TrackPlaying), 'TrackPlaying');

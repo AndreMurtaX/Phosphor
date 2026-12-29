@@ -413,6 +413,10 @@ ALLOWED = {
     # ---- maps: what is in sight is charged by game_step? before any is drawn -------
     'PhosphorGameLib.pas:TGame.TilesInSight': 'the maps of a game; counts, does not walk',
     'PhosphorGameLib.pas:TGame.ComposeMaps': 'copies the tiles game_step? has charged',
+    'PhosphorGameLib.pas:TGame.RepeatedInSight': 'the maps of a game; counts, does not walk',
+    'PhosphorGameLib.pas:TTileMap.Animate': 'the moving tiles, which TilesInSight counts and game_step? has charged',
+    'PhosphorGameLib.pas:Ring':
+        'an eighth of a circle, whose radius is at most 16384; what is outside the game is not kept',
     'PhosphorGameLib.pas:StampMap': 'draws the tiles game_step? has charged',
     'PhosphorGameLib.pas:EdgedTiles':
         'fills once the pixels that tilemap@ has charged through TFits.Ask',
@@ -2754,6 +2758,10 @@ NARROWING_OK = {
         'of 4 * sqrt(radius), and Shape3 lets no radius past 16384 in: at most 512',
     'PhosphorGameLib.pas:PlacesIn:Floor(': 'EnsureRange inside it: 0 to ACount',
     'PhosphorGameLib.pas:PlacesIn:Ceil(': 'EnsureRange inside it: 0 to ACount',
+    'PhosphorGameLib.pas:PlacesOn:Floor(': 'EnsureRange inside it: a thousand million either way',
+    'PhosphorGameLib.pas:PlacesOn:Ceil(': 'EnsureRange inside it: a thousand million either way',
+    'PhosphorGameLib.pas:Ring:Floor(': 'a coordinate, which Place keeps within a million either way',
+    'PhosphorGameLib.pas:Sides:Max/Min': 'the sides of a box, Singles both, and at most a million',
     'PhosphorGameLib.pas:TGame.ComposeMaps:Floor(':
         'the corner of the first tile in sight: within a tile and a window of 0',
     'PhosphorSvg.pas:Steps:Ceil(': 'of the root of less than 40,000',

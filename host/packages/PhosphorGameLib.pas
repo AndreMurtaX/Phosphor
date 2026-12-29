@@ -102,6 +102,8 @@ const
   SPRITE_BYTES = 256;
   SMALLEST_TILE = 4;
   MOST_PLACES = 4000000;            // of one map
+  MOST_REPEATED = 20000000;         // of the maps that repeat, in one step
+  MOST_SHARE = 10;                  // of the camera's way, either way
   { Measured with tests/games on the owner's PC: 40 ns to decode a pixel, 128 units a
     ns; a sprite is some 500 ns of BASIC's time a step. }
   MILLI_PER_PIXEL = 5120;
@@ -133,6 +135,7 @@ type
     Refs: Integer;                  // sprites
     Shown: Int64;                   // the last step that drew it
     Smooth: ShortInt;               // what the texture is set to; -1 before it is set
+    Blend: LongWord;                // and this
     destructor Destroy; override;
   end;
 
@@ -150,6 +153,7 @@ type
     Seen: Int64;                    // the last step that asked for it
   end;
 
+  TBlend = (blNormal, blLight, blShade);
   THitShape = (hsPicture, hsBox, hsCircle);
 
   TSprite = class
@@ -163,6 +167,8 @@ type
     Opacity: Byte;
     Tint: LongWord;
     Layer: Int64;
+    ShareX, ShareY: Double;         // how much of the camera's way it goes
+    Blend: TBlend;
     FrameW, FrameH, Frame: Integer;
     Playing, Loop: Boolean;
     First, Last: Integer;
@@ -173,6 +179,12 @@ type
     destructor Destroy; override;
     function Frames: Integer;
     procedure Animate(ASeconds: Double);
+  end;
+
+  { One tile shown as Tile to Last in turn. }
+  TMovingTile = record
+    Tile, Last: Integer;
+    Fps, Played: Double;
   end;
 
   { A picture cut in equal tiles, and which of them is at each place of a grid whose
@@ -186,7 +198,14 @@ type
     Tiles, Across: Integer;         // in the picture, and in a row of it
     Places: array of LongInt;       // 0 is empty
     Solid: array of Boolean;        // by tile, from 1
+    Moving: array of TMovingTile;
+    Looks: array of LongInt;        // by tile, what is shown for it; empty with none moving
+    ShareX, ShareY: Double;
+    Repeats, Layered: Boolean;      // with no layer it is behind every sprite
+    Layer, Serial: Int64;
     destructor Destroy; override;
+    procedure Animate(ASeconds: Double);
+    function InSight(out ALeft, ATop: Double; out C1, C2, R1, R2: Integer): Boolean;
   end;
 
   { What a step shows of a map: the places in sight. }
@@ -194,6 +213,7 @@ type
     Picture: TGamePicture;
     TileW, TileH, Across, Columns, Rows: Integer;
     X, Y: Double;
+    Before: Integer;                // the sprite that is the first in front of it
     Places: array of LongInt;
   end;
 
@@ -203,13 +223,16 @@ type
     Angle: Double;
     Flip: LongInt;
     Opacity: Byte;
+    Blend: TBlend;
     Tint: LongWord;
+    Layer: Int64;
   end;
 
   TCommandKind = (ckLine, ckRect, ckFillRect, ckCircle, ckFillCircle, ckText, ckPicture);
   TCommand = record
     Kind: TCommandKind;
     Color: LongWord;
+    Opacity: Byte;
     X, Y, W, H: Single;
     Text: String;
     Picture: TGamePicture;
@@ -246,10 +269,11 @@ type
     Unordered: Boolean;
     Serials: Int64;
     Pictures: TFPList;
-    Maps: TFPList;                  // by creation
+    Maps: TFPList;                  // back to front
     Fonts: TFPList;
     Texts: TStringList;
     Drawing, Shown: TCommands;      // being asked for, and on the screen
+    DrawOpacity: Byte;              // of the drawings asked for from here to the next step
     ShownSprites: array of TDrawn;
     ShownCount: Integer;
     ShownMaps: array of TShownMap;
@@ -261,6 +285,8 @@ type
     procedure FreeUnseen;
     procedure Sort;
     function TilesInSight: Int64;
+    function RepeatedInSight: Int64;
+    procedure PlaceMap(AMap: TTileMap);
     procedure ComposeMaps;
     procedure Compose;
     function Play(const AWhat: String; AInWindow: Boolean; var E: TPhosphorError): Boolean;
@@ -455,8 +481,6 @@ end;
 { The pixels, multiplied by their opacity already, into the card. nil = game_error. }
 function Upload(const AWhat: String; AGame: TGame; AWidth, AHeight: Integer;
                 APixels: Pointer; APitch: Integer): TGamePicture;
-const
-  SDL_BLENDMODE_BLEND_PREMULTIPLIED = $10;
 var
   t: PSdlTexture;
   traps: TSdlTraps;
@@ -482,6 +506,7 @@ begin
   Result.Width := AWidth;
   Result.Height := AHeight;
   Result.Smooth := -1;
+  Result.Blend := SDL_BLENDMODE_BLEND_PREMULTIPLIED;
   Result.Shown := -1;
   AGame.Pictures.Add(Result);
   GLedger := GLedger + Int64(AWidth) * AHeight * 4;
@@ -570,6 +595,8 @@ begin
   Result.Serial := AGame.Serials;
   Result.Picture := APicture;
   Result.Scale := 1;
+  Result.ShareX := 1;
+  Result.ShareY := 1;
   Result.Visible := True;
   Result.Opacity := 255;
   Result.Tint := $FFFFFF;
@@ -624,6 +651,7 @@ begin
   Texts.UseLocale := False;
   Smooth := True;
   ShownSmooth := True;
+  DrawOpacity := 255;
 end;
 
 procedure CloseText(AText: TGameText);
@@ -756,40 +784,132 @@ begin
   Result := AFirst <= ALast;
 end;
 
+{ The same of a map that begins again where it ends, counted from its first. }
+function PlacesOn(ALow, AHigh: Double; ASize: Integer; out AFirst, ALast: Integer): Boolean;
+begin
+  AFirst := Floor(EnsureRange(ALow / ASize, -1e9, 1e9));
+  ALast := Ceil(EnsureRange(AHigh / ASize, -1e9, 1e9)) - 1;
+  Result := AFirst <= ALast;
+end;
+
+{ N counted round and round in ACount. }
+function Around(N, ACount: Int64): Integer;
+begin
+  Result := ((N mod ACount) + ACount) mod ACount;
+end;
+
+{ The places in the window, and where in the map the window's corner is. }
+function TTileMap.InSight(out ALeft, ATop: Double; out C1, C2, R1, R2: Integer): Boolean;
+begin
+  ALeft := Game.CameraX * ShareX;
+  ATop := Game.CameraY * ShareY;
+  if Repeats then
+    Result := PlacesOn(ALeft, ALeft + Game.Width, TileW, C1, C2) and
+              PlacesOn(ATop, ATop + Game.Height, TileH, R1, R2)
+  else
+    Result := PlacesIn(ALeft, ALeft + Game.Width, TileW, Columns, C1, C2) and
+              PlacesIn(ATop, ATop + Game.Height, TileH, Rows, R1, R2);
+end;
+
+{ What has gone by of Fps pictures a second, from 0 to ACount - 1 and round again. }
+function TurnOf(var APlayed: Double; AFps: Double; ACount: Integer): Integer;
+var
+  at: Int64;
+begin
+  at := Trunc(APlayed * AFps + 0.01);
+  if at >= ACount then
+  begin
+    at := at mod ACount;
+    APlayed := APlayed - Int(APlayed * AFps / ACount) * ACount / AFps;   // never far from 0
+  end;
+  Result := at;
+end;
+
+procedure TTileMap.Animate(ASeconds: Double);
+var
+  i, at: Integer;
+begin
+  for i := 0 to High(Moving) do
+    with Moving[i] do
+    begin
+      Played := Played + ASeconds;
+      at := TurnOf(Played, Fps, Abs(Last - Tile) + 1);
+      if Last >= Tile then Looks[Tile] := Tile + at else Looks[Tile] := Tile - at;
+    end;
+end;
+
 function TGame.TilesInSight: Int64;
 var
   i, c1, c2, r1, r2: Integer;
+  x, y: Double;
 begin
   Result := 0;
   for i := 0 to Maps.Count - 1 do
-    with TTileMap(Maps[i]) do
-      if PlacesIn(CameraX, CameraX + Self.Width, TileW, Columns, c1, c2) and
-         PlacesIn(CameraY, CameraY + Self.Height, TileH, Rows, r1, r2) then
-        Result := Result + Int64(c2 - c1 + 1) * (r2 - r1 + 1);
+  begin
+    Result := Result + Length(TTileMap(Maps[i]).Moving);
+    if TTileMap(Maps[i]).InSight(x, y, c1, c2, r1, r2) then
+      Result := Result + Int64(c2 - c1 + 1) * (r2 - r1 + 1);
+  end;
+end;
+
+{ A small map that repeats fills any window: what it costs is not in its own size. }
+function TGame.RepeatedInSight: Int64;
+var
+  i, c1, c2, r1, r2: Integer;
+  x, y: Double;
+begin
+  Result := 0;
+  for i := 0 to Maps.Count - 1 do
+    if TTileMap(Maps[i]).Repeats and TTileMap(Maps[i]).InSight(x, y, c1, c2, r1, r2) then
+      Result := Result + Int64(c2 - c1 + 1) * (r2 - r1 + 1);
+end;
+
+{ Where it belongs: those with no layer first, then by layer, and the older behind. }
+procedure TGame.PlaceMap(AMap: TTileMap);
+var
+  i: Integer;
+
+  function Behind(AOther: TTileMap): Boolean;
+  begin
+    if AMap.Layered <> AOther.Layered then Exit(AOther.Layered);
+    if AMap.Layered and (AMap.Layer <> AOther.Layer) then Exit(AMap.Layer < AOther.Layer);
+    Result := AMap.Serial < AOther.Serial;
+  end;
+
+begin
+  Maps.Remove(AMap);
+  i := Maps.Count;
+  while (i > 0) and Behind(TTileMap(Maps[i - 1])) do Dec(i);
+  Maps.Insert(i, AMap);
 end;
 
 procedure TGame.ComposeMaps;
 var
-  i, n, c1, c2, r1, r2, row: Integer;
+  i, n, c1, c2, r1, r2, row, at, part, under: Integer;
+  left, top: Double;
   m: TTileMap;
 begin
   n := 0;
+  under := 0;
   SetLength(ShownMaps, Maps.Count);
   for i := 0 to Maps.Count - 1 do
   begin
     m := TTileMap(Maps[i]);
-    if not PlacesIn(CameraX, CameraX + Width, m.TileW, m.Columns, c1, c2) or
-       not PlacesIn(CameraY, CameraY + Height, m.TileH, m.Rows, r1, r2) then Continue;
+    if not m.InSight(left, top, c1, c2, r1, r2) then Continue;
+    if m.Layered then
+      while (under < ShownCount) and (ShownSprites[under].Layer < m.Layer) do Inc(under);
     with ShownMaps[n] do
     begin
+      Before := 0;
+      if m.Layered then Before := under;
       Picture := m.Picture;
       TileW := m.TileW;
       TileH := m.TileH;
       Across := m.Across;
       Columns := c2 - c1 + 1;
       Rows := r2 - r1 + 1;
-      X := Double(c1) * m.TileW - CameraX;
-      Y := Double(r1) * m.TileH - CameraY;
+      X := Double(c1) * m.TileW - left;
+      Y := Double(r1) * m.TileH - top;
       if NoCard then
       begin
         { It cuts each tile to whole pixels by itself, which leaves lines between them. }
@@ -798,7 +918,18 @@ begin
       end;
       SetLength(Places, Columns * Rows);
       for row := 0 to Rows - 1 do
-        Move(m.Places[(r1 + row) * m.Columns + c1], Places[row * Columns], Columns * SizeOf(LongInt));
+      begin
+        at := 0;
+        while at < Columns do                         // more than once when it repeats
+        begin
+          part := Around(Int64(c1) + at, m.Columns);
+          Move(m.Places[Int64(Around(Int64(r1) + row, m.Rows)) * m.Columns + part],
+               Places[row * Columns + at], Min(m.Columns - part, Columns - at) * SizeOf(LongInt));
+          at := at + m.Columns - part;
+        end;
+      end;
+      if m.Looks <> nil then
+        for at := 0 to High(Places) do Places[at] := m.Looks[Places[at]];
     end;
     m.Picture.Shown := Step;
     Inc(n);
@@ -816,8 +947,8 @@ begin
   begin
     AWide := FrameW * Scale;
     AHigh := FrameH * Scale;
-    AX := X - CameraX;
-    AY := Y - CameraY;
+    AX := X - CameraX * ShareX;
+    AY := Y - CameraY * ShareY;
     if not Visible or (Opacity = 0) or (Scale = 0) then Exit;
   end;
   far := (AWide + AHigh) / 2 + 1;                 // no corner is farther than this
@@ -860,7 +991,9 @@ begin
       Angle := s.Angle;
       Flip := Ord(s.FlipX) * SDL_FLIP_HORIZONTAL + Ord(s.FlipY) * SDL_FLIP_VERTICAL;
       Opacity := s.Opacity;
+      Blend := s.Blend;
       Tint := s.Tint;
+      Layer := s.Layer;
     end;
     s.Picture.Shown := Step;
     Inc(n);
@@ -873,6 +1006,7 @@ begin
   Shown := Drawing;
   Drawing := swap;
   Drawing.Count := 0;
+  DrawOpacity := 255;
   FreeUnseen();
 end;
 
@@ -896,6 +1030,11 @@ begin
       if (Refs = 0) and (Shown < Step) then Free;
 end;
 
+const
+  { The pixels are multiplied by their opacity already, and these are the ways for that. }
+  BlendModes: array[TBlend] of LongWord = (SDL_BLENDMODE_BLEND_PREMULTIPLIED,
+    SDL_BLENDMODE_ADD_PREMULTIPLIED, SDL_BLENDMODE_MUL);
+
 procedure Stamp(R: PSdlRenderer; const D: TDrawn; ASmooth: Boolean);
 var
   cr, cg, cb: Byte;
@@ -904,6 +1043,11 @@ begin
   begin
     SDL_SetTextureScaleMode(D.Picture.Texture, Ord(ASmooth));
     D.Picture.Smooth := Ord(ASmooth);
+  end;
+  if D.Picture.Blend <> BlendModes[D.Blend] then
+  begin
+    SDL_SetTextureBlendMode(D.Picture.Texture, BlendModes[D.Blend]);
+    D.Picture.Blend := BlendModes[D.Blend];
   end;
   Rgb(D.Tint, cr, cg, cb);
   // The pixels carry their opacity in their colour, so the sprite's goes there too.
@@ -916,19 +1060,100 @@ begin
     SDL_RenderTextureRotated(R, D.Picture.Texture, @D.Src, @D.Dst, D.Angle, nil, D.Flip);
 end;
 
+const
+  { A side that goes through the very middle of a pixel may give it to both its triangles.
+    Turned and moved by so little, none does. }
+  OFF_CENTRE = 0.3;
+  OFF_PIXEL = 0.013;
+
+{ A circle's line that is seen through: a line drawn from point to point paints the pixel
+  where two meet twice, and here that shows. So each pixel is asked for by itself, an
+  eighth of the circle at a time. }
+procedure Ring(R: PSdlRenderer; const C: TCommand; AWidth, AHeight: Integer);
+var
+  dots: array of TSdlFRect;
+  n, x, y, atx, aty: Integer;
+
+  procedure Dot(AX, AY: Integer);
+  begin
+    if (AX < 0) or (AY < 0) or (AX >= AWidth) or (AY >= AHeight) then Exit;
+    if n = Length(dots) then SetLength(dots, n * 2 + 64);
+    dots[n].x := AX;
+    dots[n].y := AY;
+    dots[n].w := 1;
+    dots[n].h := 1;
+    Inc(n);
+  end;
+
+  { The four that mirror each other; a side of 0 is its own mirror. }
+  procedure Four(AX, AY: Integer);
+  begin
+    Dot(atx + AX, aty + AY);
+    if AX > 0 then Dot(atx - AX, aty + AY);
+    if AY > 0 then Dot(atx + AX, aty - AY);
+    if (AX > 0) and (AY > 0) then Dot(atx - AX, aty - AY);
+  end;
+
+begin
+  dots := nil;
+  n := 0;
+  atx := Floor(C.X);
+  aty := Floor(C.Y);
+  x := 0;
+  y := Round(C.W);
+  while x <= y do
+  begin
+    Four(x, y);
+    if x < y then Four(y, x);
+    Inc(x);
+    y := Round(Sqrt(Max(Sqr(Double(C.W)) - Sqr(Double(x)), 0.0)));
+  end;
+  if n > 0 then SDL_RenderFillRects(R, @dots[0], n);
+end;
+
+{ And a box's four sides, of which none has the corner of another. }
+procedure Sides(R: PSdlRenderer; const C: TCommand);
+var
+  rc: array[0..3] of TSdlFRect;
+  i: Integer;
+begin
+  for i := 0 to 3 do
+  begin
+    rc[i].x := C.X;
+    rc[i].y := C.Y;
+    rc[i].w := C.W;
+    rc[i].h := Min(C.H, 1);
+  end;
+  rc[1].y := C.Y + C.H - 1;
+  for i := 2 to 3 do
+  begin
+    rc[i].y := C.Y + 1;
+    rc[i].w := Min(C.W, 1);
+    rc[i].h := C.H - 2;
+  end;
+  rc[3].x := C.X + C.W - 1;
+  SDL_RenderFillRect(R, @rc[0]);
+  if C.H > 1 then SDL_RenderFillRect(R, @rc[1]);
+  if C.H <= 2 then Exit;
+  SDL_RenderFillRect(R, @rc[2]);
+  if C.W > 1 then SDL_RenderFillRect(R, @rc[3]);
+end;
+
 procedure Circle(R: PSdlRenderer; const C: TCommand);
 var
   p: array[0..256] of TSdlFPoint;
   v: array[0..256] of TSdlVertex;
   idx: array[0..767] of LongInt;
   n, i: Integer;
-  s, co: Double;
+  s, co, from: Double;
   cr, cg, cb: Byte;
 begin
   n := EnsureRange(Ceil(4 * Sqrt(C.W)) + 8, 12, 255);
+  from := 0;
+  if C.Opacity < 255 then from := OFF_CENTRE;
   for i := 0 to n do
   begin
-    SinCos(2 * Pi * i / n, s, co);
+    SinCos(2 * Pi * (i + from) / n, s, co);
     p[i].x := C.X + C.W * co;
     p[i].y := C.Y + C.W * s;
   end;
@@ -942,11 +1167,20 @@ begin
   for i := 0 to n do
   begin
     v[i].position := p[i];
-    if i = n then begin v[i].position.x := C.X; v[i].position.y := C.Y; end;
+    if i = n then
+    begin
+      v[i].position.x := C.X;
+      v[i].position.y := C.Y;
+      if C.Opacity < 255 then
+      begin
+        v[i].position.x := C.X + OFF_PIXEL;
+        v[i].position.y := C.Y + OFF_PIXEL * 2;
+      end;
+    end;
     v[i].color.r := cr / 255;
     v[i].color.g := cg / 255;
     v[i].color.b := cb / 255;
-    v[i].color.a := 1;
+    v[i].color.a := C.Opacity / 255;
   end;
   for i := 0 to n - 1 do
   begin
@@ -1086,7 +1320,23 @@ var
   rc: TSdlFRect;
   d: TDrawn;
   area, sure: Double;
+  nextmap: Integer;
+
+  { The maps that are behind this sprite and not yet drawn. }
+  function MapsBefore(ASprite: Integer): Boolean;
+  begin
+    Result := True;
+    while (nextmap <= High(ShownMaps)) and (ShownMaps[nextmap].Before <= ASprite) do
+    begin
+      with ShownMaps[nextmap] do
+        if not InTime(Double(Columns) * TileW * Rows * TileH * SPRITE_PIXEL, 0) then Exit(False);
+      StampMap(Renderer, ShownMaps[nextmap], ShownSmooth);
+      Inc(nextmap);
+    end;
+  end;
+
 begin
+  SDL_SetRenderDrawBlendMode(Renderer, SDL_BLENDMODE_NONE);
   Rgb(ShownBackground, cr, cg, cb);
   SDL_SetRenderDrawColor(Renderer, cr, cg, cb, 255);
   SDL_RenderClear(Renderer);
@@ -1096,14 +1346,10 @@ begin
   times := 1;
   if AInWindow and SDL_GetRenderOutputSize(Renderer, @outw, @outh) then
     times := Sqr(Min(outw / Width, outh / Height));
-  for i := 0 to High(ShownMaps) do
-  begin
-    with ShownMaps[i] do
-      if not InTime(Double(Columns) * TileW * Rows * TileH * SPRITE_PIXEL, 0) then Exit(False);
-    StampMap(Renderer, ShownMaps[i], ShownSmooth);
-  end;
+  nextmap := 0;
   for i := 0 to ShownCount - 1 do
   begin
+    if not MapsBefore(i) then Exit(False);
     with ShownSprites[i] do
     begin
       area := Double(Dst.w) * Dst.h;
@@ -1113,9 +1359,11 @@ begin
     end;
     Stamp(Renderer, ShownSprites[i], ShownSmooth);
   end;
+  if not MapsBefore(ShownCount) then Exit(False);
   for i := 0 to Shown.Count - 1 do
     with Shown.Items[i] do
     begin
+      if Opacity = 0 then Continue;
       area := Room(Shown.Items[i]);
       if Kind = ckFillCircle then sure := area * LEAST_FULL_CIRCLE else sure := 0;
       if not InTime(area * DRAWN_PIXEL, sure) then Exit(False);
@@ -1124,18 +1372,23 @@ begin
         d.Picture := Picture;
         d.Src.x := 0; d.Src.y := 0; d.Src.w := Picture.Width; d.Src.h := Picture.Height;
         d.Dst := d.Src; d.Dst.x := X; d.Dst.y := Y;
-        d.Angle := 0; d.Flip := 0; d.Opacity := 255; d.Tint := Color;
+        d.Angle := 0; d.Flip := 0; d.Opacity := Opacity; d.Tint := Color;
+        d.Blend := blNormal;
         Stamp(Renderer, d, ShownSmooth);
         Continue;
       end;
       Rgb(Color, cr, cg, cb);
-      SDL_SetRenderDrawColor(Renderer, cr, cg, cb, 255);
+      SDL_SetRenderDrawColor(Renderer, cr, cg, cb, Opacity);
+      if Opacity < 255 then SDL_SetRenderDrawBlendMode(Renderer, SDL_BLENDMODE_BLEND)
+      else SDL_SetRenderDrawBlendMode(Renderer, SDL_BLENDMODE_NONE);
       rc.x := X; rc.y := Y; rc.w := W; rc.h := H;
       case Kind of
         ckLine: SDL_RenderLine(Renderer, X, Y, W, H);
-        ckRect: SDL_RenderRect(Renderer, @rc);
+        ckRect: if Opacity < 255 then Sides(Renderer, Shown.Items[i]) else SDL_RenderRect(Renderer, @rc);
         ckFillRect: SDL_RenderFillRect(Renderer, @rc);
-        ckCircle, ckFillCircle: Circle(Renderer, Shown.Items[i]);
+        ckCircle, ckFillCircle:
+          if (Kind = ckCircle) and (Opacity < 255) then Ring(Renderer, Shown.Items[i], Width, Height)
+          else Circle(Renderer, Shown.Items[i]);
         ckText: SDL_RenderDebugText(Renderer, X, Y, PAnsiChar(Text));
       end;
     end;
@@ -1432,6 +1685,32 @@ begin
   Result := ValDouble(v);
 end;
 
+{ False when that pad is not there or has no motors. }
+function f_padrumble(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'pad_rumble?';
+var
+  p: Int64;
+  strength, seconds: Double;
+  force: Word;
+  traps: TSdlTraps;
+begin
+  E := NoError();
+  Result := ValBool(False);
+  if not Num(WHAT, 'the strength', A[1], 0, 1, strength, E) or
+     not Num(WHAT, 'the seconds', A[2], 0, 10, seconds, E) then Exit;
+  p := ArgI64(A[0]);
+  if p < 1 then begin Bad(WHAT, 'the first pad is 1', E); Exit; end;
+  if p > Length(GPads) then Exit;
+  force := Round(strength * 65535);
+  traps := SdlEnter();
+  try
+    Result := ValBool(SDL_RumbleGamepad(GPads[p - 1].Device, force, force, Round(seconds * 1000)));
+  finally
+    SdlLeave(traps);
+  end;
+end;
+
 // --- the window --------------------------------------------------------------
 
 function f_available(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -1549,6 +1828,11 @@ begin
   if g.Closed then Exit;
   if not BudgetLinearOk('game_step?', g.Sprites.Count + g.Drawing.Count + 1, MILLI_PER_DRAW, E) or
      not BudgetLinearOk('game_step?', g.TilesInSight(), MILLI_PER_TILE, E) then Exit;
+  if g.RepeatedInSight() > MOST_REPEATED then
+  begin
+    Bad('game_step?', Format('the maps that repeat show more than %d tiles', [MOST_REPEATED]), E);
+    Exit;
+  end;
   traps := SdlEnter();
   try
     g.Sort();
@@ -1596,6 +1880,7 @@ begin
     end;
   end;
   for i := 0 to g.Order.Count - 1 do TSprite(g.Order[i]).Animate(g.Delta);
+  for i := 0 to g.Maps.Count - 1 do TTileMap(g.Maps[i]).Animate(g.Delta);
   Result := ValBool(not g.Closed);
 end;
 
@@ -1944,6 +2229,7 @@ begin
   c.X := s.X; c.Y := s.Y; c.Angle := s.Angle; c.Scale := s.Scale;
   c.FlipX := s.FlipX; c.FlipY := s.FlipY; c.Visible := s.Visible;
   c.Opacity := s.Opacity; c.Tint := s.Tint; c.Layer := s.Layer;
+  c.ShareX := s.ShareX; c.ShareY := s.ShareY; c.Blend := s.Blend;
   c.FrameW := s.FrameW; c.FrameH := s.FrameH; c.Frame := s.Frame;
   c.Playing := s.Playing; c.Loop := s.Loop; c.First := s.First; c.Last := s.Last;
   c.Fps := s.Fps; c.Played := s.Played;
@@ -2096,6 +2382,43 @@ begin
   s.Layer := n;
 end;
 
+{ Share is of the camera's way: 1 with the world, 0 not at all. }
+function Shares(const AWhat: String; const A: array of TValue; out AX, AY: Double;
+                var E: TPhosphorError): Boolean;
+begin
+  AY := 1;
+  Result := Num(AWhat, 'the share across', A[1], -MOST_SHARE, MOST_SHARE, AX, E) and
+            Num(AWhat, 'the share down', A[2], -MOST_SHARE, MOST_SHARE, AY, E);
+end;
+
+function f_sharing(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  s: TSprite;
+  x, y: Double;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SpriteOf('sprite_camera@', A[0], s) or not Shares('sprite_camera@', A, x, y, E) then Exit;
+  s.ShareX := x;
+  s.ShareY := y;
+end;
+
+function f_blend(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'sprite_blend@';
+var
+  s: TSprite;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not SpriteOf(WHAT, A[0], s) then Exit;
+  if not BudgetLinearOk(WHAT, Length(A[1].Str), BudgetMilliRewrite, E) then Exit;
+  if SameText(A[1].Str, 'normal') then s.Blend := blNormal
+  else if SameText(A[1].Str, 'light') then s.Blend := blLight
+  else if SameText(A[1].Str, 'shade') then s.Blend := blShade
+  else Bad(WHAT, 'a sprite is drawn as "normal", "light" or "shade"', E);
+end;
+
 function f_visible_set(const A: array of TValue; out E: TPhosphorError): TValue;
 var s: TSprite;
 begin
@@ -2240,12 +2563,14 @@ type
     X, Y, HW, HH, S, C: Double;
   end;
 
-function BodyOf(ASprite: TSprite): TBody;
+{ As seen by one that goes with AShareX and AShareY of the camera: with the same shares it
+  is where it is, to the last bit. }
+function BodyOf(ASprite: TSprite; AShareX, AShareY: Double): TBody;
 var
   quarters: Double;
 begin
-  Result.X := ASprite.X;
-  Result.Y := ASprite.Y;
+  Result.X := ASprite.X + ASprite.Game.CameraX * (AShareX - ASprite.ShareX);
+  Result.Y := ASprite.Y + ASprite.Game.CameraY * (AShareY - ASprite.ShareY);
   Result.Round := ASprite.Shape = hsCircle;
   Result.S := 0;
   Result.C := 1;
@@ -2336,7 +2661,8 @@ begin
   Result := ValBool(False);
   if not SpriteOf('sprite_hits?', A[0], s) then Exit;
   if not SpriteOf('sprite_hits?', A[1], t) then Exit;
-  if (s <> t) and Solid(s) and Solid(t) then Result := ValBool(Hits(BodyOf(s), BodyOf(t)));
+  if (s <> t) and Solid(s) and Solid(t) then Result := 
+    ValBool(Hits(BodyOf(s, s.ShareX, s.ShareY), BodyOf(t, s.ShareX, s.ShareY)));
 end;
 
 function f_hitbox(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -2394,11 +2720,12 @@ begin
   if not BudgetLinearOk('sprite_firsthit@', s.Game.Sprites.Count, MILLI_PER_LOOK, E) then Exit;
   Result := ValHandle(0);                         // nobody is no failure
   if not Solid(s) then Exit;
-  body := BodyOf(s);
+  body := BodyOf(s, s.ShareX, s.ShareY);
   for i := 0 to s.Game.Sprites.Count - 1 do
   begin
     t := TSprite(s.Game.Sprites[i]);
-    if (t <> nil) and (t <> s) and Solid(t) and (t.Tag = A[1].Str) and Hits(body, BodyOf(t)) then
+    if (t <> nil) and (t <> s) and Solid(t) and (t.Tag = A[1].Str) and
+       Hits(body, BodyOf(t, s.ShareX, s.ShareY)) then
       Exit(ValHandle(t.Hnd));
   end;
 end;
@@ -2531,7 +2858,11 @@ begin
   SetLength(m.Places, columns * rows);
   SetLength(m.Solid, m.Tiles + 1);
   GLedger := GLedger + columns * rows * SizeOf(LongInt);
-  g.Maps.Add(m);
+  m.ShareX := 1;
+  m.ShareY := 1;
+  Inc(g.Serials);
+  m.Serial := g.Serials;
+  g.PlaceMap(m);
   m.Hnd := RegisterHandle(m);
   Result := ValHandle(m.Hnd);
 end;
@@ -2586,6 +2917,9 @@ begin
   if not MapOf('tilemap_get', A[0], m) then Exit;
   col := ArgI64(A[1]);
   row := ArgI64(A[2]);
+  if m.Repeats then
+    Exit(ValInt(m.Places[Int64(Around(row mod m.Rows - 1, m.Rows)) * m.Columns +
+                         Around(col mod m.Columns - 1, m.Columns)]));
   if (col >= 1) and (row >= 1) and (col <= m.Columns) and (row <= m.Rows) then
     Result := ValInt(m.Places[(row - 1) * m.Columns + col - 1]);
 end;
@@ -2711,6 +3045,86 @@ begin
   if GoodTile('tilemap_solid@', m, tile, 1, E) then m.Solid[tile] := ArgOn(A[2]);
 end;
 
+function f_mapsharing(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  m: TTileMap;
+  x, y: Double;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not MapOf('tilemap_camera@', A[0], m) or not Shares('tilemap_camera@', A, x, y, E) then Exit;
+  m.ShareX := x;
+  m.ShareY := y;
+end;
+
+function f_maprepeat(const A: array of TValue; out E: TPhosphorError): TValue;
+var m: TTileMap;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if MapOf('tilemap_repeat@', A[0], m) then m.Repeats := ArgOn(A[1]);
+end;
+
+function f_maplayer(const A: array of TValue; out E: TPhosphorError): TValue;
+var m: TTileMap;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not MapOf('tilemap_layer@', A[0], m) then Exit;
+  if m.Layered and (m.Layer = ArgI64(A[1])) then Exit;
+  if not BudgetLinearOk('tilemap_layer@', m.Game.Maps.Count, BudgetMilliCopy, E) then Exit;
+  m.Layered := True;
+  m.Layer := ArgI64(A[1]);
+  m.Game.PlaceMap(m);
+end;
+
+{ Asked again for what it does already it goes on, as sprite_play@ does. }
+function f_mapanimate(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'tilemap_animate@';
+var
+  m: TTileMap;
+  tile, last: Int64;
+  rate: Double;
+  i, n: Integer;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not MapOf(WHAT, A[0], m) then Exit;
+  tile := ArgI64(A[1]);
+  last := ArgI64(A[2]);
+  if not GoodTile(WHAT, m, tile, 1, E) or not GoodTile(WHAT, m, last, 1, E) or
+     not Num(WHAT, 'the tiles a second', A[3], 0.001, 1000, rate, E) then Exit;
+  if not BudgetLinearOk(WHAT, Length(m.Moving), BudgetMilliCopy, E) then Exit;
+  n := 0;
+  while (n < Length(m.Moving)) and (m.Moving[n].Tile <> tile) do Inc(n);
+  if last = tile then
+  begin
+    if n = Length(m.Moving) then Exit;
+    m.Looks[tile] := tile;
+    m.Moving[n] := m.Moving[High(m.Moving)];
+    SetLength(m.Moving, Length(m.Moving) - 1);
+    if m.Moving = nil then m.Looks := nil;
+    Exit;
+  end;
+  if n = Length(m.Moving) then
+  begin
+    if m.Looks = nil then
+    begin
+      if not BudgetLinearOk(WHAT, m.Tiles, BudgetMilliCopy, E) then Exit;
+      SetLength(m.Looks, m.Tiles + 1);
+      for i := 0 to m.Tiles do m.Looks[i] := i;
+    end;
+    SetLength(m.Moving, n + 1);
+  end
+  else if (m.Moving[n].Last = last) and (m.Moving[n].Fps = rate) then Exit;
+  m.Moving[n].Tile := tile;
+  m.Moving[n].Last := last;
+  m.Moving[n].Fps := rate;
+  m.Moving[n].Played := 0;
+  m.Looks[tile] := tile;
+end;
+
 function f_hitsmap(const A: array of TValue; out E: TPhosphorError): TValue;
 const
   WHAT = 'sprite_hitsmap?';
@@ -2725,7 +3139,7 @@ begin
   Result := ValBool(False);
   if not SpriteOf(WHAT, A[0], s) then Exit;
   if not MapOf(WHAT, A[1], m) or not Solid(s) then Exit;
-  body := BodyOf(s);
+  body := BodyOf(s, m.ShareX, m.ShareY);
   w := body.HW;
   h := body.HH;
   if not body.Round then
@@ -2733,8 +3147,13 @@ begin
     w := body.HW * Abs(body.C) + body.HH * Abs(body.S);
     h := body.HW * Abs(body.S) + body.HH * Abs(body.C);
   end;
-  if not PlacesIn(body.X - w, body.X + w, m.TileW, m.Columns, c1, c2) or
-     not PlacesIn(body.Y - h, body.Y + h, m.TileH, m.Rows, r1, r2) then Exit;
+  if m.Repeats then
+  begin
+    if not PlacesOn(body.X - w, body.X + w, m.TileW, c1, c2) or
+       not PlacesOn(body.Y - h, body.Y + h, m.TileH, r1, r2) then Exit;
+  end
+  else if not PlacesIn(body.X - w, body.X + w, m.TileW, m.Columns, c1, c2) or
+          not PlacesIn(body.Y - h, body.Y + h, m.TileH, m.Rows, r1, r2) then Exit;
   if not BudgetLinearOk(WHAT, Int64(c2 - c1 + 1) * (r2 - r1 + 1), MILLI_PER_LOOK, E) then Exit;
   place.Round := False;
   place.S := 0;
@@ -2743,7 +3162,7 @@ begin
   place.HH := m.TileH / 2;
   for row := r1 to r2 do
     for col := c1 to c2 do
-      if m.Solid[m.Places[row * m.Columns + col]] then
+      if m.Solid[m.Places[Around(row, m.Rows) * m.Columns + Around(col, m.Columns)]] then
       begin
         place.X := (col + 0.5) * m.TileW;
         place.Y := (row + 0.5) * m.TileH;
@@ -2765,6 +3184,7 @@ begin
     if Count >= Length(Items) then SetLength(Items, Length(Items) * 2 + 64);
     Items[Count].Kind := AKind;
     Items[Count].Color := GameColor(AColor);
+    Items[Count].Opacity := AGame.DrawOpacity;
     Items[Count].Text := '';
     Items[Count].Picture := nil;
     ACommand := Count;
@@ -2800,6 +3220,18 @@ begin
   g.Drawing.Items[c].Y := y;
   g.Drawing.Items[c].W := w;
   g.Drawing.Items[c].H := h;
+end;
+
+{ It lasts until the next step, so that one call forgotten does not dim a whole game. }
+function f_drawopacity(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  g: TGame;
+  d: Double;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if GameOf('draw_opacity@', A[0], g) and
+     Num('draw_opacity@', 'the opacity', A[1], 0, 255, d, E) then g.DrawOpacity := Round(d);
 end;
 
 function f_line(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -3089,6 +3521,11 @@ begin
   Reg.Add('sprite_svg@:@$nn', @f_svg);
   Reg.Add('tilemap@:@$nnnn', @f_tilemap);
   Reg.Add('tilemap_free@:@', @f_mapfree);
+  Reg.Add('tilemap_camera@:@nn', @f_mapsharing);
+  Reg.Add('tilemap_repeat@:@n', @f_maprepeat);
+  Reg.Add('tilemap_repeat@:@?', @f_maprepeat);
+  Reg.Add('tilemap_layer@:@n', @f_maplayer);
+  Reg.Add('tilemap_animate@:@nnn', @f_mapanimate);
   Reg.Add('tilemap_set@:@nnn', @f_mapset);
   Reg.Add('tilemap_get:@nn', @f_mapget);
   Reg.Add('tilemap_load@:@$', @f_mapload);
@@ -3113,6 +3550,8 @@ begin
   Reg.Add('sprite_opacity@:@n', @f_opacity);
   Reg.Add('sprite_tint@:@n', @f_tint);
   Reg.Add('sprite_layer@:@n', @f_layer);
+  Reg.Add('sprite_camera@:@nn', @f_sharing);
+  Reg.Add('sprite_blend@:@$', @f_blend);
   Reg.Add('sprite_visible@:@n', @f_visible_set);
   Reg.Add('sprite_visible@:@?', @f_visible_set);
   Reg.Add('sprite_visible?:@', @f_visible);
@@ -3132,6 +3571,7 @@ begin
   Reg.Add('sprite_tag$:@', @f_tag);
   Reg.Add('sprite_firsthit@:@$', @f_firsthit);
 
+  Reg.Add('draw_opacity@:@n', @f_drawopacity);
   Reg.Add('draw_line@:@nnnnn', @f_line);
   Reg.Add('draw_rect@:@nnnnn', @f_rect);
   Reg.Add('draw_fillrect@:@nnnnn', @f_fillrect);
@@ -3152,6 +3592,7 @@ begin
   Reg.Add('pad_down?:n$', @f_paddown);
   Reg.Add('pad_hit?:n$', @f_padhit);
   Reg.Add('pad_axis:n$', @f_padaxis);
+  Reg.Add('pad_rumble?:nnn', @f_padrumble);
 end;
 
 end.

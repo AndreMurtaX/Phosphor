@@ -44,6 +44,7 @@ implementation
 
 const
   RATE = 48000;
+  LONGEST_FADE = 60;              // in seconds
   MILLI_PER_BYTE = 512;           // 4 ns: its sums, and its first moment decoded
 
 type
@@ -73,6 +74,11 @@ var
   GMusicBytes: Int64 = 0;
   GMusicLoops: Boolean = False;   // it is long enough to begin again
   GMusicVolume: Double = 100;
+  GMusicEnding: Boolean = False;  // it was told to stop, and fades
+  { The one before, while it fades and the new one grows. }
+  GOldMusic: PMixTrack = nil;
+  GOldAudio: PMixAudio = nil;
+  GOldBytes: Int64 = 0;
   GVolume: Double = 100;
 
 procedure MixFailed(const AWhat: String);
@@ -782,8 +788,19 @@ begin
   inherited Destroy;
 end;
 
+procedure DropOldMusic;
+begin
+  if GOldMusic <> nil then MIX_DestroyTrack(GOldMusic);
+  GOldMusic := nil;
+  if GOldAudio <> nil then MIX_DestroyAudio(GOldAudio);
+  GOldAudio := nil;
+  GameLedgerAdd(-GOldBytes);
+  GOldBytes := 0;
+end;
+
 procedure DropMusic;
 begin
+  GMusicEnding := False;
   if GMusic <> nil then MIX_DestroyTrack(GMusic);
   GMusic := nil;
   if GMusicAudio <> nil then MIX_DestroyAudio(GMusicAudio);
@@ -791,6 +808,30 @@ begin
   GMusicPath := '';
   GameLedgerAdd(-GMusicBytes);
   GMusicBytes := 0;
+end;
+
+{ It begins to fade, and is over in ASeconds. One that is silent has nothing to fade. }
+procedure FadeMusic(ASeconds: Double);
+begin
+  if (ASeconds <= 0) or not MIX_TrackPlaying(GMusic) or MIX_TrackPaused(GMusic) or
+     not MIX_StopTrack(GMusic, Max(MIX_TrackMSToFrames(GMusic, Round(ASeconds * 1000)), 0)) then
+    DropMusic()
+  else GMusicEnding := True;
+end;
+
+{ The music gives its place to another, and is heard while it fades. }
+procedure MusicMakesRoom(ASeconds: Double);
+begin
+  if (GMusic <> nil) and not GMusicEnding then FadeMusic(ASeconds);
+  if (GMusic = nil) or (ASeconds <= 0) then begin DropMusic(); Exit; end;
+  DropOldMusic();
+  GOldMusic := GMusic;
+  GOldAudio := GMusicAudio;
+  GOldBytes := GMusicBytes;
+  GMusic := nil;
+  GMusicAudio := nil;
+  GMusicBytes := 0;
+  DropMusic();
 end;
 
 { The game is closing. By game_close@, AFree: its sounds are handles, and go. When the
@@ -821,6 +862,7 @@ begin
     end;
     GSounds := nil;
     DropMusic();
+    DropOldMusic();
     MIX_DestroyMixer(GMixer);           // and its tracks
     MIX_Quit();
   finally
@@ -837,7 +879,11 @@ var
   buffer: array of Single;
   frames, i: Integer;
 begin
-  if not GSilent or (GMixer = nil) then Exit;
+  if GMixer = nil then Exit;
+  if GMusicEnding and not MIX_TrackPlaying(GMusic) and not MIX_TrackPaused(GMusic) then DropMusic();
+  if (GOldMusic <> nil) and not MIX_TrackPlaying(GOldMusic) and not MIX_TrackPaused(GOldMusic) then
+    DropOldMusic();
+  if not GSilent then Exit;
   frames := Round(ASeconds * RATE);     // a step is 0.1 s at most
   GameHeardLeft := 0;
   GameHeardRight := 0;
@@ -1012,17 +1058,20 @@ var
   mayloop: Boolean;
   track: PMixTrack;
   options: LongWord;
+  seconds: Double;
   traps: TSdlTraps;
 begin
   E := NoError();
   Result := GameSame(A[0]);
+  seconds := 0;
+  if (Length(A) > 3) and not Between(WHAT, 'the seconds', A[3], 0, LONGEST_FADE, seconds, E) then Exit;
   if not GameHandleOk(WHAT, A[0]) then Exit;
   loops := 0;
   if GameArgOn(A[2]) then loops := -1;
   path := GamePathOf(A[1].Str);
   if not BudgetLinearOk(WHAT, Length(path), BudgetMilliCopy, E) then Exit;
   { Asked again for what it is playing, it goes on, as sprite_play@ does. }
-  if (GMusic <> nil) and (GMusicPath = path) and
+  if (GMusic <> nil) and (GMusicPath = path) and not GMusicEnding and
      (MIX_TrackPlaying(GMusic) or MIX_TrackPaused(GMusic)) then
   begin
     if GMusicLoops then MIX_SetTrackLoops(GMusic, loops);
@@ -1035,6 +1084,8 @@ begin
   try
     options := SDL_CreateProperties();
     SDL_SetNumberProperty(options, 'SDL_mixer.play.loops', loops);
+    if seconds > 0 then
+      SDL_SetNumberProperty(options, 'SDL_mixer.play.fade_in_milliseconds', Round(seconds * 1000));
     track := MIX_CreateTrack(GMixer);
     if (track = nil) or not MIX_SetTrackAudio(track, audio) or
        not MIX_SetTrackGain(track, GMusicVolume / 100) or
@@ -1047,7 +1098,7 @@ begin
     end
     else
     begin
-      DropMusic();
+      MusicMakesRoom(seconds);
       GMusic := track;
       GMusicAudio := audio;
       GMusicBytes := bytes;
@@ -1062,14 +1113,19 @@ end;
 
 function f_musicstop(const A: array of TValue; out E: TPhosphorError): TValue;
 var
+  seconds: Double;
   traps: TSdlTraps;
 begin
   E := NoError();
   Result := GameSame(A[0]);
+  seconds := 0;
+  if (Length(A) > 1) and
+     not Between('music_stop@', 'the seconds', A[1], 0, LONGEST_FADE, seconds, E) then Exit;
   if not GameHandleOk('music_stop@', A[0]) then Exit;
-  if GMusic = nil then Exit;
+  if (GMusic = nil) and (GOldMusic = nil) then Exit;
   traps := SdlEnter();
-  DropMusic();
+  if seconds <= 0 then DropOldMusic();
+  if GMusic <> nil then FadeMusic(seconds);
   SdlLeave(traps);
 end;
 
@@ -1078,6 +1134,8 @@ begin
   E := NoError();
   Result := GameSame(A[0]);
   if not GameHandleOk('music_pause@', A[0]) then Exit;
+  if GOldMusic <> nil then
+    if GameArgOn(A[1]) then MIX_PauseTrack(GOldMusic) else MIX_ResumeTrack(GOldMusic);
   if GMusic = nil then Exit;
   if GameArgOn(A[1]) then MIX_PauseTrack(GMusic) else MIX_ResumeTrack(GMusic);
 end;
@@ -1100,6 +1158,7 @@ begin
   if not GameHandleOk('music_volume@', A[0]) then Exit;
   GMusicVolume := n;
   if GMusic <> nil then MIX_SetTrackGain(GMusic, n / 100);
+  if GOldMusic <> nil then MIX_SetTrackGain(GOldMusic, n / 100);
 end;
 
 function f_gamevolume(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -1124,7 +1183,10 @@ begin
   Reg.Add('sound_playing?:@', @f_soundplaying);
   Reg.Add('music_play@:@$n', @f_musicplay);
   Reg.Add('music_play@:@$?', @f_musicplay);
+  Reg.Add('music_play@:@$nn', @f_musicplay);
+  Reg.Add('music_play@:@$?n', @f_musicplay);
   Reg.Add('music_stop@:@', @f_musicstop);
+  Reg.Add('music_stop@:@n', @f_musicstop);
   Reg.Add('music_pause@:@n', @f_musicpause);
   Reg.Add('music_pause@:@?', @f_musicpause);
   Reg.Add('music_playing?:@', @f_musicplaying);

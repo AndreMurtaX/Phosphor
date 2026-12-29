@@ -16,11 +16,15 @@ assert_int(test_pixel(p$, 39, 29), 16744512, "and bottom right")
 assert_int(test_pixel(p$, 40, 0), -1, "the picture is the game's own size")
 
 rem Sixty steps a second and never faster: 30 of them last half a second.
-t = gettime()
-for i = 1 to 30
-  ok? = game_step?(g@)
+rem Three tries: this is the clock on the wall, and a virtual machine's may be set meanwhile.
+for k = 1 to 3
+  t = gettime()
+  for i = 1 to 30
+    ok? = game_step?(g@)
+  next
+  t = (gettime() - t) * 86400
+  if t > 0.45 then break
 next
-t = (gettime() - t) * 86400
 assert_true(t > 0.45, "thirty steps take half a second")
 assert_true(game_delta(g@) > 0.01 and game_delta(g@) <= 0.1, "delta is one step")
 

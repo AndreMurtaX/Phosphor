@@ -55,3 +55,15 @@ build -> own proof -> three judges -> refuter -> fix -> (judges again) -> machin
 Stage 0: (1) conditions, bracketed lines, `sub`; (2) growing arrays, `for each`;
 (3) records. Then the stages of the second design, in its order. A production is not
 begun while the one before it has a surviving blocker.
+
+## Set aside: 2D games (stage 3), 2026-12-29
+
+Three rounds, none a pass. Round 1 left eight serious findings, round 2 four, round 3 four:
+a long thin turned sprite ran a step far past its limit; `game_save@` refused slanted lines
+that take a quarter of a second; the reason of a missing file was lost when another argument
+asked the game anything; `pack` took two different folder names for one. No blocker, no crash
+and no wrong collision was found in round 3.
+
+All four are corrected on the branch `games-1`, each with a test that fails without its
+correction, except the names of `pack`, checked by hand. **No judge has seen these
+corrections.** The owner decides: merge, or a fourth round.

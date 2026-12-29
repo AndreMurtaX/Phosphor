@@ -61,7 +61,7 @@ system; 3.4.0 is the oldest SDL3 that serves. A program with no game never loads
 | `game_save@(g@, file$) → handle` | `g@`, with the last step written as a PNG of the game's own size. Any other ending **raises** |
 | `game_folder$() → text` | where a file name with no folder of its own starts: beside the program, ending in a separator; inside a packed macOS application, its `Resources` |
 | `game_error() → int` | the last mistake: `0` none, `1` a handle, `2` a file that is not there or not allowed, `3` a file that is no picture or font, `4` SDL, `5` no display |
-| `game_errmsg$() → text` | the same in words. Of calls written one inside another it is the first that failed: `sprite_move@(sprite@(g@, "missing.png"), 1, 1)` says that there is no file |
+| `game_errmsg$() → text` | the same in words. A handle of 0 that a failed call answered keeps that call's reason: `sprite_move@(sprite@(g@, "missing.png"), 1, 1)` says that there is no file |
 | `game_clearerror() → int` | the last mistake, and forgets it. Nothing else does |
 
 A colour is a number, as in the [canvas](gui-canvas.md): red + green × 256 + blue × 65536.

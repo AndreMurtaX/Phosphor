@@ -1525,6 +1525,17 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · the games, round 3: set aside** (four serious defects, three made by round 2's fixes).
+  **State beside a value goes stale; put it in the value.** "The failure just before" was a flag,
+  and `game_width(g@)`, worked out between the failed call and the one round it, cleared it. A 0
+  now carries the fact that a failed call answered it, and no other call can touch that.
+  **Two guards with one measure are one guard.** The price and the look at the clock both used
+  the area of a sprite as it is, and SDL turns one in the box it needs: 16384 x 1 at 45 degrees
+  is 134 million pixels. Both were wrong together, and a step ran 46 s of its 20.
+  **With a second guard, the first may be modest.** Prices on the high side refused a save of a
+  quarter of a second. They are on the low side now, and the clock, which has a test, does the rest.
+  **"The same name" is what the disk says.** `WideSameText` compares as a dictionary does, and
+  there "strasse" is "straße".
 - **2026-12-29 · the games, judged again** (stage 3, round 2: three of the fixes were short).
   **`Max(d, 0)` rounds a Double to a Single.** With an integer literal beside it FPC 3.2.2 picks
   the overload for Singles, and 3.3 came back as 3.29999995. The charts had met it and left a

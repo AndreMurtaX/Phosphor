@@ -31,7 +31,7 @@ uses
   SysUtils, Classes, Types, Controls, ExtCtrls, Graphics, IntfGraphics, GraphType, LCLType,
   FPImage,
   FPWritePNG, FPWriteJPEG, FPWriteBMP,
-  PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore, PhosphorSandbox,
+  PhosphorValue, PhosphorErrors, PhosphorBudget, PhosphorRegistry, PhosphorGuiCore, PhosphorSandbox,
   PhosphorIoLib, PhosphorPicture;
 
 type
@@ -309,6 +309,10 @@ end;
 
 // --- files -------------------------------------------------------------------
 
+const
+  { 40 ns to decode a pixel on the machine the prices of PhosphorBudget were taken on. }
+  MILLI_PER_PIXEL = 5120;
+
 type
   { The question a decoder asks once it knows the size, and before it takes the memory:
     the pixels as decoded, the bitmap, and the copy that shows its opacity. }
@@ -326,6 +330,8 @@ begin
   bytes := GuiSurfaceBytes(AWidth, AHeight);
   if bytes < High(Int64) div 3 then bytes := bytes * 3 else bytes := High(Int64);
   if not GuiChargeSet(Bitmap, Format('%s %d x %d', [What, AWidth, AHeight]), bytes, E) then
+    raise EPictureRefused.Create(E.Message);
+  if not BudgetLinearOk(What, AWidth * AHeight, MILLI_PER_PIXEL, E) then
     raise EPictureRefused.Create(E.Message);
 end;
 
@@ -410,6 +416,7 @@ begin
     Exit;
   end;
   if not BytesOfFile(APath, bytes) then begin GGuiError := ADamaged; Exit; end;
+  if not BudgetLinearOk(AWhat, Length(bytes), BudgetMilliRewrite, E) then Exit;
   Result := TPhosphorBitmap.Create;
   room := TRoomFor.Create;
   pic := nil;

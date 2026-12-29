@@ -311,6 +311,26 @@ ALLOWED = {
     'PhosphorBase64Lib.pas:f_b64_urldecode':
         'the append loop is `while (Length(s) mod 4) <> 0 do s := s + \'=\'`: at '
         'most three iterations of padding, whatever the input',
+    # ---- a picture file: its bytes and its pixels are charged by who asks -------
+    # BitmapOfFile (PhosphorBitmapLib) charges the file's bytes before ReadPicture
+    # runs, and TRoomFor.Ask the pixels, which every decoder here asks through
+    # SetSize before it takes the memory or makes one of them.
+    'PhosphorPicture.pas:TPicturePixels.SetSize':
+        'asks FMay, which charges width * height, before the SetLength',
+    'PhosphorPicture.pas:TPicturePixels.Premultiply':
+        'one pass over pixels that SetSize had charged',
+    'PhosphorPicture.pas:ReadPng':
+        'the chunks are walked once, over charged bytes, and inflate is read for as '
+        'many bytes as the charged width and height need and no more, whatever the '
+        'compressed data would have grown to',
+    'PhosphorPicture.pas:ReadGif':
+        'every loop takes a byte of the file at each turn or fills a pixel of a frame '
+        'inside the charged screen; a string of the dictionary is at most 4096 long',
+    'PhosphorPicture.pas:ReadBmp':
+        'one pass over the charged pixels, or over the runs, two bytes of the file or '
+        'more for each of at most 255 pixels',
+    'PhosphorPicture.pas:ReadJpeg':
+        'looks for the end marker once, over charged bytes',
     # `phosphor pack` on macOS: a verb of the command line, before any program runs.
     'PhosphorMacho.pas:MachoMakeRoom':
         'the load commands of this binary, a few dozen, in `phosphor pack`',

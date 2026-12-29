@@ -178,6 +178,8 @@ var
 
   SDL_IOFromConstMem: function(mem: Pointer; size: SizeUInt): PSdlIO; cdecl;
   SDL_CreateProperties: function: LongWord; cdecl;
+  SDL_SetBooleanProperty: function(props: LongWord; name: PAnsiChar; value: Boolean): Boolean; cdecl;
+  SDL_SetPointerProperty: function(props: LongWord; name: PAnsiChar; value: Pointer): Boolean; cdecl;
   SDL_SetNumberProperty: function(props: LongWord; name: PAnsiChar; value: Int64): Boolean; cdecl;
   SDL_DestroyProperties: procedure(props: LongWord); cdecl;
 
@@ -196,7 +198,7 @@ var
   MIX_DestroyMixer: procedure(m: PMixMixer); cdecl;
   MIX_SetMixerGain: function(m: PMixMixer; gain: Single): Boolean; cdecl;
   MIX_Generate: function(m: PMixMixer; buffer: Pointer; len: LongInt): LongInt; cdecl;
-  MIX_LoadAudio_IO: function(m: PMixMixer; io: PSdlIO; predecode, closeio: Boolean): PMixAudio; cdecl;
+  MIX_LoadAudioWithProperties: function(props: LongWord): PMixAudio; cdecl;
   MIX_DestroyAudio: procedure(a: PMixAudio); cdecl;
   MIX_CreateTrack: function(m: PMixMixer): PMixTrack; cdecl;
   MIX_SetTrackAudio: function(t: PMixTrack; a: PMixAudio): Boolean; cdecl;
@@ -209,6 +211,11 @@ var
   MIX_ResumeTrack: function(t: PMixTrack): Boolean; cdecl;
   MIX_TrackPlaying: function(t: PMixTrack): Boolean; cdecl;
   MIX_TrackPaused: function(t: PMixTrack): Boolean; cdecl;
+  MIX_DestroyTrack: procedure(t: PMixTrack); cdecl;
+  MIX_CreateAudioDecoder_IO: function(io: PSdlIO; closeio: Boolean; props: LongWord): Pointer; cdecl;
+  MIX_DestroyAudioDecoder: procedure(d: Pointer); cdecl;
+  MIX_GetAudioDecoderFormat: function(d: Pointer; spec: PSdlAudioSpec): Boolean; cdecl;
+  MIX_DecodeAudio: function(d, buffer: Pointer; len: LongInt; spec: PSdlAudioSpec): LongInt; cdecl;
 
 { Whether the library is here. AWhy says why not, in a sentence for the user. }
 function SdlLoad(out AWhy: String): Boolean;
@@ -394,6 +401,8 @@ begin
   Need(Pointer(SDL_IOFromConstMem), 'IOFromConstMem');
   Need(Pointer(SDL_CreateProperties), 'CreateProperties');
   Need(Pointer(SDL_SetNumberProperty), 'SetNumberProperty');
+  Need(Pointer(SDL_SetBooleanProperty), 'SetBooleanProperty');
+  Need(Pointer(SDL_SetPointerProperty), 'SetPointerProperty');
   Need(Pointer(SDL_DestroyProperties), 'DestroyProperties');
   if missing <> '' then
   begin
@@ -473,7 +482,7 @@ begin
   Need(Pointer(MIX_DestroyMixer), 'DestroyMixer');
   Need(Pointer(MIX_SetMixerGain), 'SetMixerGain');
   Need(Pointer(MIX_Generate), 'Generate');
-  Need(Pointer(MIX_LoadAudio_IO), 'LoadAudio_IO');
+  Need(Pointer(MIX_LoadAudioWithProperties), 'LoadAudioWithProperties');
   Need(Pointer(MIX_DestroyAudio), 'DestroyAudio');
   Need(Pointer(MIX_CreateTrack), 'CreateTrack');
   Need(Pointer(MIX_SetTrackAudio), 'SetTrackAudio');
@@ -486,6 +495,11 @@ begin
   Need(Pointer(MIX_ResumeTrack), 'ResumeTrack');
   Need(Pointer(MIX_TrackPlaying), 'TrackPlaying');
   Need(Pointer(MIX_TrackPaused), 'TrackPaused');
+  Need(Pointer(MIX_DestroyTrack), 'DestroyTrack');
+  Need(Pointer(MIX_CreateAudioDecoder_IO), 'CreateAudioDecoder_IO');
+  Need(Pointer(MIX_DestroyAudioDecoder), 'DestroyAudioDecoder');
+  Need(Pointer(MIX_GetAudioDecoderFormat), 'GetAudioDecoderFormat');
+  Need(Pointer(MIX_DecodeAudio), 'DecodeAudio');
   if not ok then
   begin
     AWhy := 'the SDL3_mixer library found here is not one this program knows';

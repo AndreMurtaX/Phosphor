@@ -5,7 +5,7 @@ the shipped host with [game](game.md)
 
 ## What it is for
 
-Short sounds that answer what happens in a game, any number of them at once, and one tune
+Short sounds that answer what happens in a game, up to 32 of them at once, and one tune
 behind it all.
 
 ```basic
@@ -25,13 +25,15 @@ beside a `phosphor` you compiled, and `phosphor pack` sends along with a program
 `sound@` or `music_play@`. It is loaded at the first of those.
 
 Files are looked for, and mistakes are told, as in [the rest of a game](game.md):
-`game_error()` is `2` for a file that is not there, `3` for one that is no sound.
+`game_error()` is `2` for a file that is not there, `3` for one that is no sound or is
+damaged, and `4` when SDL3_mixer itself is missing, where `sound@` answers `0`. Sounds and
+music count in the 1024 MB of the game, and past that these calls **raise**.
 
 ## Sounds
 
 | function | what it answers |
 | --- | --- |
-| `sound@(g@, file$) → handle` | a sound: a WAV, OGG, MP3 or FLAC file. `0` when it is missing or cannot be read. It goes with the game |
+| `sound@(g@, file$) → handle` | a sound: a WAV, OGG Vorbis, MP3 or FLAC file. Loops marked inside the file are not followed. `0` when it is missing or cannot be read. It goes with the game |
 | `sound_play@(s@) → handle` | `s@`, which begins to play. If it is playing already, it is heard twice |
 | `sound_play@(s@, volume, side) → handle` | the same, `volume` from 0 to 100, `side` from -100, all on the left, to 100, all on the right |
 | `sound_stop@(s@) → handle` | `s@`, silent, however many times it was playing |
@@ -46,7 +48,7 @@ One tune at a time. It is read from memory as it plays, so a long one costs its 
 
 | function | what it answers |
 | --- | --- |
-| `music_play@(g@, file$, again) → handle` | `g@`. The file plays, for ever if `again` is true, or once. Another tune gives way to it; the same one, already playing, goes on. When the file cannot be read, what was playing stays |
+| `music_play@(g@, file$, again) → handle` | `g@`. The file plays, for ever if `again` is true, or once. Another tune gives way to it; the same one goes on where it is, and one that is paused stays paused until `music_pause@(g@, false)`. A tune shorter than a thousandth of a second plays once. When the file cannot be read, what was playing stays |
 | `music_stop@(g@) → handle` | `g@`, with no music |
 | `music_pause@(g@, on) → handle` | `g@`. The music waits where it is, or goes on |
 | `music_playing?(g@) → bool` | whether it is heard: `false` once it is over, stopped or paused |
@@ -57,10 +59,10 @@ One tune at a time. It is read from memory as it plays, so a long one costs its 
 
 - **A machine with no audio still plays the game**, in silence. The first `sound@` or
   `music_play@` says so in `game_error()`, `4`, and works: sounds last what they would have
-  lasted.
+  lasted, counting 0.1 seconds at most for each step.
 - **Check `game_error()` after the pictures and before the sounds**, or forget the `4` with
   `game_clearerror()`: a game should not stop because nobody can hear it.
 - **Sounds play by themselves.** They go on while the program is busy, even between two
   steps, except on a machine with no audio, where they move with `game_step?`.
-- **Play files you trust.** The readers of SDL3_mixer were written for a game's own files, and
-  their authors say so.
+- **Play files you trust.** Files damaged on the way are found and refused, but the readers of
+  SDL3_mixer were written for a game's own files, and one made to do harm might.

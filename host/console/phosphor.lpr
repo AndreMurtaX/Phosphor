@@ -1006,6 +1006,13 @@ end;
 
 { How many words follow the executable, and the I-th of them: ParamCount and
   ParamStr, split by the rule above. }
+{ As the disks of Windows and macOS compare names: letter by letter, large and small alike,
+  accents too. WideSameText would take "ss" for a sharp s, and they do not. }
+function SameName(const A, B: String): Boolean;
+begin
+  Result := WideUpperCase(UTF8Decode(A)) = WideUpperCase(UTF8Decode(B));
+end;
+
 function ArgCount: Integer;
 begin
   ReadArgv();
@@ -5338,6 +5345,7 @@ begin
     RegisterOptInPackages(eng.Registry);
     RegisterGuiPackages(eng.Registry);
     if UnresolvedCalls(AProg, eng.Registry, names) = 0 then Exit;
+    names := LowerCase(names);            // one called by callfunc is as it was written
     Result := [gnSdl];
     if Pos('font@', names) > 0 then Include(Result, gnFonts);
     if (Pos('sound@', names) > 0) or (Pos('music_play@', names) > 0) then Include(Result, gnSounds);
@@ -6552,9 +6560,8 @@ begin
           Halt(2);
         end;
         for assetAt := 0 to packAssets.Count - 1 do
-          { As the disks of Windows and macOS compare names, accents and all. }
-          if WideSameText(UTF8Decode(ExtractFileName(packAssets[assetAt])), UTF8Decode(ExtractFileName(arg))) and
-             (ExpandFileName(packAssets[assetAt]) <> ExpandFileName(arg)) then
+          if SameName(ExtractFileName(packAssets[assetAt]), ExtractFileName(arg)) and
+             not {$IFDEF LINUX}SameStr{$ELSE}SameName{$ENDIF}(ExpandFileName(packAssets[assetAt]), ExpandFileName(arg)) then
           begin
             Writeln(StdErr, 'phosphor: pack: two folders given to --assets are called "',
                     ExtractFileName(arg), '", and one would take the place of the other');

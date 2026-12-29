@@ -233,6 +233,57 @@ refused(2, "mirrored")
 refused(3, "lines")
 refused(4, "circles")
 
+rem A long thin one turns in a box as wide as it is high, and that is what is drawn.
+t$ = ""
+for i = 1 to 2000
+  t$ = t$ + "r"
+next
+test_picture("gametest-04-thin.png", t$)
+g@ = game_open@("thin", 640, 480)
+s@ = sprite_angle@(sprite_move@(sprite@(g@, "gametest-04-thin.png"), 320, 240), 45)
+sprite_scale@(s@, 8)
+for i = 1 to 300
+  sprite_copy@(s@)
+next
+m$ = ""
+on error goto fault
+ok? = game_step?(g@)
+on error goto 0
+assert_true(instr(m$, "game_step?: that would take") = 1, "beams: " + m$)
+game_close@(g@)
+kill("gametest-04-thin.png")
+
+rem Work of a price too low is stopped by the clock, while it is drawn.
+g@ = game_open@("clock", 640, 480)
+for i = 1 to 60000
+  draw_circle@(g@, 320, 240, 16000, 255)
+next
+m$ = ""
+a = gettime()
+test_limit(1000)
+on error goto fault
+ok? = game_step?(g@)
+on error goto 0
+test_limit(20000)
+a = (gettime() - a) * 86400
+assert_eq(m$, "game_step?: the run has spent its time limit of 1000 ms", "stopped while drawing")
+assert_true(a < 2, "and soon: " + str$(a) + " s")
+game_close@(g@)
+
+rem A drawing that takes a moment may be saved: slanted lines are long, and not wide.
+g@ = game_open@("plot", 3000, 2000)
+for i = 1 to 2500
+  draw_line@(g@, 0, i / 5, 2999, 1999 - i / 5, 255)
+next
+m$ = ""
+on error goto fault
+ok? = game_step?(g@)
+game_save@(g@, "gametest-04-plot.png")
+on error goto 0
+assert_eq(m$, "", "2,500 lines are shown and saved")
+kill("gametest-04-plot.png")
+game_close@(g@)
+
 rem After a refusal the last frame is still the last one shown, and may be saved.
 g@ = game_open@("after", 100, 80)
 s@ = sprite_move@(sprite@(g@, a$), 50, 40)

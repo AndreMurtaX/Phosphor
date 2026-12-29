@@ -44,6 +44,7 @@ implementation
 
 const
   RATE = 48000;
+  MILLI_PER_BYTE = 512;           // 4 ns: its sums, and its first moment decoded
 
 type
   TGameSound = class
@@ -54,6 +55,7 @@ type
   end;
 
   TVoice = record
+    { Of one sound: a track used again begins with the end of what it had. }
     Track: PMixTrack;
     Sound: TGameSound;
     Started: Int64;
@@ -69,6 +71,7 @@ var
   GMusicAudio: PMixAudio = nil;
   GMusicPath: String = '';
   GMusicBytes: Int64 = 0;
+  GMusicLoops: Boolean = False;   // it is long enough to begin again
   GMusicVolume: Double = 100;
   GVolume: Double = 100;
 
@@ -115,24 +118,150 @@ begin
   end;
 end;
 
+var
+  GCrc: array[Byte] of LongWord;
+
+{ An OGG file is pages, each with a sum of its own bytes. The reader trusts lengths it finds
+  inside, and one wrong byte there ends the program: a file whose sums are wrong, or that
+  stops in the middle of a page, does not reach it. }
+function OggWhole(const ABytes: RawByteString): Boolean;
+var
+  p: PByte;
+  size, at, long, i: Int64;
+  j, k: Integer;
+  sum: LongWord;
+begin
+  if GCrc[1] = 0 then
+    for j := 0 to 255 do
+    begin
+      sum := LongWord(j) shl 24;
+      for k := 1 to 8 do
+        if sum and $80000000 <> 0 then sum := (sum shl 1) xor $04C11DB7 else sum := sum shl 1;
+      GCrc[j] := sum;
+    end;
+  Result := False;
+  p := PByte(ABytes);
+  size := Length(ABytes);
+  at := 0;
+  repeat
+    if (at + 27 > size) or (p[at] <> Ord('O')) or (p[at + 1] <> Ord('g')) or
+       (p[at + 2] <> Ord('g')) or (p[at + 3] <> Ord('S')) then Exit;
+    long := 27 + p[at + 26];
+    if at + long > size then Exit;
+    for j := 0 to p[at + 26] - 1 do long := long + p[at + 27 + j];
+    if at + long > size then Exit;
+    sum := 0;
+    for i := 0 to long - 1 do
+      if (i >= 22) and (i <= 25) then sum := (sum shl 8) xor GCrc[sum shr 24]
+      else sum := (sum shl 8) xor GCrc[(sum shr 24) xor p[at + i]];
+    if sum <> LongWord(p[at + 22]) or LongWord(p[at + 23]) shl 8 or
+              LongWord(p[at + 24]) shl 16 or LongWord(p[at + 25]) shl 24 then Exit;
+    Result := p[at + 5] and 4 <> 0;                 // the last page of its stream
+    at := at + long;
+  until at = size;
+end;
+
+{ A WAV that says it has no channels, or no samples a second, is divided by them. The
+  reader keeps the channels in a byte. }
+function WavSound(const ABytes: RawByteString): Boolean;
+var
+  p: PByte;
+  size, at, long: Int64;
+begin
+  Result := True;
+  p := PByte(ABytes);
+  size := Length(ABytes);
+  at := 12;
+  while at + 8 <= size do
+  begin
+    long := LEtoN(PLongWord(p + at + 4)^);
+    if long = 0 then Break;                         // the reader stops there too
+    if (p[at] = Ord('f')) and (p[at + 1] = Ord('m')) and (p[at + 2] = Ord('t')) and (p[at + 3] = Ord(' ')) then
+    begin
+      if (long < 16) or (at + 24 > size) then Exit(False);
+      { The compressed kinds are read on past the sixteen. }
+      if not (LEtoN(PWord(p + at + 8)^) in [1, 3]) and (long < 18) then Exit(False);
+      if (LEtoN(PWord(p + at + 10)^) and $FF = 0) or (LEtoN(PLongWord(p + at + 12)^) = 0) or
+         (LEtoN(PWord(p + at + 20)^) = 0) or (LEtoN(PWord(p + at + 22)^) = 0) then Exit(False);
+    end;
+    at := at + 8 + long + long and 1;
+  end;
+end;
+
+{ Does it begin to sound? ALoops: for a thousandth of a second at least. The mixer starts a
+  loop over until it has what it was asked for, and from a shorter one it may never have it. }
+function Sounds(const ABytes: RawByteString; AOptions: LongWord; out ALoops: Boolean): Boolean;
+const
+  MOST_RATE = 768000;
+var
+  kind: RawByteString;
+  decoder: Pointer;
+  spec: TSdlAudioSpec;
+  buffer: array of Byte;
+  got: LongInt;
+  enough, have: Int64;
+begin
+  Result := False;
+  ALoops := False;
+  if Length(ABytes) < 12 then Exit;
+  { The library has readers for more kinds than the four that are promised, and nobody has
+    tried those here. An MP3 begins with its tags or with eleven bits set. }
+  kind := Copy(ABytes, 1, 4);
+  if kind = 'OggS' then begin if not OggWhole(ABytes) then Exit; end
+  else if kind = 'RIFF' then begin if not WavSound(ABytes) then Exit; end
+  else if (kind <> 'fLaC') and (Copy(kind, 1, 3) <> 'ID3') and
+          ((Ord(kind[1]) <> $FF) or (Ord(kind[2]) and $E0 <> $E0)) then Exit;
+  decoder := MIX_CreateAudioDecoder_IO(SDL_IOFromConstMem(@ABytes[1], Length(ABytes)), True, AOptions);
+  if decoder = nil then Exit;
+  try
+    if not MIX_GetAudioDecoderFormat(decoder, @spec) or (spec.channels < 1) or (spec.freq < 1) then Exit;
+    { The low byte of a format is its bits. }
+    enough := Max(2, spec.freq div 1000) * Int64(spec.channels) * ((LongWord(spec.format) and $FF) div 8);
+    have := 0;
+    buffer := nil;
+    SetLength(buffer, 65536 * Max(1, spec.channels div 1024));
+    repeat
+      got := MIX_DecodeAudio(decoder, @buffer[0], Length(buffer), @spec);
+      if got > 0 then have := have + got;
+    until (got <= 0) or (have >= enough) or (spec.freq > MOST_RATE);
+    Result := have > 0;
+    ALoops := (have >= enough) and (spec.freq <= MOST_RATE);
+  finally
+    MIX_DestroyAudioDecoder(decoder);
+  end;
+end;
+
 { A file into something that can be played. nil = game_error() or E. }
-function LoadAudio(const AWhat, AName: String; out ABytes: Int64;
+function LoadAudio(const AWhat, AName: String; out ABytes: Int64; out ALoops: Boolean;
                    var E: TPhosphorError): PMixAudio;
 var
   bytes: RawByteString;
+  options: LongWord;
   traps: TSdlTraps;
 begin
   Result := nil;
   ABytes := 0;
+  ALoops := False;
   if not MixerReady(AWhat) then Exit;
   if not GameLoadBytes(AWhat, AName, bytes, E) then Exit;
+  if not BudgetLinearOk(AWhat, Length(bytes), MILLI_PER_BYTE, E) then Exit;
   if bytes <> '' then
   begin
     traps := SdlEnter();
     try
       { Kept as the file has it and decoded while it plays: ten minutes of MP3 unpacked
-        are 200 MB. }
-      Result := MIX_LoadAudio_IO(GMixer, SDL_IOFromConstMem(@bytes[1], Length(bytes)), False, True);
+        are 200 MB. A file's own loops are left out: `again` says whether it is played
+        again, and the reader trusts the length of a WAV's list of them. }
+      options := SDL_CreateProperties();
+      SDL_SetBooleanProperty(options, 'SDL_mixer.audio.load.ignore_loops', True);
+      if Sounds(bytes, options, ALoops) then
+      begin
+        SDL_SetPointerProperty(options, 'SDL_mixer.audio.load.preferred_mixer', GMixer);
+        SDL_SetPointerProperty(options, 'SDL_mixer.audio.load.iostream', SDL_IOFromConstMem(@bytes[1], Length(bytes)));
+        SDL_SetBooleanProperty(options, 'SDL_mixer.audio.load.closeio', True);
+        Result := MIX_LoadAudioWithProperties(options);
+      end;
+      SDL_DestroyProperties(options);
     finally
       SdlLeave(traps);
     end;
@@ -154,8 +283,8 @@ begin
   for i := 0 to High(GVoices) do
     if GVoices[i].Sound = ASound then
     begin
-      MIX_StopTrack(GVoices[i].Track, 0);
-      MIX_SetTrackAudio(GVoices[i].Track, nil);
+      MIX_DestroyTrack(GVoices[i].Track);
+      GVoices[i].Track := nil;
       GVoices[i].Sound := nil;
     end;
 end;
@@ -188,11 +317,8 @@ end;
 
 procedure DropMusic;
 begin
-  if GMusic <> nil then
-  begin
-    MIX_StopTrack(GMusic, 0);
-    MIX_SetTrackAudio(GMusic, nil);
-  end;
+  if GMusic <> nil then MIX_DestroyTrack(GMusic);
+  GMusic := nil;
   if GMusicAudio <> nil then MIX_DestroyAudio(GMusicAudio);
   GMusicAudio := nil;
   GMusicPath := '';
@@ -276,7 +402,7 @@ var
 begin
   o := HandleObj(V.Hnd);
   Result := (o is TGameSound) and (TGameSound(o).Audio <> nil);
-  if Result then begin ASound := TGameSound(o); GameFound(); end
+  if Result then ASound := TGameSound(o)
   else
   begin
     ASound := nil;
@@ -291,11 +417,12 @@ var
   s: TGameSound;
   audio: PMixAudio;
   bytes: Int64;
+  mayloop: Boolean;
 begin
   E := NoError();
-  Result := ValHandle(0);
+  Result := GameNothing();
   if not GameHandleOk('sound@', A[0]) then Exit;
-  audio := LoadAudio('sound@', A[1].Str, bytes, E);
+  audio := LoadAudio('sound@', A[1].Str, bytes, mayloop, E);
   if audio = nil then Exit;
   s := TGameSound.Create;
   s.Audio := audio;
@@ -311,11 +438,14 @@ var
   s: TGameSound;
 begin
   E := NoError();
+  Result := GameNothing();
+  if not SoundOf('sound_free@', A[0], s) then Exit;
+  FreeHandle(s.Hnd);
   Result := ValHandle(0);
-  if SoundOf('sound_free@', A[0], s) then FreeHandle(s.Hnd);
 end;
 
-{ A track nobody hears: one that ended, a new one, or the one that began first. }
+{ A place with a new track: one whose sound ended, another, or that of the one that began
+  first. -1 when there is none to be had. }
 function FreeVoice: Integer;
 var
   i: Integer;
@@ -323,16 +453,22 @@ begin
   Result := -1;
   for i := 0 to High(GVoices) do
   begin
-    if not MIX_TrackPlaying(GVoices[i].Track) then Exit(i);
+    if (GVoices[i].Track = nil) or not MIX_TrackPlaying(GVoices[i].Track) then begin Result := i; Break; end;
     if (Result < 0) or (GVoices[i].Started < GVoices[Result].Started) then Result := i;
+    if (i = High(GVoices)) and (Length(GVoices) < MOST_VOICES) then Result := -1;
   end;
-  if Length(GVoices) = MOST_VOICES then Exit;
-  i := Length(GVoices);
-  SetLength(GVoices, i + 1);
-  GVoices[i].Track := MIX_CreateTrack(GMixer);
-  GVoices[i].Sound := nil;
-  if GVoices[i].Track <> nil then Exit(i);
-  SetLength(GVoices, i);
+  if Result < 0 then
+  begin
+    Result := Length(GVoices);
+    SetLength(GVoices, Result + 1);
+  end;
+  with GVoices[Result] do
+  begin
+    if Track <> nil then MIX_DestroyTrack(Track);
+    Sound := nil;
+    Track := MIX_CreateTrack(GMixer);
+    if Track = nil then Result := -1;
+  end;
 end;
 
 function f_soundplay(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -346,7 +482,7 @@ var
   traps: TSdlTraps;
 begin
   E := NoError();
-  Result := A[0];
+  Result := GameSame(A[0]);
   volume := 100;
   pan := 0;
   if Length(A) > 1 then
@@ -357,7 +493,6 @@ begin
   try
     v := FreeVoice();
     if v < 0 then begin MixFailed(WHAT); Exit; end;
-    MIX_StopTrack(GVoices[v].Track, 0);
     GVoices[v].Sound := s;
     Inc(GStarts);
     GVoices[v].Started := GStarts;
@@ -378,7 +513,7 @@ var
   traps: TSdlTraps;
 begin
   E := NoError();
-  Result := A[0];
+  Result := GameSame(A[0]);
   if not SoundOf('sound_stop@', A[0], s) then Exit;
   traps := SdlEnter();
   Hush(s);
@@ -394,7 +529,7 @@ begin
   Result := ValBool(False);
   if not SoundOf('sound_playing?', A[0], s) then Exit;
   for i := 0 to High(GVoices) do
-    if (GVoices[i].Sound = s) and MIX_TrackPlaying(GVoices[i].Track) then Exit(ValBool(True));
+    if (GVoices[i].Sound = s) and (GVoices[i].Track <> nil) and MIX_TrackPlaying(GVoices[i].Track) then Exit(ValBool(True));
 end;
 
 // --- music -------------------------------------------------------------------
@@ -407,40 +542,50 @@ var
   audio: PMixAudio;
   bytes: Int64;
   loops: Integer;
+  mayloop: Boolean;
+  track: PMixTrack;
   options: LongWord;
   traps: TSdlTraps;
 begin
   E := NoError();
-  Result := A[0];
+  Result := GameSame(A[0]);
   if not GameHandleOk(WHAT, A[0]) then Exit;
   loops := 0;
   if GameArgOn(A[2]) then loops := -1;
   path := GamePathOf(A[1].Str);
   if not BudgetLinearOk(WHAT, Length(path), BudgetMilliCopy, E) then Exit;
   { Asked again for what it is playing, it goes on, as sprite_play@ does. }
-  if (GMusicPath = path) and (path <> '') and
+  if (GMusic <> nil) and (GMusicPath = path) and
      (MIX_TrackPlaying(GMusic) or MIX_TrackPaused(GMusic)) then
   begin
-    MIX_SetTrackLoops(GMusic, loops);
+    if GMusicLoops then MIX_SetTrackLoops(GMusic, loops);
     Exit;
   end;
-  audio := LoadAudio(WHAT, A[1].Str, bytes, E);
+  audio := LoadAudio(WHAT, A[1].Str, bytes, mayloop, E);
   if audio = nil then Exit;                       // what was playing plays on
+  if not mayloop then loops := 0;
   traps := SdlEnter();
   try
-    DropMusic();
-    GMusicAudio := audio;
-    GMusicBytes := bytes;
-    GMusicPath := path;
-    if GMusic = nil then GMusic := MIX_CreateTrack(GMixer);
     options := SDL_CreateProperties();
     SDL_SetNumberProperty(options, 'SDL_mixer.play.loops', loops);
-    if (GMusic = nil) or not MIX_SetTrackAudio(GMusic, audio) or
-       not MIX_SetTrackGain(GMusic, GMusicVolume / 100) or
-       not MIX_PlayTrack(GMusic, options) then
+    track := MIX_CreateTrack(GMixer);
+    if (track = nil) or not MIX_SetTrackAudio(track, audio) or
+       not MIX_SetTrackGain(track, GMusicVolume / 100) or
+       not MIX_PlayTrack(track, options) then
     begin
-      MixFailed(WHAT);
+      MixFailed(WHAT);                            // and what was playing plays on
+      if track <> nil then MIX_DestroyTrack(track);
+      MIX_DestroyAudio(audio);
+      GameLedgerAdd(-bytes);
+    end
+    else
+    begin
       DropMusic();
+      GMusic := track;
+      GMusicAudio := audio;
+      GMusicBytes := bytes;
+      GMusicPath := path;
+      GMusicLoops := mayloop;
     end;
     SDL_DestroyProperties(options);
   finally
@@ -453,7 +598,7 @@ var
   traps: TSdlTraps;
 begin
   E := NoError();
-  Result := A[0];
+  Result := GameSame(A[0]);
   if not GameHandleOk('music_stop@', A[0]) then Exit;
   if GMusic = nil then Exit;
   traps := SdlEnter();
@@ -464,7 +609,7 @@ end;
 function f_musicpause(const A: array of TValue; out E: TPhosphorError): TValue;
 begin
   E := NoError();
-  Result := A[0];
+  Result := GameSame(A[0]);
   if not GameHandleOk('music_pause@', A[0]) then Exit;
   if GMusic = nil then Exit;
   if GameArgOn(A[1]) then MIX_PauseTrack(GMusic) else MIX_ResumeTrack(GMusic);
@@ -483,7 +628,7 @@ var
   n: Double;
 begin
   E := NoError();
-  Result := A[0];
+  Result := GameSame(A[0]);
   if not Between('music_volume@', 'the volume', A[1], 0, 100, n, E) then Exit;
   if not GameHandleOk('music_volume@', A[0]) then Exit;
   GMusicVolume := n;
@@ -495,7 +640,7 @@ var
   n: Double;
 begin
   E := NoError();
-  Result := A[0];
+  Result := GameSame(A[0]);
   if not Between('game_volume@', 'the volume', A[1], 0, 100, n, E) then Exit;
   if not GameHandleOk('game_volume@', A[0]) then Exit;
   GVolume := n;

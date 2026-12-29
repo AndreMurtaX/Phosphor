@@ -52,7 +52,7 @@ system; 3.4.0 is the oldest SDL3 that serves. A program with no game never loads
 | `game_available?() → bool` | whether SDL3 can be loaded here |
 | `game_open@(title$, width, height) → handle` | the game, its window open. `width` and `height`, 1 to 16384, are the size the program draws in: the window starts at that size or at what fits the screen, the player may resize it, and the picture grows with it, keeping its shape between bars. One game at a time: a second **raises**. `0` where it cannot be: `game_error()` `4` with no SDL, `5` with no display |
 | `game_step?(g@) → bool` | shows what there is, waits until 1/60 s after the last step, and reads keys, mouse and pads. `false` once the player has closed the window |
-| `game_close@(g@) → handle` | `0`. Its window, sprites and fonts are gone |
+| `game_close@(g@) → handle` | `0`. Its window, sprites, fonts and sounds are gone |
 | `game_delta(g@) → num` | the seconds between the last two steps, about 0.0167 and never more than 0.1. A speed times this is the same movement on a fast machine and on a slow one |
 | `game_fps(g@) → num` | steps a second, measured twice a second; 0 in the first half |
 | `game_width(g@) → int`, `game_height(g@) → int` | the size it was opened with |
@@ -62,8 +62,8 @@ system; 3.4.0 is the oldest SDL3 that serves. A program with no game never loads
 | `game_camera@(g@, x, y) → handle` | `g@`, seen from there: the place `x, y` of the world is the top left corner of the window. It moves the sprites, and not the drawings |
 | `game_save@(g@, file$) → handle` | `g@`, with the last step written as a PNG of the game's own size. Any other ending **raises** |
 | `game_folder$() → text` | where a file name with no folder of its own starts: beside the program, ending in a separator; inside a packed macOS application, its `Resources` |
-| `game_error() → int` | the last mistake: `0` none, `1` a handle, `2` a file that is not there or not allowed, `3` a file that is no picture or font, `4` SDL, `5` no display |
-| `game_errmsg$() → text` | the same in words. Of calls written one inside another it is the first that failed: `sprite_move@(sprite@(g@, "missing.png"), 1, 1)` says that there is no file |
+| `game_error() → int` | the last mistake: `0` none, `1` a handle, `2` a file that is not there or not allowed, `3` a file that is no picture, font or sound, `4` SDL, `5` no display |
+| `game_errmsg$() → text` | the same in words. A handle of 0 that a failed call answered keeps that call's reason: `sprite_move@(sprite@(g@, "missing.png"), 1, 1)` says that there is no file |
 | `game_clearerror() → int` | the last mistake, and forgets it. Nothing else does |
 
 A colour is a number, as in the [canvas](gui-canvas.md): red + green × 256 + blue × 65536.
@@ -183,7 +183,7 @@ but not during:
 - **A time limit counts what is drawn.** With no graphics card a step takes time by the pixel,
   eight times as much for one that is turned, and one too long for the limit **raises**,
   before it draws where the size tells, or while it does.
-- **Under a sandbox** (`--sandbox`) pictures and fonts are read, and `game_save@` writes, only
+- **Under a sandbox** (`--sandbox`) pictures, fonts and sounds are read, and `game_save@` writes, only
   inside its root.
 
 ## How much it carries
@@ -194,5 +194,5 @@ PC, 1.8 ms on a Mac mini M1 and 4.2 ms on a Linux with no graphics card; with 4,
 6.3 and 15.4 ms (2026-12-28). The program's own loop is most of it on the first two, so what
 counts is how many sprites the program touches, not how many there are.
 
-A game's pictures and sprites may hold 1024 MB, each picture up to 16384 on a side; past
+A game's pictures, sprites and sounds may hold 1024 MB, each picture up to 16384 on a side; past
 that `sprite@` **raises**. A picture weighs its width × height × 4 bytes, whatever its file does.

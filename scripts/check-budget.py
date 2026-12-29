@@ -317,6 +317,12 @@ ALLOWED = {
         'the append loop is `while (Length(s) mod 4) <> 0 do s := s + \'=\'`: at '
         'most three iterations of padding, whatever the input',
     # ---- the games, whose steps, sprites and pictures are charged where asked ---
+    'PhosphorGameAudio.pas:OggWhole':
+        'one pass over a file whose bytes LoadAudio has charged for',
+    'PhosphorGameAudio.pas:WavSound':
+        'one pass over the chunks of a file whose bytes LoadAudio has charged for',
+    'PhosphorGameAudio.pas:Sounds':
+        'stops at a thousandth of a second of sound: 768 frames of 255 channels at most',
     'PhosphorGameAudio.pas:Stepped':
         'one step of the game, 0.1 s of sound at most: 4,800 frames',
     'PhosphorGameLib.pas:Circle':
@@ -2686,6 +2692,7 @@ def report(holes):
 # --narrowing: every call to a 32-bit-returning routine in the scanned tree, and
 # why its argument cannot exceed 32 bits. A call not listed here fails the sweep.
 NARROWING_OK = {
+    'PhosphorGameAudio.pas:Sounds:Max/Min': 'channels and samples of a format, integers all',
     'PhosphorGameLib.pas:f_open:Max/Min': 'the sides of a window, integers both',
     'PhosphorGameLib.pas:Circle:Ceil(':
         'of 4 * sqrt(radius), and Shape3 lets no radius past 16384 in: at most 512',

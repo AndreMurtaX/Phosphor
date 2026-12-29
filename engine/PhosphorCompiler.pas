@@ -428,8 +428,8 @@ end;
 function TPhosphorCompiler.CloserMissing(AKind: TTokenKind): Boolean;
 var opener: TToken;
 begin
-  Result := FLex.UnclosedBehind(opener) and (opener.Line <> FLex.Cur().Line) and
-            not FLex.Cur().Stray;
+  Result := FLex.UnclosedBehind(opener) and not FLex.Cur().Stray and
+            ((opener.Line <> FLex.Cur().Line) or FLex.AtFileEnd());
   if not Result then Exit;
   case AKind of
     tkRParen:   Result := opener.Kind = tkLParen;
@@ -443,13 +443,20 @@ end;
 
 { The same, where what is wanted is a value or a name and not the closer: after
   `max(1,` a `]` that closes something further out says the '(' never was, and so does
-  whatever a parameter list runs into (AAnything). }
+  the end of an included file, and whatever a parameter list runs into (AAnything) but
+  another opener, which is its own mistake. In a brace a line may end anywhere, so there
+  the end of one says nothing of the brace: `"b": 2 +` is about its own `+`. }
 function TPhosphorCompiler.RanIntoCloser(AAnything: Boolean): Boolean;
 var opener: TToken;
 begin
-  Result := (AAnything or (FLex.Cur().Kind in [tkRParen, tkRBracket, tkRBrace])) and
-            FLex.UnclosedBehind(opener) and (opener.Line <> FLex.Cur().Line) and
-            not FLex.Cur().Stray;
+  Result := FLex.UnclosedBehind(opener) and not FLex.Cur().Stray;
+  if not Result then Exit;
+  if FLex.AtFileEnd() then
+    Result := opener.Kind <> tkLBrace
+  else
+    Result := (AAnything or (FLex.Cur().Kind in [tkRParen, tkRBracket, tkRBrace])) and
+              not (FLex.Cur().Kind in [tkLParen, tkLBracket, tkLBrace]) and
+              (opener.Line <> FLex.Cur().Line);
   if Result then FailUnclosed(opener);
 end;
 
@@ -1607,6 +1614,7 @@ end;
 procedure TPhosphorCompiler.ParseType;
 var
   ln, jOver, i, k, n, bound, fline: Integer;
+  opener: TToken;
   spelled, maker, f: String;
   fields: array of String;
   types: array of TVarType;
@@ -1624,7 +1632,12 @@ begin
     Exit;
   end;
   FLex.Advance();
-  if not TypeCloses() then begin FailUnterminated('type', ['endtype'], ln); Exit; end;
+  if not TypeCloses() then
+  begin
+    if FLex.AtFileEnd() and FLex.UnclosedBehind(opener) then FailUnclosed(opener)
+    else FailUnterminated('type', ['endtype'], ln);
+    Exit;
+  end;
   i := FMakerIdx.Find(maker);
   if i >= 0 then
   begin
@@ -2501,6 +2514,7 @@ begin
   if not IsKeyword('in') then
   begin
     if vname = 'in' then Fail('expected a loop variable after ''for each''', FLex.Cur().Line)
+    else if FLex.Cur().Kind in [tkDot, tkLBracket] then Fail('FOR EACH' + ONLY_A_VARIABLE, ln)
     else Fail('expected ''in'' after ''for each ' + vname + '''', FLex.Cur().Line);
     Exit;
   end;
@@ -2870,6 +2884,7 @@ begin
     if AIsLine and (VarTypeOf(vname) <> vtString) then
     begin Fail('LINE INPUT needs a string ($) variable', FLex.Cur().Line); Exit; end;
     FLex.Advance();
+    if FLex.Cur().Kind in [tkDot, tkLBracket] then begin Fail('INPUT' + ONLY_A_VARIABLE, FLex.Cur().Line); Exit; end;
     if isFile then
     begin
       EmitLoadHidden(chTmp, ln);

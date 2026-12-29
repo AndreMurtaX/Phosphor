@@ -3887,6 +3887,22 @@ begin
             'function f(a,' + LF + '  10 println a' + LF + 'endfunction' + LF,
             1, '''('' on line 1 without a matching '')''', False);
 
+  CheckDiag('a stray ( in a parameter list is the mistake, and not the ( around it',
+            'function f(a,' + LF + '  b,( c)' + LF + 'endfunction' + LF,
+            2, 'expected a parameter name', False);
+  CheckDiag('a brace open in a default, where the input ends',
+            'type p' + LF + '  a@ = {"k": 1,' + LF,
+            2, '''{'' on line 2 without a matching ''}''', True);
+  { INPUT, READ, FOR and FOR EACH take a variable, whatever its kind. }
+  CheckDiag('input into an element', 'a@ = dim@(2)' + LF + 'input a[1]' + LF,
+            2, 'INPUT takes a variable, not a field or an element: use one, then assign it', False);
+  CheckDiag('for each over a field', 'type p : x : endtype' + LF + 'e@ = p@()' + LF + 'for each e@.x in pdim@()' + LF + 'next' + LF,
+            3, 'FOR EACH takes a variable, not a field or an element: use one, then assign it', False);
+  CheckDiag('for each with its variable forgotten, over a literal', 'for each in [1, 2]' + LF + 'next' + LF,
+            1, 'expected a loop variable after ''for each''', False);
+  CheckDiag('an operator with nothing after it, in a brace over lines',
+            'x@ = {"a": 1,' + LF + ' "b": 2 +' + LF + ' "c": 3' + LF + 'println 5' + LF,
+            2, 'unexpected token in expression', False);
   { A type nobody closed, whatever follows it. }
   CheckDiag('a type cut after its fields',
             'x = 1' + LF + 'type p' + LF + '  a, b' + LF,

@@ -120,6 +120,16 @@ begin
   Result := ValInt(1);
 end;
 
+{ test_fit$(width, height, screenw, screenh): the window such a game begins with there. }
+function f_fit(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  w, h: Integer;
+begin
+  E := NoError();
+  GameWindowSize(ArgI32(A[0]), ArgI32(A[1]), ArgI32(A[2]), ArgI32(A[3]), w, h);
+  Result := ValStr(IntToStr(w) + 'x' + IntToStr(h));
+end;
+
 { test_picture(path$, rows$): rows of letters, a line feed between them. r g b w k are
   solid, h is red at half opacity, a dot is nothing. }
 function f_picture(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -241,6 +251,7 @@ begin
   Reg.Add('test_mouse:n?nn', @f_mouse);
   Reg.Add('test_wheel:n', @f_wheel);
   Reg.Add('test_window:$', @f_window);
+  Reg.Add('test_fit$:nnnn', @f_fit);
   Reg.Add('test_picture:$$', @f_picture);
   Reg.Add('test_pixel:$nn', @f_pixel);
   Reg.Add('test_edged:$nnn', @f_edged);

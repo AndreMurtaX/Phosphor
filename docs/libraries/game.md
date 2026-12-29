@@ -54,7 +54,7 @@ system; 3.4.0 is the oldest SDL3 that serves. A program with no game never loads
 | function | what it answers |
 | --- | --- |
 | `game_available?() → bool` | whether SDL3 can be loaded here |
-| `game_open@(title$, width, height) → handle` | the game, its window open. `width` and `height`, 1 to 16384, are the size the program draws in: the window starts at that size or at what fits the screen, the player may resize it, and the picture grows with it, keeping its shape between bars. One game at a time: a second **raises**. `0` where it cannot be: `game_error()` `4` with no SDL, `5` with no display |
+| `game_open@(title$, width, height) → handle` | the game, its window open. `width` and `height`, 1 to 16384, are the size the program draws in: the window starts at the largest whole multiple of it that fits the screen (320 by 240 is 1280 by 960 on a screen of 1080 lines; without a graphics card, the size itself), the player may resize it, and the picture grows with it, keeping its shape between bars. One game at a time: a second **raises**. `0` where it cannot be: `game_error()` `4` with no SDL, `5` with no display |
 | `game_step?(g@) → bool` | shows what there is, waits until 1/60 s after the last step, and reads keys, mouse and pads. `false` once the player has closed the window |
 | `game_close@(g@) → handle` | `0`. Its window, sprites, fonts and sounds are gone |
 | `game_delta(g@) → num` | the seconds between the last two steps, about 0.0167 and never more than 0.1. A speed times this is the same movement on a fast machine and on a slow one |

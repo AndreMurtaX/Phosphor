@@ -85,6 +85,9 @@ var
 
 procedure RegisterGameFuncs(Reg: TPhosphorRegistry);
 
+{ How large the window of a game of AWidth by AHeight begins on a screen. }
+procedure GameWindowSize(AWidth, AHeight, AScreenW, AScreenH: Integer; out AWinW, AWinH: Integer);
+
 implementation
 
 const
@@ -1433,13 +1436,28 @@ begin
   Result := ValBool(SdlLoad(why));
 end;
 
+{ A game drawn in 320 by 240 is a stamp on a screen of today. It begins at the largest whole
+  multiple that leaves a tenth of the screen free, for the title and the taskbar: whole, so
+  that every pixel of the game is as large as the others. One larger than the screen shrinks. }
+procedure GameWindowSize(AWidth, AHeight, AScreenW, AScreenH: Integer; out AWinW, AWinH: Integer);
+var
+  times: Double;
+begin
+  AWinW := AWidth;
+  AWinH := AHeight;
+  if (AScreenW < 1) or (AScreenH < 1) then Exit;
+  times := Min(AScreenW * 0.9 / AWidth, AScreenH * 0.9 / AHeight);
+  if times >= 1 then times := Trunc(times);
+  AWinW := Max(1, Trunc(AWidth * times));
+  AWinH := Max(1, Trunc(AHeight * times));
+end;
+
 function f_open(const A: array of TValue; out E: TPhosphorError): TValue;
 var
   g: TGame;
   w, h: Double;
   why, driver: String;
   mode: PSdlDisplayMode;
-  shrink: Double;
   winw, winh: Integer;
   traps: TSdlTraps;
 begin
@@ -1481,15 +1499,7 @@ begin
     winw := g.Width;
     winh := g.Height;
     mode := SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
-    if (mode <> nil) and (mode^.w > 0) and (mode^.h > 0) then
-    begin
-      shrink := Min(mode^.w * 0.9 / winw, mode^.h * 0.85 / winh);
-      if shrink < 1 then
-      begin
-        winw := Max(1, Trunc(winw * shrink));
-        winh := Max(1, Trunc(winh * shrink));
-      end;
-    end;
+    if mode <> nil then GameWindowSize(g.Width, g.Height, mode^.w, mode^.h, winw, winh);
     g.Window := SDL_CreateWindow(PAnsiChar(A[0].Str), winw, winh, SDL_WINDOW_RESIZABLE);
     if g.Window <> nil then g.Renderer := SDL_CreateRenderer(g.Window, nil);
     if (g.Renderer = nil) or
@@ -1501,6 +1511,8 @@ begin
       Exit;
     end;
     g.NoCard := String(SDL_GetRendererName(g.Renderer)) = 'software';
+    { With no graphics card a step takes time by the pixel of the window. }
+    if g.NoCard and (winw > g.Width) then SDL_SetWindowSize(g.Window, g.Width, g.Height);
     SDL_SetRenderVSync(g.Renderer, 0);              // the pace is ours, on every monitor
     SDL_RaiseWindow(g.Window);
     g.Due := SDL_GetTicksNS();

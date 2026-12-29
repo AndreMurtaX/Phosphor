@@ -28,6 +28,15 @@ next
 assert_true(t > 0.45, "thirty steps take half a second")
 assert_true(game_delta(g@) > 0.01 and game_delta(g@) <= 0.1, "delta is one step")
 
+rem How large it begins: whole multiples in nine tenths of the screen. 1080 * 0.9 is 972, which
+rem is 4 times 240 and twice 480; 768 * 0.9 is 691, twice 240; and 1000 fits 1728 once.
+assert_eq(test_fit$(320, 240, 2560, 1080), "1280x960", "a small game")
+assert_eq(test_fit$(320, 240, 1366, 768), "640x480", "on a small screen")
+assert_eq(test_fit$(456, 480, 1920, 1080), "912x960", "a tall one")
+assert_eq(test_fit$(1000, 600, 1920, 1080), "1000x600", "one that fits once stays")
+assert_eq(test_fit$(3200, 1600, 1600, 1000), "1440x720", "one larger than the screen")
+assert_eq(test_fit$(320, 240, 0, 0), "320x240", "a screen that says nothing")
+
 rem Only one, and of a size that exists.
 on error goto fault
 m$ = ""

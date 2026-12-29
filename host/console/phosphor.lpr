@@ -93,7 +93,7 @@ uses
   // so the binary builds and runs everywhere; only an actually-called function
   // whose library is absent reports an error, and the rest keep working.
   PhosphorCrtLib, PhosphorBase64Lib, PhosphorZipLib, PhosphorGzipLib,
-  PhosphorHttpLib, PhosphorSqliteLib, PhosphorWebLib, PhosphorServe,
+  PhosphorHttpLib, PhosphorSqliteLib, PhosphorWebLib, PhosphorServe, PhosphorGameProto,
   // the standard files, the same in every thread
   PhosphorStdIO,
   // WideToUtf8 / HasUnpairedSurrogate: UTF-16 from the OS, a bad surrogate kept visible
@@ -1107,7 +1107,7 @@ begin
   RegisterZipFuncs(Reg);
   RegisterGzipFuncs(Reg);
   RegisterHttpFuncs(Reg);
-  RegisterSqliteFuncs(Reg);
+  RegisterSqliteFuncs(Reg); RegisterGameProto(Reg);
   RegisterWebFuncs(Reg);
 end;
 

@@ -24,6 +24,10 @@
   transparency, layers, animation, who touches whom), text in any font, keyboard, mouse
   and game controllers, drawn by the graphics card through SDL3
   ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game.
+- **Maps and SVG in a game**: `tilemap@` with a CSV from a map editor and solid tiles, and
+  `sprite_svg@`, which draws an SVG file at any size
+  ([docs/libraries/game.md](docs/libraries/game.md#maps-of-tiles)). `examples/cave.bas` is
+  a game that uses both.
 - **Sounds and music in a game**: `sound@`, `sound_play@` with a volume and a side, and
   `music_play@`, from WAV, OGG, MP3 and FLAC
   ([docs/libraries/game-audio.md](docs/libraries/game-audio.md)).

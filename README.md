@@ -40,7 +40,7 @@ no `regex_escape$`, `regex_isvalid`), **HTTP speaks GET and
 POST**, and Plan9Basic's AI library has no counterpart here. See
 [docs/decisions.md](docs/decisions.md) for what changed on purpose.
 
-**835 built-in functions** are registered across those libraries and
+**843 built-in functions** are registered across those libraries and
 packages together -- 563 names from `engine/libs` and 272 from `host/packages` -- and
 the `phosphor` binary registers all of them, which is why the resolution section below
 points back at this number instead of stating a second one. Every one is exercised by
@@ -261,7 +261,7 @@ window; to embed the engine in your own Pascal program, see
   stack and variables in the terminal, the socket protocol an editor attaches to,
   and five things to try with the output each should produce.
 - **[examples/](examples/)** — runnable programs (`crt_demo.bas`, `crt_dashboard.bas`,
-  `gui_demo.bas`, `sales_chart.bas`, `stars.bas`, a small game, …). The largest is
+  `gui_demo.bas`, `sales_chart.bas`, `stars.bas` and `cave.bas`, two small games, …). The largest is
   [`contact_manager.bas`](examples/contact_manager.bas): a desktop application for
   suppliers, customers and their contacts, kept in SQLite behind a login with
   hashed passwords, in one file of BASIC — and it tests itself. Its tour, with

@@ -1525,6 +1525,22 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-28 · maps of tiles, and SVG** (stage 5 of the graphics design).
+  **A drawing is measured against another drawer.** 632 SVG files of this disk and 45 made
+  for the purpose, drawn here and by Edge with no window, compared pixel by pixel. The first
+  round named what to write next (masks: 43 files used them), and three defects no reading
+  had shown: of two elements with one id the first counts, a clip path takes its
+  properties from where it is written and not from where it is used, and the opacity of a
+  group is of the whole. The byte mark at the start of a file was the codepage trap again: a
+  literal of three bytes in a source with `{$codepage UTF8}` is not those three bytes.
+  **Files that ask for work, not only broken ones.** 4,500 damaged files found nothing new
+  after twenty written to hurt had: a dash a millionth of the line, ten `use` of ten `use`,
+  20,000 rules over 20,000 shapes. A ceiling on work has to hold with no budget set.
+  **A test on the renderer the tests use may be unable to fail.** The line of a neighbouring
+  tile that a card shows never appears when the processor draws: three mutations lived. Ask
+  the picture itself (`test_edged`), and look once on real cards, in a window that is hidden:
+  2,232 wrong pixels without the edge, none with it on Direct3D 11 and 12, Vulkan and OpenGL.
+  **A mutation needs `-B` too.** A run of them all "survived" on the units of the one before.
 - **2026-12-28 · sound for the games** (stage 4 of the graphics design).
   **Test sound by listening, in memory.** The path for a machine with no audio mixes into a
   buffer that each step reads, so it is also the ear of the tests: a square wave of half

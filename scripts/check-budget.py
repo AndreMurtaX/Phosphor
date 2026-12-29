@@ -351,6 +351,43 @@ ALLOWED = {
         'more for each of at most 255 pixels',
     'PhosphorPicture.pas:ReadJpeg':
         'looks for the end marker once, over charged bytes',
+    # ---- an SVG file: TSvg.Spend charges, and has a ceiling with no budget -------
+    # TFits.Work (PhosphorGameLib) charges what Spend passes on, and past MOST_WORK
+    # Spend stops the drawing by itself. TSvg.Hold counts the layers' memory.
+    'PhosphorSvg.pas:NextNumber': 'moves on in a text at each turn; Spend had its length',
+    'PhosphorSvg.pas:NumbersOf': 'one pass over an attribute, whose length Spend had',
+    'PhosphorSvg.pas:ColorOf': 'at most four numbers of one attribute',
+    'PhosphorSvg.pas:RefOf': 'one look in one attribute',
+    'PhosphorSvg.pas:PaintFrom': 'one look in one attribute',
+    'PhosphorSvg.pas:TransformOf': 'one pass over one attribute',
+    'PhosphorSvg.pas:TPath.Cubic': 'at most a constant number of pieces for a curve',
+    'PhosphorSvg.pas:TPath.Arc': 'at most a constant number of pieces for an arc',
+    'PhosphorSvg.pas:PathData': 'takes from the text at each turn; Spend had its length',
+    'PhosphorSvg.pas:TSvg.Create': 'moves on in the file at each turn; Spend has its length',
+    'PhosphorSvg.pas:TSvg.Decoded': 'one pass over an attribute of the charged file',
+    'PhosphorSvg.pas:TSvg.Element': 'moves on in the file; Spend for each element',
+    'PhosphorSvg.pas:TSvg.ReadSheet': 'moves on in the charged file; Spend for each rule',
+    'PhosphorSvg.pas:TSvg.Dress': 'Spend for every rule it looks at',
+    'PhosphorSvg.pas:TSvg.AddPolygon': 'Spend for its points',
+    'PhosphorSvg.pas:TSvg.StrokeLine': 'Spend for its points',
+    'PhosphorSvg.pas:TSvg.StrokeEdges': 'Spend for every dash, and for its points',
+    'PhosphorSvg.pas:TSvg.Row': 'one row of the picture, which Scan has charged',
+    'PhosphorSvg.pas:SortCrossings': 'the crossings of a row, which Scan has charged',
+    'PhosphorSvg.pas:TSvg.Scan': 'Spend for its edges, crossings and pixels',
+    'PhosphorSvg.pas:TSvg.GradientOf': 'the stops of one gradient, elements of the file',
+    'PhosphorSvg.pas:TSvg.Inherit': 'the dashes of one attribute; Spend for the element',
+    'PhosphorSvg.pas:TSvg.ClipOf': 'Spend and Hold for the pixels',
+    'PhosphorSvg.pas:TSvg.MaskOf': 'Spend and Hold for the pixels',
+    'PhosphorSvg.pas:TSvg.IntoBox': 'one look in one attribute',
+    'PhosphorSvg.pas:TSvg.Draw': 'Spend and Hold for the pixels of a group',
+    'PhosphorSvg.pas:TSvg.Paint':
+        'the picture itself, whose pixels ReadSvg asks for (AAsk) before it paints',
+    # ---- maps: what is in sight is charged by game_step? before any is drawn -------
+    'PhosphorGameLib.pas:TGame.TilesInSight': 'the maps of a game; counts, does not walk',
+    'PhosphorGameLib.pas:TGame.ComposeMaps': 'copies the tiles game_step? has charged',
+    'PhosphorGameLib.pas:StampMap': 'draws the tiles game_step? has charged',
+    'PhosphorGameLib.pas:EdgedTiles':
+        'fills once the pixels that tilemap@ has charged through TFits.Ask',
     # `phosphor pack` on macOS: a verb of the command line, before any program runs.
     'PhosphorMacho.pas:MachoMakeRoom':
         'the load commands of this binary, a few dozen, in `phosphor pack`',
@@ -2680,6 +2717,16 @@ def report(holes):
 NARROWING_OK = {
     'PhosphorGameLib.pas:Circle:Ceil(':
         'of 4 * sqrt(radius), and Shape3 lets no radius past 16384 in: at most 512',
+    'PhosphorGameLib.pas:PlacesIn:Floor(': 'EnsureRange inside it: 0 to ACount',
+    'PhosphorGameLib.pas:PlacesIn:Ceil(': 'EnsureRange inside it: 0 to ACount',
+    'PhosphorGameLib.pas:TGame.ComposeMaps:Floor(':
+        'the corner of the first tile in sight: within a tile and a window of 0',
+    'PhosphorSvg.pas:Steps:Ceil(': 'of the root of less than 40,000',
+    'PhosphorSvg.pas:TPath.Arc:Ceil(': 'of an angle, at most a whole turn',
+    'PhosphorSvg.pas:TSvg.StrokeLine:Ceil(': 'Within inside it: 8 to 180',
+    'PhosphorSvg.pas:TSvg.Scan:Floor(': 'Within inside it: the height of the picture',
+    'PhosphorSvg.pas:TSvg.Scan:Ceil(':
+        'Within inside it: the lines of a band, or the height of the picture',
     'PhosphorJsonLib.pas:NumNode:TJSONIntegerNumber.Create(':
         'guarded one line above by Low(Integer) <= v <= High(Integer); anything '
         'outside that range takes TJSONInt64Number instead',

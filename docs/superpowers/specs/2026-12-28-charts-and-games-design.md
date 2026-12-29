@@ -317,7 +317,13 @@ tilemap@(g@, path$, tilew, tileh, columns, rows)    path$ is the picture of tile
 tilemap_set@(m@, col, row, tile)   tilemap_get(m@, col, row)     0 is empty
 tilemap_load@(m@, csv$)            the text of a CSV, as map editors export
 tilemap_solid@(m@, tile, on)       sprite_hitsmap?(s@, m@)
+tilemap_free@(m@)
 ```
+
+As built: the reader is our own (`host/packages/PhosphorSvg.pas`), with no library.
+`tilemap_free@` was not in the first list; without it a program could not go from one level
+to another of a different size. Columns and rows count from 1. A CSV with a -1 in it counts
+tiles from 0, which is how Tiled exports.
 
 ## Proof
 

@@ -1,6 +1,6 @@
-# game — a window, sprites, keys and pads
+# game — a window, sprites, maps, keys and pads
 
-`host/packages/PhosphorGameLib.pas` · 67 functions · opt-in host package, linked into
+`host/packages/PhosphorGameLib.pas` · 75 functions · opt-in host package, linked into
 the shipped host (not into `phosphor serve`)
 
 ## What it is for
@@ -24,7 +24,7 @@ game_close@(g@)
 ```
 
 Sounds and music have [a page of their own](game-audio.md). `examples/stars.bas` is a whole
-game in about 150 lines.
+game in about 150 lines, and `examples/cave.bas` another, with a map to run and jump in.
 
 **A sprite stays, a drawing does not.** What `sprite@` makes is on the screen at every
 step until it is hidden or freed; the program only says where it is. What a `draw_`
@@ -79,6 +79,7 @@ ends in `@` answers the sprite, so calls can be written one inside another.
 | function | what it answers |
 | --- | --- |
 | `sprite@(g@, file$) → handle` | a sprite with that picture, a PNG, JPEG, BMP or GIF (its first image), at 0, 0. The transparency of the file is kept. `0` when the file is missing or damaged. In a host with windows, `sprite@(g@, bm@)` takes the picture of a [bitmap](gui-bitmap.md) |
+| `sprite_svg@(g@, file$, width, height) → handle` | a sprite with that [drawing](#drawings-from-an-svg-file), made at that size. A width or a height of 0 is what goes with the other; both 0, the size the file gives itself |
 | `sprite_copy@(s@) → handle` | another one like it, in everything. Both share one picture: a hundred copies cost one picture |
 | `sprite_free@(s@) → handle` | `0`. It is gone |
 | `sprite_move@(s@, x, y) → handle` | to that place |
@@ -96,6 +97,26 @@ ends in `@` answers the sprite, so calls can be written one inside another.
 | `sprite_visible@(s@, on) → handle` | shown or hidden. A hidden one hits nothing |
 | `sprite_visible?(s@) → bool` | whether it is shown |
 | `sprite_width(s@) → num`, `sprite_height(s@) → num` | its size as drawn, before it is turned |
+
+### Drawings from an SVG file
+
+An SVG is lines and curves, so it is sharp at any size. `sprite_svg@` draws it **once**, at
+the size asked for, and what comes is a sprite like the others: the graphics card turns and
+scales it from there. Ask for the largest size it will have.
+
+| | |
+| --- | --- |
+| drawn | paths, rectangles, circles, ellipses, lines, polygons, groups; what `use` repeats; fill and stroke with colours and with linear and radial gradients; width, dashes, joins and ends of a stroke; opacity; transforms; `viewBox`; clip paths and masks; a style sheet whose rules name a tag, a class or an id |
+| left out, and the rest drawn | text, pictures inside the file, filters (soft shadows), patterns, markers, blend modes, animation, scripts, and rules of a style sheet that name one thing inside another |
+
+An editor's "convert text to paths" turns text into something that is drawn. Nothing outside the file is
+read, and no address in it is followed.
+
+Measured on 632 SVG files found on a Windows PC, icons, logos and drawings, against
+Microsoft Edge at 128 by 128: 608 are the same to the eye (at most 50 of the 16,384 pixels
+differ clearly), and of the 24 others the ones looked at use something of the second row, or are
+stretched by Edge and not here (2026-12-28). A file that is no SVG, or is damaged, is `game_error()` 3. One that would
+take more than some ten seconds to draw **raises**.
 
 ### Several images in one picture
 
@@ -124,6 +145,48 @@ numbered from 1, left to right and then down.
 
 The sizes given to `sprite_hitbox@` and `sprite_hitcircle@` are the picture's: they grow
 with `sprite_scale@`. A picture with empty corners feels fairer with a circle.
+
+## Maps of tiles
+
+A map is a grid whose places each show one **tile** of a picture: ground, walls, water. The
+tiles of a picture are numbered from 1, left to right and then down, and 0 is an empty place.
+Columns and rows count from 1.
+
+```basic
+g@ = game_open@("Map", 320, 240)
+map@ = tilemap@(g@, "cave/tiles.png", 16, 16, 60, 15)
+tilemap_load@(map@, file_readalltext$(game_folder$() + "cave/map.csv"))
+tilemap_solid@(map@, 3, true)                : rem stone
+hero@ = sprite_move@(sprite_svg@(g@, "cave/hero.svg", 14, 0), 40, 190)
+while game_step?(g@)
+  sprite_moveby@(hero@, 60 * game_delta(g@), 0)
+  if sprite_hitsmap?(hero@, map@) then sprite_moveby@(hero@, -60 * game_delta(g@), 0)
+  game_camera@(g@, sprite_x(hero@) - 160, 0)
+endwhile
+game_close@(g@)
+```
+
+| function | what it answers |
+| --- | --- |
+| `tilemap@(g@, file$, tilewidth, tileheight, columns, rows) → handle` | an empty map, its top left corner at 0, 0. `0` when the file is missing or damaged. What is left of the picture after the last whole tile is not used |
+| `tilemap_set@(m@, column, row, tile) → handle` | with that tile there. A place or a tile that does not exist **raises** |
+| `tilemap_get(m@, column, row) → int` | the tile there; 0 outside the map too |
+| `tilemap_load@(m@, text$) → handle` | with the places the text says, and empty in all others. The text is a CSV: a line for a row, commas or semicolons between numbers |
+| `tilemap_solid@(m@, tile, on) → handle` | with that tile a wall, or no longer one. None is at first |
+| `sprite_hitsmap?(s@, m@) → bool` | whether the sprite is in a solid tile, as `sprite_hits?` would say of two sprites: standing beside one is not being in it |
+| `tilemap_free@(m@) → handle` | `0`. It is gone |
+
+Maps are drawn behind every sprite, the first made at the back, and move with the camera. A
+game may have several: a far one, the ground, what is in front of the ground.
+
+**A CSV from a map editor.** Inside its own files [Tiled](https://www.mapeditor.org) counts as
+here, with 0 for empty; the CSV it exports counts from 0, with -1 for empty. A `-1` anywhere
+in the text says that it is of the second kind, so leave at least one place empty when
+exporting. Tiles turned or mirrored in the editor are refused. A text with a mistake is
+`game_error()` 3, says the row, and changes nothing.
+
+A tile is 4 pixels a side at least, and a map has up to 4,000,000 places. With no graphics card a
+map moves by whole pixels.
 
 ## Drawings
 
@@ -188,5 +251,8 @@ PC, 1.8 ms on a Mac mini M1 and 4.2 ms on a Linux with no graphics card; with 4,
 6.3 and 15.4 ms (2026-12-28). The program's own loop is most of it on the first two, so what
 counts is how many sprites the program touches, not how many there are.
 
-A game's pictures and sprites may hold 1024 MB, each picture up to 16384 on a side; past
+A map costs what is in sight and not what it holds: one of 2,000 by 2,000, with 14,400 tiles
+on the screen, keeps 60 steps a second on that PC with its card and without it.
+
+A game's pictures, sprites and maps may hold 1024 MB, each picture up to 16384 on a side; past
 that `sprite@` **raises**. A picture weighs its width × height × 4 bytes, whatever its file does.

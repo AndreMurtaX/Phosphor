@@ -172,9 +172,10 @@ ceiling unless a host that embeds Phosphor sets one (see
   SQLite, HTTP, zip, regex, GUI, and more.
 - [embedding.md](embedding.md) -- linking the engine into your own Free Pascal
   program, with the execution ceilings a host can set.
-- `examples/` in the archive -- runnable programs, including four windowed ones
+- `examples/` in the archive -- runnable programs, including five windowed ones
   that wait for you to close them: `gui_demo.bas`; `sales_chart.bas`, a chart that is
-  saved as a PNG too; `stars.bas`, a small game; and `contact_manager.bas`, a
+  saved as a PNG too; `stars.bas` and
+  `cave.bas`, two small games; and `contact_manager.bas`, a
   whole application -- suppliers, customers, their contacts and the history of
   what was said to them, in SQLite, behind a login. Run it with
   `phosphor examples/contact_manager.bas`; it needs the SQLite runtime

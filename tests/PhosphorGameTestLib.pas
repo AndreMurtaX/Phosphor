@@ -17,7 +17,7 @@ interface
 uses
   SysUtils, Classes, FPImage, FPWritePNG,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSdl, PhosphorPicture,
-  PhosphorGameAudio;
+  PhosphorGameLib, PhosphorGameAudio;
 
 procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
 
@@ -154,6 +154,37 @@ begin
   Result := ValInt(1);
 end;
 
+{ test_edged(path$, tile, x, y): a pixel of the picture a map keeps, whose square tiles
+  each have an edge of their own around them. No card is needed to look at it. }
+function f_edged(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  fs: TFileStream;
+  s: RawByteString;
+  p, q: TPicturePixels;
+  size, at: Integer;
+begin
+  E := NoError();
+  s := '';
+  fs := TFileStream.Create(A[0].Str, fmOpenRead);
+  try
+    SetLength(s, fs.Size);
+    fs.ReadBuffer(s[1], Length(s));
+  finally
+    fs.Free;
+  end;
+  size := ArgI32(A[1]);
+  q := nil;
+  p := ReadPicture(s, nil);
+  try
+    q := EdgedTiles(p, size, size, p.Width div size, p.Height div size);
+    at := (ArgI32(A[3]) * q.Width + ArgI32(A[2])) * 4;
+    Result := ValInt(q.Data[at] or (q.Data[at + 1] shl 8) or (q.Data[at + 2] shl 16));
+  finally
+    p.Free;
+    q.Free;
+  end;
+end;
+
 { test_pixel(path$, x, y): $BBGGRR, counting from 0 as the game does; -1 outside. }
 function f_pixel(const A: array of TValue; out E: TPhosphorError): TValue;
 var
@@ -194,6 +225,7 @@ begin
   Reg.Add('test_window:$', @f_window);
   Reg.Add('test_picture:$$', @f_picture);
   Reg.Add('test_pixel:$nn', @f_pixel);
+  Reg.Add('test_edged:$nnn', @f_edged);
 end;
 
 end.

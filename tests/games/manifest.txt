@@ -7,3 +7,5 @@
 05_draw
 06_fonts
 07_sound
+08_tilemap
+09_svg

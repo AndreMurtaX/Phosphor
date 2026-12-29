@@ -29,7 +29,8 @@ interface
 uses
   SysUtils, Classes, Math,
   PhosphorFiles, PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorHandles,
-  PhosphorSandbox, PhosphorBudget, PhosphorIoLib, PhosphorSdl, PhosphorPicture;
+  PhosphorSandbox, PhosphorBudget, PhosphorIoLib, PhosphorSdl, PhosphorPicture,
+  PhosphorSvg;
 
 const
   GAME_ERR_HANDLE  = 1;    // a handle that is 0, freed or of another kind
@@ -66,6 +67,9 @@ function GameLoadBytes(const AWhat, AName: String; out ABytes: RawByteString;
 { Bytes the game holds, or gives back; LoadBytes refuses what does not fit. }
 procedure GameLedgerAdd(ABytes: Int64);
 
+{ The tiles of a picture, each with its edge pixels once more around it. }
+function EdgedTiles(APixels: TPicturePixels; ATileW, ATileH, AAcross, ADown: Integer): TPicturePixels;
+
 var
   { The game is closing: AFree by game_close@, and then once more, when it goes. }
   GameClosing: procedure(AFree: Boolean) = nil;
@@ -86,11 +90,15 @@ const
   MOST_PADS = 8;
   STICK_REST = 0.15;                // a stick at rest is seldom at 0
   SPRITE_BYTES = 256;
+  SMALLEST_TILE = 4;
+  MOST_PLACES = 4000000;            // of one map
   { Measured with tests/games on the owner's PC: 40 ns to decode a pixel, 128 units a
     ns; a sprite is some 500 ns of BASIC's time a step. }
   MILLI_PER_PIXEL = 5120;
   MILLI_PER_DRAW = 64000;
   MILLI_PER_LOOK = 2560;            // one sprite asked whether it is hit
+  MILLI_PER_TILE = 12800;           // drawn
+  MILLI_PER_SVG = 1280;             // ten nanoseconds, which is what PhosphorSvg counts
 
 type
   TGame = class;
@@ -144,6 +152,28 @@ type
     procedure Animate(ASeconds: Double);
   end;
 
+  { A picture cut in equal tiles, and which of them is at each place of a grid whose
+    corner is the world's 0, 0. The picture here has each tile with an edge around it of
+    its own last pixels: a smoothed tile would otherwise show a line of its neighbour. }
+  TTileMap = class
+    Game: TGame;
+    Hnd: Int64;
+    Picture: TGamePicture;
+    TileW, TileH, Columns, Rows: Integer;
+    Tiles, Across: Integer;         // in the picture, and in a row of it
+    Places: array of LongInt;       // 0 is empty
+    Solid: array of Boolean;        // by tile, from 1
+    destructor Destroy; override;
+  end;
+
+  { What a step shows of a map: the places in sight. }
+  TShownMap = record
+    Picture: TGamePicture;
+    TileW, TileH, Across, Columns, Rows: Integer;
+    X, Y: Double;
+    Places: array of LongInt;
+  end;
+
   TDrawn = record
     Picture: TGamePicture;
     Src, Dst: TSdlFRect;
@@ -179,6 +209,7 @@ type
     Width, Height: Integer;
     Background: LongWord;
     Smooth, Closed: Boolean;
+    NoCard: Boolean;                // the processor draws, and only in whole pixels
     CameraX, CameraY: Double;
     Step: Int64;
     Due, Stepped: QWord;            // when the next frame is, and when the last one was
@@ -192,11 +223,13 @@ type
     Unordered: Boolean;
     Serials: Int64;
     Pictures: TFPList;
+    Maps: TFPList;                  // by creation
     Fonts: TFPList;
     Texts: TStringList;
     Drawing, Shown: TCommands;      // being asked for, and on the screen
     ShownSprites: array of TDrawn;
     ShownCount: Integer;
+    ShownMaps: array of TShownMap;
     ShownBackground: LongWord;
     ShownSmooth: Boolean;
     constructor Create;
@@ -204,6 +237,8 @@ type
     procedure Forget(ASprite: TSprite);
     procedure FreeUnseen;
     procedure Sort;
+    function TilesInSight: Int64;
+    procedure ComposeMaps;
     procedure Compose;
     procedure Play;
     procedure ReadInput;
@@ -523,6 +558,7 @@ begin
   Sprites := TFPList.Create;
   Order := TFPList.Create;
   Pictures := TFPList.Create;
+  Maps := TFPList.Create;
   Fonts := TFPList.Create;
   Texts := TStringList.Create;
   Texts.Sorted := True;
@@ -565,6 +601,7 @@ begin
   try
     for i := 0 to Sprites.Count - 1 do
       if Sprites[i] <> nil then TSprite(Sprites[i]).Game := nil;
+    for i := 0 to Maps.Count - 1 do TTileMap(Maps[i]).Game := nil;
     for i := 0 to Texts.Count - 1 do CloseText(TGameText(Texts.Objects[i]));
     for i := 0 to Fonts.Count - 1 do
     begin
@@ -591,6 +628,7 @@ begin
   Sprites.Free;
   Order.Free;
   Pictures.Free;
+  Maps.Free;
   Fonts.Free;
   Texts.Free;
   if GGame = Self then GGame := nil;
@@ -658,6 +696,72 @@ begin
   Unordered := False;
 end;
 
+destructor TTileMap.Destroy;
+begin
+  if Game <> nil then Game.Maps.Remove(Self);
+  if Picture <> nil then Release(Picture);
+  GLedger := GLedger - Int64(Columns) * Rows * SizeOf(LongInt);
+  inherited Destroy;
+end;
+
+{ The first and the last place of ACount that the span from ALow to AHigh touches. }
+function PlacesIn(ALow, AHigh: Double; ASize, ACount: Integer; out AFirst, ALast: Integer): Boolean;
+begin
+  AFirst := Floor(EnsureRange(ALow / ASize, 0.0, ACount * 1.0));
+  ALast := Ceil(EnsureRange(AHigh / ASize, 0.0, ACount * 1.0)) - 1;
+  Result := AFirst <= ALast;
+end;
+
+function TGame.TilesInSight: Int64;
+var
+  i, c1, c2, r1, r2: Integer;
+begin
+  Result := 0;
+  for i := 0 to Maps.Count - 1 do
+    with TTileMap(Maps[i]) do
+      if PlacesIn(CameraX, CameraX + Self.Width, TileW, Columns, c1, c2) and
+         PlacesIn(CameraY, CameraY + Self.Height, TileH, Rows, r1, r2) then
+        Result := Result + Int64(c2 - c1 + 1) * (r2 - r1 + 1);
+end;
+
+procedure TGame.ComposeMaps;
+var
+  i, n, c1, c2, r1, r2, row: Integer;
+  m: TTileMap;
+begin
+  n := 0;
+  SetLength(ShownMaps, Maps.Count);
+  for i := 0 to Maps.Count - 1 do
+  begin
+    m := TTileMap(Maps[i]);
+    if not PlacesIn(CameraX, CameraX + Width, m.TileW, m.Columns, c1, c2) or
+       not PlacesIn(CameraY, CameraY + Height, m.TileH, m.Rows, r1, r2) then Continue;
+    with ShownMaps[n] do
+    begin
+      Picture := m.Picture;
+      TileW := m.TileW;
+      TileH := m.TileH;
+      Across := m.Across;
+      Columns := c2 - c1 + 1;
+      Rows := r2 - r1 + 1;
+      X := Double(c1) * m.TileW - CameraX;
+      Y := Double(r1) * m.TileH - CameraY;
+      if NoCard then
+      begin
+        { It cuts each tile to whole pixels by itself, which leaves lines between them. }
+        X := Floor(X + 0.5);
+        Y := Floor(Y + 0.5);
+      end;
+      SetLength(Places, Columns * Rows);
+      for row := 0 to Rows - 1 do
+        Move(m.Places[(r1 + row) * m.Columns + c1], Places[row * Columns], Columns * SizeOf(LongInt));
+    end;
+    m.Picture.Shown := Step;
+    Inc(n);
+  end;
+  SetLength(ShownMaps, n);
+end;
+
 { What this step shows, from what the sprites are now. }
 procedure TGame.Compose;
 var
@@ -706,6 +810,7 @@ begin
     Inc(n);
   end;
   ShownCount := n;
+  ComposeMaps();
   ShownBackground := Background;
   ShownSmooth := Smooth;
   swap := Shown;
@@ -796,6 +901,65 @@ begin
   SDL_RenderGeometry(R, nil, @v[0], n + 1, @idx[0], n * 3);
 end;
 
+{ The tiles side by side in one go, sharing their corners: no line can open between two. }
+procedure StampMap(R: PSdlRenderer; const M: TShownMap; ASmooth: Boolean);
+const
+  AT_ONCE = 1024;
+var
+  v: array of TSdlVertex;
+  idx: array of LongInt;
+  row, col, n, t, k: Integer;
+  u1, v1: Double;
+
+  procedure Send;
+  begin
+    if n > 0 then SDL_RenderGeometry(R, M.Picture.Texture, @v[0], n * 4, @idx[0], n * 6);
+    n := 0;
+  end;
+
+begin
+  if M.Picture.Smooth <> Ord(ASmooth) then
+  begin
+    SDL_SetTextureScaleMode(M.Picture.Texture, Ord(ASmooth));
+    M.Picture.Smooth := Ord(ASmooth);
+  end;
+  v := nil;
+  idx := nil;
+  SetLength(v, AT_ONCE * 4);
+  SetLength(idx, AT_ONCE * 6);
+  for k := 0 to High(v) do
+    with v[k].color do begin r := 1; g := 1; b := 1; a := 1; end;
+  for k := 0 to AT_ONCE - 1 do
+  begin
+    idx[k * 6] := k * 4;
+    idx[k * 6 + 1] := k * 4 + 1;
+    idx[k * 6 + 2] := k * 4 + 2;
+    idx[k * 6 + 3] := k * 4;
+    idx[k * 6 + 4] := k * 4 + 2;
+    idx[k * 6 + 5] := k * 4 + 3;
+  end;
+  n := 0;
+  for row := 0 to M.Rows - 1 do
+    for col := 0 to M.Columns - 1 do
+    begin
+      t := M.Places[row * M.Columns + col] - 1;
+      if t < 0 then Continue;
+      u1 := (t mod M.Across) * (M.TileW + 2) + 1;
+      v1 := (t div M.Across) * (M.TileH + 2) + 1;
+      for k := 0 to 3 do                              // round from the top left
+        with v[n * 4 + k] do
+        begin
+          position.x := M.X + Double(col + Ord(k in [1, 2])) * M.TileW;
+          position.y := M.Y + Double(row + Ord(k in [2, 3])) * M.TileH;
+          tex_coord.x := (u1 + Ord(k in [1, 2]) * M.TileW) / M.Picture.Width;
+          tex_coord.y := (v1 + Ord(k in [2, 3]) * M.TileH) / M.Picture.Height;
+        end;
+      Inc(n);
+      if n = AT_ONCE then Send();
+    end;
+  Send();
+end;
+
 { The last step's picture, onto whatever the renderer draws on now. }
 procedure TGame.Play;
 var
@@ -807,6 +971,7 @@ begin
   Rgb(ShownBackground, cr, cg, cb);
   SDL_SetRenderDrawColor(Renderer, cr, cg, cb, 255);
   SDL_RenderClear(Renderer);
+  for i := 0 to High(ShownMaps) do StampMap(Renderer, ShownMaps[i], ShownSmooth);
   for i := 0 to ShownCount - 1 do Stamp(Renderer, ShownSprites[i], ShownSmooth);
   for i := 0 to Shown.Count - 1 do
     with Shown.Items[i] do
@@ -1200,6 +1365,7 @@ begin
       FreeAndNil(g);
       Exit;
     end;
+    g.NoCard := String(SDL_GetRendererName(g.Renderer)) = 'software';
     SDL_SetRenderVSync(g.Renderer, 0);              // the pace is ours, on every monitor
     SDL_RaiseWindow(g.Window);
     g.Due := SDL_GetTicksNS();
@@ -1223,7 +1389,8 @@ begin
   Result := ValBool(False);
   if not GameOf('game_step?', A[0], g) then Exit;
   if g.Closed then Exit;
-  if not BudgetLinearOk('game_step?', g.Sprites.Count + g.Drawing.Count + 1, MILLI_PER_DRAW, E) then Exit;
+  if not BudgetLinearOk('game_step?', g.Sprites.Count + g.Drawing.Count + 1, MILLI_PER_DRAW, E) or
+     not BudgetLinearOk('game_step?', g.TilesInSight(), MILLI_PER_TILE, E) then Exit;
   traps := SdlEnter();
   try
     g.Compose();
@@ -1281,9 +1448,10 @@ begin
   E := NoError();
   Result := ValHandle(0);
   if not GameOf('game_close@', A[0], g) then Exit;
-  if not BudgetLinearOk('game_close@', g.Sprites.Count, MILLI_PER_DRAW, E) then Exit(A[0]);
+  if not BudgetLinearOk('game_close@', g.Sprites.Count + g.Maps.Count, MILLI_PER_DRAW, E) then Exit(A[0]);
   for i := g.Sprites.Count - 1 downto 0 do
     if (i < g.Sprites.Count) and (g.Sprites[i] <> nil) then FreeHandle(TSprite(g.Sprites[i]).Hnd);
+  for i := g.Maps.Count - 1 downto 0 do FreeHandle(TTileMap(g.Maps[i]).Hnd);
   for i := g.Fonts.Count - 1 downto 0 do FreeHandle(TGameFont(g.Fonts[i]).Hnd);
   if Assigned(GameClosing) then GameClosing(True);
   FreeHandle(g.Hnd);
@@ -1509,12 +1677,60 @@ type
     What: String;
     E: TPhosphorError;
     procedure Ask(AWidth, AHeight: Int64);
+    procedure Work(ATens: Int64);
   end;
 
 procedure TFits.Ask(AWidth, AHeight: Int64);
 begin
   if not GamePictureFits(What, AWidth, AHeight, E) then
     raise EPictureRefused.Create(E.Message);
+end;
+
+procedure TFits.Work(ATens: Int64);
+begin
+  if not BudgetLinearOk(What, ATens, MILLI_PER_SVG, E) then
+    raise EPictureRefused.Create(E.Message);
+end;
+
+function f_svg(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'sprite_svg@';
+var
+  g: TGame;
+  bytes: RawByteString;
+  fits: TFits;
+  pix: TPicturePixels;
+  w, h: Double;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not GameOf(WHAT, A[0], g) then Exit;
+  if not Num(WHAT, 'the width', A[2], 0, LARGEST, w, E) or
+     not Num(WHAT, 'the height', A[3], 0, LARGEST, h, E) then Exit;
+  if not LoadBytes(WHAT, A[1].Str, bytes, E) then Exit;
+  pix := nil;
+  fits := TFits.Create;
+  try
+    fits.What := WHAT;
+    fits.E := NoError();
+    try
+      pix := ReadSvg(bytes, w, h, @fits.Ask, @fits.Work);
+    except
+      on X: EPictureRefused do
+      begin
+        E := fits.E;
+        if E.Code = peNone then Bad(WHAT, X.Message, E);
+        Exit;
+      end;
+    end;
+    if pix = nil then
+      GameFail(GAME_ERR_CONTENT, WHAT + ': "' + PathOf(A[1].Str) + '" is not an SVG, or it is damaged')
+    else
+      Result := GameSpriteOf(WHAT, A[0].Hnd, pix, E);
+  finally
+    pix.Free;
+    fits.Free;
+  end;
 end;
 
 function f_sprite(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -2004,6 +2220,351 @@ begin
   end;
 end;
 
+// --- maps of tiles --------------------------------------------------------------
+
+function MapOf(const AWhat: String; const V: TValue; out AMap: TTileMap): Boolean;
+var
+  o: TObject;
+begin
+  o := HandleObj(V.Hnd);
+  Result := (o is TTileMap) and (TTileMap(o).Game <> nil);
+  if Result then AMap := TTileMap(o)
+  else
+  begin
+    AMap := nil;
+    GameFail(GAME_ERR_HANDLE, AWhat + ': this is not a map of an open game');
+  end;
+end;
+
+function EdgedTiles(APixels: TPicturePixels; ATileW, ATileH, AAcross, ADown: Integer): TPicturePixels;
+var
+  row, col, y, from: Integer;
+  target, source: PLongWord;
+begin
+  Result := TPicturePixels.Create(0, 0);
+  Result.SetSize(AAcross * (ATileW + 2), ADown * (ATileH + 2));
+  for row := 0 to ADown - 1 do
+    for y := 0 to ATileH + 1 do
+    begin
+      from := row * ATileH + EnsureRange(y - 1, 0, ATileH - 1);
+      for col := 0 to AAcross - 1 do
+      begin
+        source := PLongWord(@APixels.Data[0]) + Int64(from) * APixels.Width + col * ATileW;
+        target := PLongWord(@Result.Data[0]) + (Int64(row) * (ATileH + 2) + y) * Result.Width +
+                  col * (ATileW + 2);
+        target[0] := source[0];
+        Move(source^, target[1], ATileW * 4);
+        target[ATileW + 1] := source[ATileW - 1];
+      end;
+    end;
+end;
+
+function f_tilemap(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'tilemap@';
+var
+  g: TGame;
+  bytes: RawByteString;
+  fits: TFits;
+  pix, tiles: TPicturePixels;
+  picture: TGamePicture;
+  m: TTileMap;
+  tw, th, columns, rows, across, down: Int64;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if not GameOf(WHAT, A[0], g) then Exit;
+  tw := ArgI64(A[2]);
+  th := ArgI64(A[3]);
+  columns := ArgI64(A[4]);
+  rows := ArgI64(A[5]);
+  if (tw < SMALLEST_TILE) or (th < SMALLEST_TILE) or (tw > LARGEST) or (th > LARGEST) then
+  begin
+    Bad(WHAT, Format('the sides of a tile must be between %d and %d', [SMALLEST_TILE, LARGEST]), E);
+    Exit;
+  end;
+  if (columns < 1) or (rows < 1) or (columns > MOST_PLACES) or (rows > MOST_PLACES div columns) then
+  begin
+    Bad(WHAT, Format('a map has at least one column and one row, and at most %d places', [MOST_PLACES]), E);
+    Exit;
+  end;
+  if GLedger + columns * rows * SizeOf(LongInt) > LEDGER_BYTES then
+  begin
+    Bad(WHAT, 'a game''s pictures, sprites and maps may hold 1024 MB, and they do', E);
+    Exit;
+  end;
+  if not BudgetLinearOk(WHAT, columns * rows, BudgetMilliCopy, E) or
+     not LoadBytes(WHAT, A[1].Str, bytes, E) then Exit;
+  pix := nil;
+  tiles := nil;
+  fits := TFits.Create;
+  try
+    fits.What := WHAT;
+    fits.E := NoError();
+    try
+      pix := ReadPicture(bytes, @fits.Ask);
+      if pix = nil then
+      begin
+        GameFail(GAME_ERR_CONTENT, WHAT + ': "' + PathOf(A[1].Str) +
+                 '" is not a PNG, JPEG, BMP or GIF picture, or it is damaged');
+        Exit;
+      end;
+      across := pix.Width div tw;
+      down := pix.Height div th;
+      if (across = 0) or (down = 0) then
+      begin
+        Bad(WHAT, Format('a tile of %d by %d is not inside a picture of %d by %d',
+                         [tw, th, pix.Width, pix.Height]), E);
+        Exit;
+      end;
+      fits.Ask(across * (tw + 2), down * (th + 2));
+    except
+      on EPictureRefused do
+      begin
+        E := fits.E;
+        if E.Code = peNone then Bad(WHAT, 'the picture is too large', E);
+        Exit;
+      end;
+    end;
+    pix.Premultiply;
+    tiles := EdgedTiles(pix, tw, th, across, down);
+    picture := Upload(WHAT, g, tiles.Width, tiles.Height, @tiles.Data[0], tiles.Width * 4);
+  finally
+    tiles.Free;
+    pix.Free;
+    fits.Free;
+  end;
+  if picture = nil then Exit;
+  m := TTileMap.Create;
+  m.Game := g;
+  m.Picture := picture;
+  Inc(picture.Refs);
+  m.TileW := tw;
+  m.TileH := th;
+  m.Columns := columns;
+  m.Rows := rows;
+  m.Across := across;
+  m.Tiles := across * down;
+  SetLength(m.Places, columns * rows);
+  SetLength(m.Solid, m.Tiles + 1);
+  GLedger := GLedger + columns * rows * SizeOf(LongInt);
+  g.Maps.Add(m);
+  m.Hnd := RegisterHandle(m);
+  Result := ValHandle(m.Hnd);
+end;
+
+function f_mapfree(const A: array of TValue; out E: TPhosphorError): TValue;
+var m: TTileMap;
+begin
+  E := NoError();
+  Result := ValHandle(0);
+  if MapOf('tilemap_free@', A[0], m) then FreeHandle(m.Hnd);
+end;
+
+function GoodTile(const AWhat: String; AMap: TTileMap; ATile: Int64; ALowest: Integer;
+                  out E: TPhosphorError): Boolean;
+begin
+  E := NoError();
+  Result := (ATile >= ALowest) and (ATile <= AMap.Tiles) or
+            Bad(AWhat, Format('there is no tile %d: this picture has %d', [ATile, AMap.Tiles]), E);
+end;
+
+function f_mapset(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'tilemap_set@';
+var
+  m: TTileMap;
+  col, row, tile: Int64;
+begin
+  E := NoError();
+  Result := A[0];
+  if not MapOf(WHAT, A[0], m) then Exit;
+  col := ArgI64(A[1]);
+  row := ArgI64(A[2]);
+  tile := ArgI64(A[3]);
+  if (col < 1) or (row < 1) or (col > m.Columns) or (row > m.Rows) then
+    Bad(WHAT, Format('there is no place %d, %d: this map has %d columns and %d rows',
+                     [col, row, m.Columns, m.Rows]), E)
+  else if GoodTile(WHAT, m, tile, 0, E) then
+    m.Places[(row - 1) * m.Columns + col - 1] := tile;
+end;
+
+{ Beyond the edge there is nothing, and 0 says so: a program looks at the places round
+  one without asking first whether it is at the edge. }
+function f_mapget(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  m: TTileMap;
+  col, row: Int64;
+begin
+  E := NoError();
+  Result := ValInt(0);
+  if not MapOf('tilemap_get', A[0], m) then Exit;
+  col := ArgI64(A[1]);
+  row := ArgI64(A[2]);
+  if (col >= 1) and (row >= 1) and (col <= m.Columns) and (row <= m.Rows) then
+    Result := ValInt(m.Places[(row - 1) * m.Columns + col - 1]);
+end;
+
+{ Two ways of counting are met. Inside a map file 0 is empty and tiles go from 1, as here;
+  a CSV exported on its own has -1 for empty and tiles from 0. A -1 tells them apart. }
+function f_mapload(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'tilemap_load@';
+var
+  m: TTileMap;
+  places: array of LongInt;
+  text: String;
+  at, col, row, i: Integer;
+  n: Int64;
+  minus, digits, below, written: Boolean;
+
+  procedure Wrong(const AText: String);
+  begin
+    GameFail(GAME_ERR_CONTENT, Format('%s: %s, in row %d', [WHAT, AText, row + 1]));
+  end;
+
+begin
+  E := NoError();
+  Result := A[0];
+  if not MapOf(WHAT, A[0], m) then Exit;
+  text := A[1].Str;
+  if not BudgetLinearOk(WHAT, Length(text) + Length(m.Places), BudgetMilliNumber, E) then Exit;
+  places := nil;
+  SetLength(places, Length(m.Places));
+  for i := 0 to High(places) do places[i] := -1;      // empty, until the text says more
+  below := False;
+  row := 0;
+  col := 0;
+  written := False;                                   // something in this row
+  at := 1;
+  while at <= Length(text) + 1 do
+  begin
+    if (at > Length(text)) or (text[at] in [#10, #13]) then
+    begin
+      if written then Inc(row);
+      written := False;
+      col := 0;
+      Inc(at);
+      Continue;
+    end;
+    if text[at] in [' ', #9] then begin Inc(at); Continue; end;
+    if row >= m.Rows then
+    begin
+      Wrong(Format('there are more than %d rows', [m.Rows]));
+      Exit;
+    end;
+    n := 0;
+    minus := text[at] = '-';
+    if minus then Inc(at);
+    digits := False;
+    while (at <= Length(text)) and (text[at] in ['0'..'9']) do
+    begin
+      if n < 100000000000 then n := n * 10 + Ord(text[at]) - Ord('0');
+      digits := True;
+      Inc(at);
+    end;
+    while (at <= Length(text)) and (text[at] in [' ', #9]) do Inc(at);
+    if not digits and (minus or (at > Length(text)) or not (text[at] in [',', ';'])) or
+       (at <= Length(text)) and not (text[at] in [',', ';', #10, #13]) then
+    begin
+      Wrong('there is something that is not a number');
+      Exit;
+    end;
+    if (at <= Length(text)) and (text[at] in [',', ';']) then Inc(at);
+    if col >= m.Columns then
+    begin
+      Wrong(Format('there are more than %d columns', [m.Columns]));
+      Exit;
+    end;
+    if minus then
+    begin
+      if n <> 1 then
+      begin
+        Wrong(Format('there is no tile -%d', [n]));
+        Exit;
+      end;
+      n := -1;
+      below := True;
+    end
+    else if not digits then n := -1;
+    { A turned tile has its turn in the highest bits of its number. }
+    if n > m.Tiles then
+    begin
+      if n >= 1 shl 28 then Wrong('there is a tile that is turned or mirrored, which a map here has not')
+      else Wrong(Format('there is no tile %d: this picture has %d', [n, m.Tiles]));
+      Exit;
+    end;
+    places[row * m.Columns + col] := n;
+    Inc(col);
+    written := True;
+  end;
+  for i := 0 to High(places) do
+    if places[i] < 0 then places[i] := 0
+    else if below then
+    begin
+      if places[i] = m.Tiles then
+      begin
+        row := i div m.Columns;
+        Wrong(Format('there is no tile %d: this picture has %d, and with -1 in the text they count from 0',
+                     [m.Tiles, m.Tiles]));
+        Exit;
+      end;
+      Inc(places[i]);
+    end;
+  m.Places := places;
+end;
+
+function f_mapsolid(const A: array of TValue; out E: TPhosphorError): TValue;
+var
+  m: TTileMap;
+  tile: Int64;
+begin
+  E := NoError();
+  Result := A[0];
+  if not MapOf('tilemap_solid@', A[0], m) then Exit;
+  tile := ArgI64(A[1]);
+  if GoodTile('tilemap_solid@', m, tile, 1, E) then m.Solid[tile] := ArgOn(A[2]);
+end;
+
+function f_hitsmap(const A: array of TValue; out E: TPhosphorError): TValue;
+const
+  WHAT = 'sprite_hitsmap?';
+var
+  s: TSprite;
+  m: TTileMap;
+  body, place: TBody;
+  c1, c2, r1, r2, row, col: Integer;
+  w, h: Double;
+begin
+  E := NoError();
+  Result := ValBool(False);
+  if not SpriteOf(WHAT, A[0], s) or not MapOf(WHAT, A[1], m) or not Solid(s) then Exit;
+  body := BodyOf(s);
+  w := body.HW;
+  h := body.HH;
+  if not body.Round then
+  begin
+    w := body.HW * Abs(body.C) + body.HH * Abs(body.S);
+    h := body.HW * Abs(body.S) + body.HH * Abs(body.C);
+  end;
+  if not PlacesIn(body.X - w, body.X + w, m.TileW, m.Columns, c1, c2) or
+     not PlacesIn(body.Y - h, body.Y + h, m.TileH, m.Rows, r1, r2) then Exit;
+  if not BudgetLinearOk(WHAT, Int64(c2 - c1 + 1) * (r2 - r1 + 1), MILLI_PER_LOOK, E) then Exit;
+  place.Round := False;
+  place.S := 0;
+  place.C := 1;
+  place.HW := m.TileW / 2;
+  place.HH := m.TileH / 2;
+  for row := r1 to r2 do
+    for col := c1 to c2 do
+      if m.Solid[m.Places[row * m.Columns + col]] then
+      begin
+        place.X := (col + 0.5) * m.TileW;
+        place.Y := (row + 0.5) * m.TileH;
+        if Hits(body, place) then Exit(ValBool(True));
+      end;
+end;
+
 // --- drawing over the game ---------------------------------------------------
 
 { A command to fill in, or nil with E. }
@@ -2339,6 +2900,15 @@ begin
   Reg.Add('game_clearerror:', @f_clearerror);
 
   Reg.Add('sprite@:@$', @f_sprite);
+  Reg.Add('sprite_svg@:@$nn', @f_svg);
+  Reg.Add('tilemap@:@$nnnn', @f_tilemap);
+  Reg.Add('tilemap_free@:@', @f_mapfree);
+  Reg.Add('tilemap_set@:@nnn', @f_mapset);
+  Reg.Add('tilemap_get:@nn', @f_mapget);
+  Reg.Add('tilemap_load@:@$', @f_mapload);
+  Reg.Add('tilemap_solid@:@nn', @f_mapsolid);
+  Reg.Add('tilemap_solid@:@n?', @f_mapsolid);
+  Reg.Add('sprite_hitsmap?:@@', @f_hitsmap);
   Reg.Add('sprite_copy@:@', @f_copy);
   Reg.Add('sprite_free@:@', @f_free);
   Reg.Add('sprite_move@:@nn', @f_move);

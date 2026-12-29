@@ -1099,7 +1099,7 @@ server the request is empty and the response goes nowhere. See
 | `web_redirect(url$) → num` | `303` to `url$` |
 | `web_file(path$) → num` | send a file; its size, or `-1` |
 
-## Game — 2D games (67 names / 73 registry entries)
+## Game — 2D games (75 names / 82 registry entries)
 
 A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. Not in
 `phosphor serve`. See [libraries/game.md](libraries/game.md), where each is described in full.
@@ -1117,6 +1117,7 @@ A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. N
 | `game_folder$() → str` | where relative file names start |
 | `game_error() → int` / `game_errmsg$() → str` / `game_clearerror() → int` | the last mistake |
 | `sprite@(g@, file$) → handle` | a sprite from a picture |
+| `sprite_svg@(g@, file$, w, h) → handle` | a sprite from an SVG drawing, made at that size |
 | `sprite_copy@(s@)` / `sprite_free@(s@) → handle` | another like it; gone |
 | `sprite_move@(s@, x, y)` / `sprite_moveby@(s@, dx, dy) → handle` | where its centre is |
 | `sprite_x(s@) → num` / `sprite_y(s@) → num` | the same, read |
@@ -1130,6 +1131,10 @@ A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. N
 | `sprite_hits?(a@, b@) → bool` | whether they overlap |
 | `sprite_hitbox@(s@, w, h)` / `sprite_hitcircle@(s@, r) → handle` | what counts as touching it |
 | `sprite_tag@(s@, text$) → handle` / `sprite_tag$(s@) → str` / `sprite_firsthit@(s@, tag$) → handle` | a word on it; the first with that word it touches |
+| `tilemap@(g@, file$, tilew, tileh, columns, rows)` / `tilemap_free@(m@) → handle` | a grid of the tiles in a picture; gone |
+| `tilemap_set@(m@, column, row, tile) → handle` / `tilemap_get(m@, column, row) → int` | the tile at a place, 0 for none |
+| `tilemap_load@(m@, text$) → handle` | every place, from a CSV |
+| `tilemap_solid@(m@, tile, on) → handle` / `sprite_hitsmap?(s@, m@) → bool` | which tiles are walls; whether a sprite is in one |
 | `draw_line@(g@, x1, y1, x2, y2, color)` / `draw_rect@(g@, x, y, w, h, color)` / `draw_fillrect@(…)` / `draw_circle@(g@, x, y, r, color)` / `draw_fillcircle@(…) → handle` | shapes, for one frame |
 | `draw_text@(g@, [f@,] x, y, text$, color) → handle` / `font@(g@, file$, size) → handle` | text, for one frame; a font |
 | `key_down?(name$) → bool` / `key_hit?(name$) → bool` | held; pressed since the last step |

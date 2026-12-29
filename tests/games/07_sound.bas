@@ -186,8 +186,12 @@ sound_play@(sound@(g@, "tests/games/list.wav"))
 assert_int(game_error(), 0, "a damaged list of loops: " + game_errmsg$())
 listen@(g@, 20)
 rem Nor in an OGG: this one says for ever, by nothing.
-for i = 1 to 9
+for i = 1 to 13
   if i = 7 then n$ = "ape.ogg"
+  if i = 10 then n$ = "behind.wav"
+  if i = 11 then n$ = "blocks.wav"
+  if i = 12 then n$ = "zeros.mp3"
+  if i = 13 then n$ = "trailer.mp3"
   if i = 8 then n$ = "inside.wav"
   if i = 9 then n$ = "open.ogg"
   if i = 1 then n$ = "loops.ogg"
@@ -202,6 +206,24 @@ for i = 1 to 9
   assert_true(h@.left > 0.45 and h@.left < 0.6, n$ + " is heard: " + str$(h@.left))
   assert_false(music_playing?(g@), n$ + " ends")
 next
+rem What follows the last piece of an MP3 does not take that piece away: pieces of 24 ms,
+rem in steps of 17, so at least one step for each that is heard.
+sub lasts(name$, least) local n
+  music_play@(g@, "tests/games/" + name$, false)
+  n = 0
+  while music_playing?(g@) and n < 60
+    ok? = game_step?(g@)
+    if test_heard(1) > 0.1 then n += 1
+  wend
+  assert_true(n >= least, name$ + " is heard for " + str$(n) + " steps")
+endsub
+rem The first of three is only the beginning of the next, so two are heard.
+lasts("click.mp3", 2)
+lasts("zeros.mp3", 2)
+lasts("tone.mp3", 12)
+lasts("trailer.mp3", 12)
+rem And what only interrupts it does not end it.
+lasts("gap.mp3", 30)
 rem Four channels, and what sounds is in the last two.
 music_play@(g@, "tests/games/four.wav", false)
 h@ = listen@(g@, 20)

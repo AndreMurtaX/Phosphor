@@ -77,5 +77,12 @@ some of them in silence (blocker: a wrong answer with no error), and an MP3 of l
 of a second with a tag after its end was refused (major). In round 3, 7,460 damaged files
 stopped nothing, and 682 real files of the owner's PC were all accepted.
 
-Both are corrected on the branch `audio-1`, with tests that fail without the corrections. **No
-judge has seen these corrections.** The owner decides: merge, or a fourth round.
+Both are corrected on the branch `audio-1`, with tests that fail without the corrections.
+
+**Round 4, asked for by the owner: not a pass.** Two faults, both older than round 3's
+corrections. A stereo WAV that gives its channels to loudspeakers other than the front two
+played as silence with no error (blocker; rare: none of the PC's own WAV files does it), and an
+MP3 with zeros after its end lost its last 26 ms (major). Round 3 had corrected one value of
+the first and one ending of the second. Now no WAV keeps its list of loudspeakers, and
+whatever follows the last piece of an MP3 is cut. Of 465 files compared with the version
+before, none is heard less, and 57 are heard more. No judge has seen these corrections.

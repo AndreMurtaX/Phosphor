@@ -1564,6 +1564,14 @@ the sweep above. Verify before fixing, as with everything on this page.
   **Read what a parent class does with the list you replaced.** Thinning the points of an
   area made it fast and wrong: TAChart reads the values again from the source, by index.
   The first picture was noise, and noise looked right; a ramp did not.
+  **The third round found the second round's fix, for the third time in one routine.**
+  Bars placed in whole pixels: right for every number of bars the test tried (40, 60 and
+  100 pairs on 400 pixels), and from 266 pairs on 600 the first series vanished, since
+  `place * 1 div 2` is 0 for both. The sentence in the test said "whatever the number of
+  bars". When a sentence says "whatever", the test has to cross the point where the
+  arithmetic changes: here, the number of bars that no longer has a pixel for each. Two
+  smaller ones of the same routine: each edge rounded on its own makes a bar of 3 pixels
+  2 or 4 (`Round` goes to the even number), so round once and add whole numbers.
 - **2026-12-28 · shorter syntax, growing arrays, records.** Three productions, each read
   by judges who had not written it (docs/superpowers/plans/2026-12-28-productions-and-judges.md).
   **A better message is a claim about every other failure too.** An unclosed `(` was to be

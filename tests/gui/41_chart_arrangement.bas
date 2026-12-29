@@ -286,6 +286,116 @@ endsub
 thin(40)
 thin(60)
 thin(100)
+rem Fewer than two columns for a pair: they are dealt out evenly, none goes unseen, and with
+rem as many bars as columns or more there is no white left.
+sub crowd(m, n, wide) local c@, p@, s@, i, k, x, t, least, most
+  c@ = chart@(f@)
+  p@ = bitmap@(wide, 200)
+  for k = 1 to m
+    s@ = series_color@(chart_series@(c@, "bar", "a"), k)
+    for i = 1 to n
+      series_add@(s@, i, 5)
+    next
+  next
+  chart_draw@(c@, p@)
+  least = 99999
+  most = 0
+  for k = 1 to m
+    t = 0
+    for x = 5 to wide - 1
+      if bitmap_pixel(p@, x, 100) = k then t += 1
+    next
+    if t < least then least = t
+    if t > most then most = t
+  next
+  assert_true(least > 0 and most <= least * 1.05 + 2, str$(m) + " series of " + str$(n) + " on " + str$(wide) + ": in equal parts, " + str$(least) + " to " + str$(most))
+  control_free(p@)
+endsub
+crowd(2, 250, 600)
+crowd(2, 266, 600)
+crowd(2, 280, 600)
+crowd(2, 300, 600)
+crowd(2, 365, 600)
+crowd(2, 500, 600)
+crowd(2, 2000, 600)
+crowd(3, 160, 600)
+crowd(4, 120, 600)
+crowd(8, 60, 600)
+crowd(2, 120, 300)
+rem Where an edge falls on half a pixel, both edges still go the same way.
+crowd(2, 60, 631)
+crowd(2, 50, 531)
+crowd(2, 1, 844)
+
+rem One series: a white pixel between two bars while there is room for one.
+sub alone(n) local c@, p@, s@, i, x, bars, was
+  c@ = chart@(f@)
+  p@ = bitmap@(600, 200)
+  s@ = chart_series@(c@, "bar", "a")
+  for i = 1 to n
+    series_add@(s@, i, 5)
+  next
+  chart_draw@(c@, p@)
+  was = white
+  bars = 0
+  for x = 5 to 599
+    if bitmap_pixel(p@, x, 100) = blue and was <> blue then bars += 1
+    was = bitmap_pixel(p@, x, 100)
+  next
+  assert_eq(bars, n, str$(n) + " bars that do not touch")
+  control_free(p@)
+endsub
+alone(100)
+alone(200)
+alone(220)
+alone(250)
+
+rem ---- the numbers below: none is left out where there is room ----
+sub steps() local c@, p@, a@, i, x, y, seen, blank, most
+  c@ = chart@(f@)
+  p@ = bitmap@(600, 400)
+  a@ = chart_series@(c@, "line", "a")
+  for i = 1 to 500
+    series_add@(a@, i, i)
+  next
+  chart_draw@(c@, p@)
+  blank = 0
+  most = 0
+  for x = 40 to 580
+    seen = 0
+    for y = 382 to 398
+      if bitmap_pixel(p@, x, y) < 12000000 then seen = 1
+    next
+    if seen = 1 then blank = 0 else blank += 1
+    if blank > most then most = blank
+  next
+  assert_true(most > 0 and most < 20, "at most " + str$(most) + " pixels between two numbers")
+endsub
+steps()
+
+rem ---- the names round a pie meet where it began ----
+sub meet(last$) local c@, s@
+  c@ = chart@(f@)
+  s@ = chart_series@(c@, "pie", "p")
+  series_addlabel@(s@, 1, 1, "Alpha")
+  series_addlabel@(s@, 1, 200, "Beta")
+  series_addlabel@(s@, 1, 1, last$)
+  chart_draw@(c@, b@)
+endsub
+sub inks(a@) local x, y
+  marks = 0
+  for x = 200 to 399
+    for y = 100 to 200
+      if bitmap_pixel(a@, x, y) = 0 then marks += 1
+    next
+  next
+endsub
+meet("")
+inks(b@)
+alphas = marks
+meet("Gamma")
+inks(b@)
+assert_true(alphas > 20 and marks = alphas, "of the first and the last name, one: " + str$(alphas) + " and " + str$(marks))
 
 rem ---- bars that no Single holds ----
 sub half(v) local c@, s@, y, one, two

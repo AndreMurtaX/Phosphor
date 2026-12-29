@@ -499,7 +499,7 @@ begin
       on X: Exception do
       begin
         E := MakeError(peRuntime, AWhat + ': the system has no room for one more picture ' +
-                       '(control_free@ gives back one that is no longer needed)');
+                       '(control_free gives back one that is no longer needed)');
         Exit;
       end;
     end;

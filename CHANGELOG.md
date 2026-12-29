@@ -11,6 +11,8 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   adventure whose story is a text too
   ([docs/try-it.md](docs/try-it.md#five-games)). `stars.bas` is no longer the same game
   every time it is run.
+- **Charts can be read on a dark desktop.** On Linux with a dark theme their titles, numbers and
+  names were nearly white on white paper.
 - **A gallery of the examples** ([docs/gallery.md](docs/gallery.md)): the picture of each, what it
   teaches, its keys, and something to change in it. A gate keeps it true, and the archives of a
   release carry it with its pictures, and every page it leads to.

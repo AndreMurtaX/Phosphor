@@ -229,6 +229,26 @@ if [ -x "$console" ]; then
   # cleanup that can only remove an EMPTY directory is the one this tree uses.
   rmdir "$cage"
 
+  # --- a chart on a dark desktop: tests/gui/read_chart.py says why and reads it --
+  # Only where the screen is Xvfb's: on a person's own it would read their windows.
+  if [ -n "${PHOSPHOR_GUI_XVFB:-}" ]; then
+    dark="$(mktemp -d)"
+    printf '%s\n' 'style "dark" {' '  fg[NORMAL] = "#f0f0f0"' '  text[NORMAL] = "#f0f0f0"' \
+      '  bg[NORMAL] = "#303030"' '  base[NORMAL] = "#303030"' '}' 'class "GtkWidget" style "dark"' > "$dark/gtkrc"
+    # In a folder of its own: the program writes its picture where it is.
+    ( cd "$dark" && GTK2_RC_FILES="$dark/gtkrc" exec timeout 30 "$console" run "$root/examples/sales_chart.bas" ) > "$err" 2>&1 &
+    shown=$!
+    if python3 "$gui/read_chart.py" 303030 > "$out" 2>&1; then
+      echo "PASS  a chart is black on white on a dark desktop  ($(cat "$out"))"
+    else
+      echo "FAIL  a chart is not black on white on a dark desktop: $(cat "$out")"; sed 's/^/        /' "$err"; allok=1
+    fi
+    kill "$shown" 2>/dev/null; wait "$shown" 2>/dev/null
+    rm -f "$dark/gtkrc" "$dark/sales_chart.png"; rmdir "$dark"
+  else
+    echo "SKIP  a chart on a dark desktop: only under xvfb-run"
+  fi
+
   # --- WITHOUT a session: the half that only exists here ----------------------
   # The binary links the LCL either way. With nothing to connect to it must not
   # try -- it must stay a console interpreter, which is the entire reason the

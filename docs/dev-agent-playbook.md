@@ -1525,6 +1525,19 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · the examples on a real Linux desktop.** The first look at them on Ubuntu's own
+  screen, after months of green runs under Xvfb, found a chart that could not be read: white letters
+  on white paper, for its paper was ours and its ink was the theme's.
+  **Set both of a pair, or neither.** Who fixes a background fixes what is written on it.
+  **A picture drawn for the test is not the picture on the screen.** On a bitmap the same letters
+  were black, so the first test written for this passed with the defect in place.
+  `tests/gui/read_chart.py` reads the screen itself, and was seen to fail.
+  **A timed test can be right and its clock wrong.** HTTP deadlines failed at random under WSL, on
+  `main` as well. Windows was 24 s late and never synchronised; WSL follows Windows, Ubuntu's
+  `timesyncd` follows the network, and between them the clock ran 8 % slow and jumped 3 s every
+  32 s. Before a deadline is believed broken: `adjtimex` (a `tick` that is not 10000), and
+  `w32tm /stripchart /computer:time.windows.com /samples:3 /dataonly`.
+
 - **2026-12-29 · particles, and a gallery of the examples.** Judged in four phases, each against
   what was written beforehand; the design alone, on paper, took two rounds, and the code after it had
   one blocker.

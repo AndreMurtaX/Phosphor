@@ -23,7 +23,7 @@ interface
 
 uses
   SysUtils, Classes, Types, Math, Controls, Graphics, FPCanvas,
-  TADrawUtils, TADrawerCanvas, TAGeometry, TATextElements, TACustomSource, TASources, TAGraph, TACustomSeries, TASeries, TARadialSeries, TAChartUtils, TAChartAxisUtils, TATypes, TALegend,
+  TADrawUtils, TADrawerCanvas, TAGeometry, TATextElements, TACustomSource, TASources, TAGraph, TACustomSeries, TASeries, TARadialSeries, TAChartUtils, TAChartAxisUtils, TATypes, TALegend, TAChartAxis,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore, PhosphorBitmapLib;
 
 procedure RegisterChartFuncs(Reg: TPhosphorRegistry);
@@ -710,6 +710,28 @@ end;
 
 // --- the chart ---------------------------------------------------------------
 
+{ The paper is white whatever the theme is, and so the ink is black: left to TAChart it is
+  the theme's, which in a dark one is white. }
+procedure BlackInk(C: TChart);
+
+  procedure Axis(A: TChartAxis);
+  begin
+    TChartAxisMarks(TChartBasicAxis(A).Marks).LabelFont.Color := clBlack;
+    A.Title.LabelFont.Color := clBlack;
+    A.TickColor := clBlack;
+    A.AxisPen.Color := clBlack;
+  end;
+
+begin
+  C.Font.Color := clBlack;
+  C.Title.Font.Color := clBlack;
+  C.Title.Brush.Color := clWhite;
+  C.Legend.Font.Color := clBlack;
+  C.Legend.BackgroundBrush.Color := clWhite;
+  Axis(C.LeftAxis);
+  Axis(C.BottomAxis);
+end;
+
 function f_chart(const A: array of TValue; out E: TPhosphorError): TValue;
 var
   parent: TComponent;
@@ -724,6 +746,7 @@ begin
   GLive.Add(c);
   c.BackColor := clWhite;
   c.Color := clWhite;
+  BlackInk(c);
   c.Frame.Visible := False;
   c.LeftAxis.Grid.Color := $E0E0E0;
   c.LeftAxis.Grid.Style := psSolid;
@@ -845,6 +868,8 @@ begin
       TPieSeries(s).Marks.Format := '%2:s %1:.0f%%';
       TPieSeries(s).Marks.LabelBrush.Style := bsClear;
       TPieSeries(s).Marks.Frame.Visible := False;
+      TPieSeries(s).Marks.LabelFont.Color := clBlack;
+      TPieSeries(s).Marks.LinkPen.Color := clBlack;
       TPieSeries(s).Legend.Multiplicity := lmPoint;
       TPieSeries(s).Legend.Format := '%2:s';
     end;

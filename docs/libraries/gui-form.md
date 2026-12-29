@@ -85,7 +85,8 @@ window. Such a program needs another way back to its window, a `trayicon@` for o
 
 A form shown by `form_showmodal` over another window belongs to that window, as any
 dialog does, and has no button of its own whatever was asked. On Linux the window manager
-is told and decides. On macOS there is nothing to set: the Dock shows programs, not
+is told and decides, and it may show an icon of its own for a program that is not
+installed in its menu: Ubuntu 26.04 shows a gear, though the window has Phosphor's. On macOS there is nothing to set: the Dock shows programs, not
 windows.
 
 ### A dialog of your own

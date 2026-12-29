@@ -12,7 +12,7 @@ chart that no window ever showed.
 You name the kind of each series and add its points. Colours, axes, scales and the
 place of the bars are chosen for you: eight colours that readers with colour-blindness
 can tell apart when they are neighbours, bars of several series side by side and all of one width (where there are more bars than pixels, the series take the columns in turn, so none hides another), lines and
-points in front of bars, no axes round a pie.
+points in front of bars, no axes round a pie. A chart is black on white paper, on a dark desktop too.
 
 [TAChart](https://wiki.freepascal.org/TAChart), which comes with Lazarus, does the
 drawing.

@@ -120,9 +120,13 @@ for i = 1 to 12
 next
 file_writealltext(a$, t$ + "</svg>")
 said$ = ""
+rem The real ceiling is some ten seconds, which a test need not wait for.
+most = test_svgwork(20000000)
+assert_true(most > 0 and most <= 1000000000, "there is a ceiling")
 on error goto fault
 s@ = sprite_svg@(g@, a$, 9, 9)
 on error goto 0
+test_svgwork(most)
 assert_eq(said$, "sprite_svg@: the drawing asks for too much work", "ten of ten of ten, twelve times")
 on error goto fault
 s@ = sprite_svg@(g@, a$, 20000, 9)

@@ -39,11 +39,14 @@ type
 function ReadSvg(const ABytes: RawByteString; AWidth, AHeight: Double; AAsk: TPictureMay;
                  AMay: TSvgMay): TPicturePixels;
 
+var
+  { About ten seconds, budget or no budget. A test lowers it, to wait for less. }
+  SvgMostWork: Int64 = 1000000000;
+
 implementation
 
 const
   SUBROWS = 8;
-  MOST_WORK = 1000000000;           // about ten seconds, budget or no budget
   MOST_BYTES = 768 * 1024 * 1024;   // held at once by layers and masks
   MOST_POINTS = 2000000;            // of one shape
   DEEPEST = 64;                     // elements within elements, <use> included
@@ -1069,7 +1072,7 @@ begin
   FWork := FWork + AWork;
   if FWork < 10000 then Exit;
   FDone := FDone + FWork;
-  if FDone > MOST_WORK then TooMuch();
+  if FDone > SvgMostWork then TooMuch();
   FMay(FWork);
   FWork := 0;
 end;

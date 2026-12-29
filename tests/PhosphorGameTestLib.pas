@@ -17,7 +17,7 @@ interface
 uses
   SysUtils, Classes, FPImage, FPWritePNG,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorSdl, PhosphorPicture,
-  PhosphorGameLib, PhosphorGameAudio;
+  PhosphorGameLib, PhosphorGameAudio, PhosphorSvg;
 
 procedure RegisterGameTestFuncs(Reg: TPhosphorRegistry);
 
@@ -154,6 +154,14 @@ begin
   Result := ValInt(1);
 end;
 
+{ test_svgwork(n): the most work one drawing may ask for. The answer is what it was. }
+function f_svgwork(const A: array of TValue; out E: TPhosphorError): TValue;
+begin
+  E := NoError();
+  Result := ValDouble(SvgMostWork);
+  SvgMostWork := Trunc(AsDouble(A[0]));
+end;
+
 { test_edged(path$, tile, x, y): a pixel of the picture a map keeps, whose square tiles
   each have an edge of their own around them. No card is needed to look at it. }
 function f_edged(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -226,6 +234,7 @@ begin
   Reg.Add('test_picture:$$', @f_picture);
   Reg.Add('test_pixel:$nn', @f_pixel);
   Reg.Add('test_edged:$nnn', @f_edged);
+  Reg.Add('test_svgwork:n', @f_svgwork);
 end;
 
 end.

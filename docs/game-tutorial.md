@@ -1,7 +1,7 @@
 # A game, step by step
 
 From an empty window to a small game with a score and sound, in five steps, and
-one more for a world wider than the window. Each step is a whole program: save it over the one
+two more: a world wider than the window, and fire and sparks. Each step is a whole program: save it over the one
 before, run it, and see what changed.
 
 You need `phosphor` with the SDL3 files beside it. A release has them; next to one you
@@ -271,7 +271,7 @@ game_close@(g@)
 
 Fly, and the flame bends: what has left the ship goes its own way. The ship was made last, so it is
 in front of both. `examples/sparks.bas` has fireworks, a fire with its smoke, snow and a fountain, each
-in a routine to copy, and `examples/swarm.bas` throws the sparks of every blow from one source. Every
+a part to copy whole, and `examples/swarm.bas` throws the sparks of every blow from one source. Every
 number is explained in [particles](libraries/game.md#particles).
 
 ## Give it to somebody

@@ -12,7 +12,8 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   ([docs/try-it.md](docs/try-it.md#five-games)). `stars.bas` is no longer the same game
   every time it is run.
 - **A gallery of the examples** ([docs/gallery.md](docs/gallery.md)): the picture of each, what it
-  teaches, its keys, and something to change in it. A gate keeps it true.
+  teaches, its keys, and something to change in it. A gate keeps it true, and the archives of a
+  release carry it with its pictures, and every page it leads to.
 - **Particles in 2D games**: fire, smoke, sparks, rain and snow. `particles@` makes a source of dots
   or of a picture, `particles_burst@` throws many at once and `particles_flow@` lets them come
   ([docs/libraries/game.md](docs/libraries/game.md#particles)). A record type can no longer be

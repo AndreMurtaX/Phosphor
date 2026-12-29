@@ -602,6 +602,9 @@ if (-not $py) {
     Write-Host 'FAIL  gates: no python interpreter found (needed by the source checks)' -ForegroundColor Red
     $allOk = $false
 } else {
+    # Python writes to this pipe in the console's old code page and DIES at a letter it
+    # does not have, the message lost with it: such a letter is written as \uNNNN instead.
+    $env:PYTHONIOENCODING = ':backslashreplace'
     foreach ($gate in @('check-codepage.py', 'coverage.py', 'check-sandbox.py', 'check-seams.py', 'check-examples.py', 'check-suffix.py', 'check-budget.py', 'check-manifests.py', 'check-crossrefs.py', 'check-boundary.py')) {
         $gp = Join-Path $here $gate
         # The comment above says a gate that quietly does not run is worse than no

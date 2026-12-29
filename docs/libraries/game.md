@@ -345,7 +345,8 @@ endwhile
 game_close@(g@)
 ```
 
-More to copy is in `examples/sparks.bas`: fireworks, a fire with its smoke, snow and a fountain.
+More to copy is in `examples/sparks.bas`: fireworks, a fire with its smoke, snow and a fountain,
+each a part of the file that needs nothing from the rest.
 
 ## Keys, mouse and pads
 

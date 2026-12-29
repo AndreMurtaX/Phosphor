@@ -35,7 +35,7 @@ phosphor examples/stars.bas
 Catch the stars, keep clear of the rocks. **Keys**: the arrows, or A and D; SPACE after the end.
 
 **Read it for** the shape of every game: open, a loop that moves things by the time that went by, close. It
-is the smallest one here, and [the tutorial](game-tutorial.md) ends in it.
+is the simplest one here, and [the tutorial](game-tutorial.md) comes to it in five steps.
 
 **Change it**
 
@@ -170,13 +170,14 @@ phosphor examples/sparks.bas
 ```
 
 Fireworks, a fire with its smoke, snow and a fountain. **Keys**: 1 to 4, or SPACE for the next; the mouse
-button held sends up rockets, and the mouse carries the fire.
+button held sends up rockets, and carries the fire.
 
-**Read it for** [particles](libraries/game.md#particles): each scene is a routine to copy into a game.
+**Read it for** [particles](libraries/game.md#particles): each scene is a part of the file to
+copy into a game, and says what to write there.
 
 **Change it**
 
-1. `particles_tint@(bang@, tint, tint), 110)` → `particles_tint@(bang@, tint, tint), 600)`: a night to remember.
+1. `particles_burst@(bang@, 110)` → `particles_burst@(bang@, 600)`: a night to remember.
 2. Give the snow a wind that comes and goes.
 3. Make a fifth scene: a waterfall, or bubbles that rise.
 
@@ -211,6 +212,8 @@ phosphor examples/taskbar.bas
 ```
 
 Untick the box and the window's button leaves the taskbar; tick it and it is back.
+On Linux the window manager decides, and on macOS nothing changes, here and in the first change: the Dock
+shows programs, not windows.
 
 **Read it for** two windows in one program, and what [the taskbar](libraries/gui-form.md) knows of them.
 
@@ -229,8 +232,7 @@ phosphor examples/sales_chart.bas
 
 A chart in a window. It is also written as `sales_chart.png`, in the folder you are in.
 
-**Read it for** a few numbers made into [a chart](libraries/gui-chart.md) that can be shown, saved or
-printed.
+**Read it for** a few numbers made into [a chart](libraries/gui-chart.md) that can be shown or saved.
 
 **Change it**
 

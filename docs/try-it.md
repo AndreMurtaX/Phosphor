@@ -136,8 +136,8 @@ phosphor examples/sparks.bas
 
 Four scenes made of particles, with no picture from a file: 1 is fireworks, 2 a fire, 3 snow and 4 a
 fountain, and SPACE goes to the next. Hold the mouse button on the fireworks and the rockets go up where
-the pointer is; move the pointer over the fire and it is carried, leaving its smoke behind. In
-`make_fire`, change the 6 of `particles_pull@(..., 6, -8)` to 60 and there is a wind.
+the pointer is; hold it on the fire and it is carried, leaving its smoke behind. In
+`make_fire@`, change the 6 of `particles_pull@(..., 6, -8)` to 60 and there is a wind.
 
 Reference: [particles](libraries/game.md#particles).
 

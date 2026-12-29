@@ -152,11 +152,15 @@ A new page of `docs/`, `gallery.md`, linked from the README and from getting sta
 - **Change it**: two or three changes, from a number to a new idea, the first of which works as written.
 
 A new example, `sparks.bas`, has four small scenes with no picture from a file: fireworks, a fire with its
-smoke and its light, snow, a fountain. Each is a routine that can be copied into another game. Rain is not
+smoke and its light, snow, a fountain. Each is a part of the file, between two lines
+of dashes, that can be copied whole into another game: it uses nothing of the rest but `g@`, takes its measures
+from the game it is in, and says above it what to write in the loop. Rain is not
 among them, for it needs a picture of a drop: the reference shows it. `swarm.bas` gives up its own sparks.
 
 A gate keeps it whole: a program in `examples/` the page does not name fails, and so does a picture it
-shows that is not there.
+shows that is not there, a first change that does nothing, and a scene of `sparks.bas` that needs something
+from outside its part. It is shown pages that are false every time it runs, and must refuse each. The page
+and its pictures go in the archive of a release, with every page it leads to.
 
 ## The hard places
 

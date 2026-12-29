@@ -41,12 +41,18 @@ read from their sources (TEST_HOST_SOURCES) and handed to `--names`, the union o
 all of them: a name one test host provides is a function wherever a test runs.
 
 AND THE GALLERY IS WHOLE (2026-12-29). docs/gallery.md presents every program of
-examples/. It is judged against the programs: each has a section, with the command
-that runs it and a picture or the first lines of what it writes; the picture is
-there; the lines are in <name>.expected, read as a terminal shows them; and the
-first change it proposes, `this` -> `that`, is applied to a copy, which must hold
-`this` exactly once and compile. A page of promises about files that change needs
-no less.
+examples/. It is judged against the programs: each has one section, named in the
+list at the top, with the command that runs it and a picture or lines of what it
+writes, which are in <name>.expected, read as a terminal shows them; and the first
+change it proposes, `this` -> `that`, is applied to a copy, which must hold `this`
+exactly once, compile with nothing to be warned of, and be another program than
+before. A page of promises about files that change needs no less. Pages that are
+false in one way each are judged first (proven), and every one must be refused.
+
+AND THE PICTURES of every page are there, by the same letters, large and small: a
+Windows disk would forgive what the web does not. AND A SCENE OF examples/sparks.bas
+CAN BE COPIED: its header says that a part needs nothing from the rest of the file,
+so no part may (parts).
 
 Exit 0 = every example compiles and nothing reads a function as a variable.
 Exit 1 = otherwise, each named with the compiler's own message.
@@ -162,8 +168,8 @@ def blocks(path):
 
 def corpus():
     """Every .bas git knows, committed or not, but not the negatives."""
-    r = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard',
-                        '*.bas'], cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run(['git', '-c', 'core.quotePath=false', 'ls-files', '--cached', '--others',
+                        '--exclude-standard', '*.bas'], cwd=ROOT, capture_output=True, encoding='utf-8', errors='replace')
     if r.returncode != 0:
         return None
     return sorted(p for p in set(r.stdout.split('\n'))
@@ -178,6 +184,9 @@ def bare_names(stderr):
 
 
 def main():
+    # A page may quote any character, and the pipe of a Windows console holds few:
+    # what it cannot hold is written as \uNNNN, and the sentence still arrives.
+    sys.stdout.reconfigure(errors='backslashreplace')
     exe, stale = phosphor()
     if not exe:
         if stale:
@@ -205,7 +214,7 @@ def main():
     # file silently reported nothing at all (2026-10-08, third pass).
     io.open(src, 'w', encoding='utf-8', newline='\n').write('x = 1\n')
     r = subprocess.run([exe, 'compile', '--check', '--names', names_file, src, out],
-                       capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                       capture_output=True, encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL)
     if r.returncode != 0:
         print('FAIL  check-examples: compile --check refused the test hosts\' names '
               '(exit %d): %s' % (r.returncode, (r.stderr or r.stdout).strip()))
@@ -222,7 +231,7 @@ def main():
                 continue
             io.open(src, 'w', encoding='utf-8', newline='\n').write('\n'.join(body) + '\n')
             r = subprocess.run([exe, 'compile', '--check', src, out],
-                               capture_output=True, text=True,
+                               capture_output=True, encoding='utf-8', errors='replace',
                                stdin=subprocess.DEVNULL)
             if r.returncode == 0:
                 compiled += 1
@@ -248,7 +257,7 @@ def main():
     for rel in files:
         r = subprocess.run([exe, 'compile', '--check', '--names', names_file,
                             os.path.join(ROOT, rel), out],
-                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                           capture_output=True, encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL)
         # A file that does not compile (exit 1) is its own runner's failure, not
         # this one's. Exit 2 is the binary REFUSING to run the check at all, which
         # is this gate's failure and is never a skip.
@@ -291,12 +300,20 @@ def main():
         print('%s instead.' % NOTATION)
         return 1
 
-    wrong = gallery(exe, files, out)
-    if wrong:
-        print('%s IS NOT TRUE OF THE PROGRAMS:' % GALLERY)
-        for what in wrong:
-            print('  ' + what)
-        return 1
+    page = read(os.path.join(ROOT, GALLERY))
+    programs = {os.path.basename(f)[:-4]: f for f in files
+                if re.fullmatch(r'examples/[^/]+\.bas', f)}
+    for title, wrong in [
+            ('THE CHECK OF THE GALLERY NO LONGER JUDGES:', proven(exe, out)),
+            ('%s IS NOT TRUE OF THE PROGRAMS:' % GALLERY, gallery(exe, page, programs, out)),
+            ('PICTURES THAT NOBODY WILL SEE:', pictures()),
+            ('%s HAS A PART THAT CANNOT BE COPIED ALONE:' % PARTS,
+             parts(exe, read(os.path.join(ROOT, PARTS)), out))]:
+        if wrong:
+            print(title)
+            for what in wrong:
+                print('  ' + what)
+            return 1
 
     print('examples: %d of %d BASIC blocks compile, %d fenced as notation; '
           'none of them and none of %d programs reads a function as a variable '
@@ -306,6 +323,12 @@ def main():
 
 
 GALLERY = 'docs/gallery.md'
+PARTS = 'examples/sparks.bas'
+
+
+def read(path):
+    with open(path, encoding='utf-8-sig', newline='') as f:
+        return f.read().replace('\r\n', '\n')
 
 
 def as_shown(text):
@@ -324,55 +347,215 @@ def as_shown(text):
     return [rows.get(n, '').rstrip() for n in range(1, max(rows, default=0) + 1)]
 
 
-def gallery(exe, files, out):
+def compiled(exe, source, out, known={}):
+    """What the compiler says of a text: (its complaint or '', what it wrote)."""
+    if source not in known:
+        # One name for all, for what is written may hold it.
+        src = os.path.join(os.path.dirname(out), 'changed.bas')
+        with open(src, 'w', encoding='utf-8', newline='') as f:
+            f.write(source)
+        r = subprocess.run([exe, 'compile', '--check', src, out], capture_output=True,
+                           encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL)
+        said = ' '.join((r.stderr or (r.stdout if r.returncode else '')).split())
+        with open(out, 'rb') as f:
+            known[source] = (said.replace(src, 'it')[:200], f.read() if not r.returncode else b'')
+    return known[source]
+
+
+def there(folder, name):
+    """Whether that file is there and not empty, its name letter for letter."""
+    path = os.path.normpath(os.path.join(folder, name))
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        return False
+    while len(path) > len(ROOT):
+        path, last = os.path.split(path)
+        if last not in os.listdir(path):
+            return False
+    return True
+
+
+def shown(text):
+    """The files of the pictures a text shows, in either way of writing them."""
+    return [a or b or c for a, b, c in re.findall(
+        r'!\[[^\]]*\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)'
+        r'|<img\b[^>]*?\ssrc=(?:"([^"]+)"|\'([^\']+)\')', text)]
+
+
+def pictures():
+    """The pictures the pages show that are not there."""
+    return ['%s shows %s, which is not there, by those letters, or is empty'
+            % (os.path.relpath(doc, ROOT).replace(os.sep, '/'), name)
+            for doc in docfiles() for name in shown(read(doc))
+            if '://' not in name and not there(os.path.dirname(doc), name)]
+
+
+def gallery(exe, page, programs, out):
     """What is wrong with the gallery, a sentence for each."""
-    page = open(os.path.join(ROOT, GALLERY), encoding='utf-8').read().replace('\r', '')
+    page = re.sub(r'<!--.*?(?:-->|\Z)', '', page, flags=re.S)
     wrong = []
-    for shown in re.findall(r'!\[[^\]]*\]\(([^)]+)\)|<img[^>]*src="([^"]+)"', page):
-        name = shown[0] or shown[1]
-        if not os.path.isfile(os.path.join(ROOT, 'docs', name)):
-            wrong.append('it shows %s, which is not there' % name)
-    sections = dict(re.findall(r'^### (\S+)\n(.*?)(?=^#{2,3} |\Z)', page, re.M | re.S))
-    programs = {os.path.basename(f)[:-4]: f for f in files
-                if re.fullmatch(r'examples/[^/]+\.bas', f)}
-    for name in sorted(set(sections) - set(programs)):
-        wrong.append('%s has a section and is no program of examples/' % name)
+    found = re.findall(r'^### +(\S+)[ \t]*\n(.*?)(?=^#{2,3} |\Z)', page, re.M | re.S)
+    sections = dict(found)
+    for name in sorted(sections):
+        if name not in programs:
+            wrong.append('%s has a section and is no program of examples/' % name)
+        if [n for n, _ in found].count(name) > 1:
+            wrong.append('%s has more than one section' % name)
+    top = page.split('\n## ')[0]
     for name, rel in sorted(programs.items()):
         text = sections.get(name)
         if text is None:
             wrong.append('%s has no section' % rel)
             continue
-        if not re.search(r'^phosphor %s$' % re.escape(rel), text, re.M):
-            wrong.append('%s: the command that runs it is not there' % name)
-        blocks = re.findall(r'^```text\n(.*?)^```', text, re.M | re.S)
-        if not blocks and '![' not in text:
+        if '[%s](#%s)' % (name, name) not in top:
+            wrong.append('%s: the list at the top has no [%s](#%s)' % (name, name, name))
+        fences = re.findall(r'^```([^\n]*)\n(.*?)^```', text, re.M | re.S)
+        command = 'phosphor ' + rel
+        if command not in [body.strip() for _, body in fences]:
+            wrong.append('%s: a block with `%s` and nothing else is not there' % (name, command))
+        blocks = [body for kind, body in fences if kind.strip() == 'text']
+        for kind, body in fences:
+            if kind.strip() != 'text' and body.strip() != command:
+                wrong.append('%s: a block is neither its command nor ```text: %s'
+                             % (name, body.strip()[:60]))
+        if not blocks and not shown(text):
             wrong.append('%s: neither a picture nor what it writes' % name)
         expected = os.path.join(ROOT, rel[:-4] + '.expected')
+        have = as_shown(read(expected)) if os.path.isfile(expected) else []
         for block in blocks:
             want = [line.rstrip() for line in block.rstrip('\n').split('\n')]
-            have = []
-            if os.path.isfile(expected):
-                have = as_shown(open(expected, encoding='utf-8', newline='').read())
-            if not any(have[i:i + len(want)] == want for i in range(len(have))):
-                wrong.append('%s: it does not write what the page says' % name)
-        change = re.search(r'^\*\*Change it\*\*\n\n1\. `([^`]+)` \u2192 `([^`]+)`: ', text, re.M)
+            if not any(want):
+                wrong.append('%s: what it writes is empty' % name)
+                continue
+            # How far the page is right, from wherever it is right the longest.
+            right = max([next((n for n, line in enumerate(want)
+                               if have[i + n:i + n + 1] != [line]), len(want))
+                         for i in range(len(have))], default=0)
+            if right < len(want):
+                wrong.append('%s: it does not write `%s` there (what it writes is in %s)'
+                             % (name, want[right], rel[:-4] + '.expected'))
+        change = re.search(r'^\*\*Change it\*\*\n\n1\. `([^`]+)`\s\u2192\s`([^`]+)`:\s', text, re.M)
         if not change:
-            wrong.append('%s: its first change is not `this` \u2192 `that`' % name)
+            wrong.append('%s: under **Change it** the first is not 1. `this` -> `that`: why' % name)
             continue
-        source = open(os.path.join(ROOT, rel), encoding='utf-8', newline='').read()
-        if source.count(change.group(1)) != 1:
-            wrong.append('%s: `%s` is there %d times, not once'
-                         % (name, change.group(1), source.count(change.group(1))))
+        this, that = change.groups()
+        source = read(os.path.join(ROOT, rel))
+        if source.count(this) != 1:
+            wrong.append('%s: `%s` is in %s %d times, not once'
+                         % (name, this, rel, source.count(this)))
             continue
-        # Beside the output, for a program may INCLUDE nothing here but its own text.
-        copy = os.path.join(os.path.dirname(out), 'changed.bas')
-        with open(copy, 'w', encoding='utf-8', newline='') as f:
-            f.write(source.replace(change.group(1), change.group(2)))
-        r = subprocess.run([exe, 'compile', '--check', copy, out], capture_output=True,
-                           text=True, stdin=subprocess.DEVNULL)
-        if r.returncode != 0:
-            wrong.append('%s: changed as the page says it does not compile: %s'
-                         % (name, (r.stderr or r.stdout).strip()))
+        said, after = compiled(exe, source.replace(this, that), out)
+        if said:
+            wrong.append('%s: with `%s` the compiler says: %s' % (name, that, said))
+        elif after == compiled(exe, source, out)[1]:
+            wrong.append('%s: with `%s` it is the same program as before' % (name, that))
+    return wrong
+
+
+# A page of two programs that is true, and what makes it false, one thing at a time.
+TRUE_PAGE = """[cave](#cave), [inventory](#inventory)
+
+## All
+
+### cave
+
+![Cave](images/game-cave.png)
+
+```
+phosphor examples/cave.bas
+```
+
+**Change it**
+
+1. `const GRAVITY = 620` \u2192 `const GRAVITY = 300`: the moon.
+
+### inventory
+
+```
+phosphor examples/inventory.bas
+```
+
+```text
+  Coffee, 6  <- buy more
+worth 262
+```
+
+**Change it**
+
+1. `it@.quantity < 10` \u2192 `it@.quantity < 50`: more to buy.
+"""
+STILL_TRUE = [
+    ('![Cave](images/game-cave.png)', '<img alt="x" src="images/game-cave.png" width="320">'),
+    ('game-cave.png)', 'game-cave.png "Cave")'),
+    ('### cave\n', '### cave \n'),
+    ('`: the moon', '`:\n   the moon'),
+]
+FALSE = [
+    ('### cave\n', '### cavern\n', 'has no section'),
+    ('### cave\n', '### cave\n\n### cave\n', 'more than one section'),
+    ('### cave\n', '<!--\n### cave\n', 'has no section'),
+    ('[cave](#cave)', '[cave](#cavern)', 'the list at the top'),
+    ('phosphor examples/cave.bas', 'phosphor cave.bas', 'and nothing else is not there'),
+    ('**Change', '```\nphosphor cave.bas\n```\n\n**Change', 'neither its command nor'),
+    ('![Cave](images/game-cave.png)', '![', 'neither a picture nor'),
+    ('worth 262', 'worth 263', 'does not write `worth 263`'),
+    ('  Coffee, 6  <- buy more\nworth 262\n', '\n', 'is empty'),
+    ('1. `const', '1. Write `const', 'the first is not'),
+    ('`const GRAVITY = 620`', '`const GRAVITY = 621`', '0 times'),
+    ('`const GRAVITY = 620`', '`GRAVITY`', 'times, not once'),
+    ('GRAVITY = 300', 'GRAVITY = (', 'the compiler says'),
+    ('GRAVITY = 300', 'GRAVITY = 300 : nosuch(1)', 'nosuch'),
+    ('GRAVITY = 300', 'GRAVITY  =  620', 'the same program'),
+    ('`it@.quantity < 50`', '`it@.quantity < len(date$)`', 'date$'),
+]
+
+
+def proven(exe, out):
+    """Where the check of the gallery passes what is false, or refuses what is true."""
+    programs = {name: 'examples/%s.bas' % name for name in ('cave', 'inventory')}
+    wrong = []
+    for before, after in [('', '')] + STILL_TRUE:
+        said = gallery(exe, TRUE_PAGE.replace(before, after, 1), programs, out)
+        if said:
+            wrong.append('a true page, with %r, was refused: %s' % (after, said[0]))
+    for before, after, because in FALSE:
+        said = gallery(exe, TRUE_PAGE.replace(before, after, 1), programs, out)
+        if not any(because in what for what in said):
+            wrong.append('a page with %r passed, or for another reason: %s' % (after, said))
+    images = os.path.join(ROOT, 'docs', 'images')
+    if there(images, 'Game-Cave.PNG') or not there(images, 'game-cave.png'):
+        wrong.append('the letters of the name of a picture are not looked at')
+    # A part that reads something of the program around it, and one that calls it.
+    for body, because in (('x = WIDE', 'WIDE'), ('show()', 'show')):
+        said = parts(exe, 'const WIDE = 320\ng@ = 0\nsub show()\nendsub\n'
+                          'rem --- a ---\nsub a()\n  %s\nendsub\n' % body, out)
+        if not any(because in what for what in said):
+            wrong.append('a part with `%s` passed, or for another reason: %s' % (body, said))
+    return wrong
+
+
+def parts(exe, source, out):
+    """What the parts of a program, from one `rem --- name ---` to the next, need of
+    the rest of it other than g@. A name nobody assigned is 0 and no error, so a part
+    copied without its constant would run, and draw everything in a corner."""
+    pieces = re.split(r'^rem --- (.*?) -+$\n', source, flags=re.M)
+    if len(pieces) < 3:
+        return ['it has no part between lines of dashes']
+    outside = {n.lower() for n in re.findall(
+        r'^\s*(?:const\s+|for\s+)?([A-Za-z_]\w*[$%@?]?)\s*=', pieces[0], re.M)} - {'g@'}
+    wrong = []
+    for name, text in zip(pieces[1::2], pieces[2::2]):
+        said = compiled(exe, 'g@ = 0\n' + text, out)[0]
+        if said:
+            wrong.append('%s: alone, the compiler says: %s' % (name, said))
+        text = re.sub(r'"[^"\n]*"|\brem\b.*', '', text)
+        for head, body in re.findall(r'^((?:sub|function)\b[^\n]*)\n(.*?)^end(?:sub|function)\b',
+                                     text, re.M | re.S):
+            word = r'[A-Za-z_]\w*[$%@?]?'
+            own = {n.lower() for n in re.findall(word, head)}
+            used = {n.lower(): n for n in re.findall(word, body)}
+            for n in sorted((set(used) - own) & outside):
+                wrong.append('%s: %s uses %s, which is given its value outside the part'
+                             % (name, head.split('(')[0], used[n]))
     return wrong
 
 

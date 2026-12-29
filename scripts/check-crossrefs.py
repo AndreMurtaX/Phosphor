@@ -38,6 +38,9 @@ cases are real: this project cites the Plan9Basic ORACLE's files, which are not
 here and are not supposed to be, and a retired file may still be named by the
 history that retired it.
 
+THIRD: THE ARCHIVE OF A RELEASE IS A LIST TOO (2026-12-29), written three times in
+.github/workflows/release.yml, and a page may lead to one it does not carry.
+
 Exit 0 when every citation resolves and both runners agree, non-zero with the
 offending names otherwise.
 """
@@ -497,6 +500,50 @@ def check_runners(files):
     return asked, failed
 
 
+# The pages written for who has only the archive of a release, and every page of the
+# libraries. The others that go along speak of the source, which is not there.
+ARCHIVE_PAGES = ('docs/getting-started.md', 'docs/gallery.md', 'docs/try-it.md',
+                 'docs/game-tutorial.md', 'docs/contact-manager.md', 'docs/libraries/')
+
+
+def check_archives(files):
+    """What a release puts in its archives, and that a reader of one finds there every
+    page and picture its pages lead to. On 2026-12-29 getting-started.md led to a
+    gallery that none of the three archives had."""
+    text = io.open(os.path.join(ROOT, '.github/workflows/release.yml'),
+                   encoding='utf-8').read()
+    steps = re.findall(r'- name: package\n(.*?)(?=\n      - )', text, re.S)
+    if len(steps) != 3:
+        print('FAIL  crossrefs: release.yml packs %d archives, not 3' % len(steps))
+        return len(steps), 1
+    bad = []
+    for step in steps:
+        archive = re.search(r'-(linux|windows|macos)-', step).group(1)
+        # What is copied is named from the root; where it goes begins with "$d.
+        named = set(m.replace('\\', '/').rstrip(',') for m in
+                    re.findall(r'(?<![\w$/\\."])[A-Za-z][\w./\\-]*', step))
+        inside = [f for f in files if any(f == n or f.startswith(n + '/') for n in named)]
+        for rel in inside:
+            if not rel.endswith('.md') or not rel.startswith(ARCHIVE_PAGES):
+                continue
+            page = io.open(os.path.join(ROOT, rel), encoding='utf-8').read()
+            for to in re.findall(r'\]\(([^)\s#]+)', page):
+                goal = os.path.normpath(os.path.join(os.path.dirname(rel), to)).replace(os.sep, '/')
+                if '://' not in to and not any(f == goal or f.startswith(goal + '/')
+                                               for f in inside):
+                    bad.append('%s leads to %s, which the %s archive does not have'
+                               % (rel, goal, archive))
+        for rel in ARCHIVE_PAGES:
+            if not any(f.startswith(rel) for f in inside):
+                bad.append('%s is not in the %s archive' % (rel, archive))
+    if bad:
+        print('WHAT THE ARCHIVES OF A RELEASE LACK (.github/workflows/release.yml):')
+        for b in bad:
+            print('  ' + b)
+        print('')
+    return len(steps), 1 if bad else 0
+
+
 def main():
     files = tracked()
     scanned, bad_cites = check_citations(files)
@@ -504,16 +551,18 @@ def main():
     probes, bad_probes = check_probes()
     bound, bad_bound = check_bound()
     runners, bad_runners = check_runners(files)
+    archives, bad_archives = check_archives(files)
 
-    if bad_cites or bad_places or bad_probes or bad_bound or bad_runners:
+    if bad_cites or bad_places or bad_probes or bad_bound or bad_runners \
+            or bad_archives:
         return 1
 
     print('crossrefs: every cited path in %d text files exists (%d retired or '
           'oracle paths exempt with a reason), every path#Name names something '
           'there and no live text cites a line, both suite runners build the '
-          'same %d probes and bound each test at %d s, and %d runners refused '
-          'an argument they do not know'
-          % (scanned, len(EXEMPT), probes, bound, runners))
+          'same %d probes and bound each test at %d s, %d runners refused '
+          'an argument they do not know, and %d archives hold what their pages lead to'
+          % (scanned, len(EXEMPT), probes, bound, runners, archives))
     return 0
 
 

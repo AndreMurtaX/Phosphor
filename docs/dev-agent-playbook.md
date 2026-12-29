@@ -1525,12 +1525,17 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
-- **2026-12-29 · SVG, judged a second time** (15 serious findings, all true).
+- **2026-12-29 · SVG, judged a second and a third time** (15 and 13 serious findings, all true).
   **Correcting what a judge names is correcting the instance.** The round before had listed
   eleven faults and got eleven corrections, two of which brought faults of their own; the next
   judges found fifteen more of the same kinds. What ended it was the class: a drawing for every
   feature, 554 of them, compared as one set with another program that draws SVG, and each
   difference either corrected or written where the reader looks.
+  **Compare with what is shipped, not only with what is right.** The third round found four
+  drawings `main` had right and the corrections had broken. Every test was green, and so was the
+  comparison with Edge, because it counted how many differ and never asked which of them had not
+  differed before. Two versions and a reference, file by file: a list of what got worse, read to
+  its end, is what a round of corrections has to show.
   **A correction has a price too.** A loop added to settle a repeated attribute was squared in
   the file's size. Every loop a correction adds is asked the question the first ones were.
   **A program must not blame the wrong file.** `factory.bas` read an error left by its sounds

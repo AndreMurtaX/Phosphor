@@ -375,6 +375,7 @@ ALLOWED = {
     'PhosphorSvg.pas:TSvg.DocumentType': 'moves on in the charged file; Spend for each name',
     'PhosphorSvg.pas:Past': 'moves on in the charged text at each turn',
     'PhosphorSvg.pas:PastBlock': 'moves on in the charged text; ReadRules charges a block again',
+    'PhosphorSvg.pas:Unescaped': 'one pass over one selector of the charged text',
     'PhosphorSvg.pas:Uncommented': 'one pass over charged text',
     'PhosphorSvg.pas:Meant': 'one look in one value, whose length Declarations had',
     'PhosphorSvg.pas:TSvg.Declarations': 'one pass, and Spend had its length',

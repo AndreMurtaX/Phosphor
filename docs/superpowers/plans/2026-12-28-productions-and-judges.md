@@ -135,3 +135,21 @@ left out, or is a file Edge refuses, or is one of these: a clip path on an eleme
 `viewBox` is measured inside it, as SVG 1.1 says, and Edge measures it outside; and
 `display="none"` on the outermost element hides the drawing here. More than forty new checks fail on the version the
 judges read.
+
+**Round 3, of those corrections: not a pass, and the last.** Four blockers, all of them drawings
+that `main` draws right and round 2's corrections drew wrong with no error: a line with round
+joins that turns straight back lost its round end (seen in Tabler icons on this PC), a transform
+with `translateZ(0)` was dropped whole, a sheet with `type=""` was lost, and a quote left open
+swallowed the sheet. Six majors: names of a style through a `use`, and worked out in the wrong
+place; the first dot of a dotted line; words in capitals; `@media` conditions; files refused
+that take two seconds; and checks that could not fail. Clean: 640 random drawings nesting
+groups, clips and masks, 1,679 MP3 files, 327 programs to the same bytes, five games played for
+3,000 steps.
+
+All are corrected, on `judged-1`; no judge has read these corrections. **What was missing was a
+question**, and it is asked now by a program: of every drawing, is `main` nearer to Edge than the
+new version? Of the 44,710 different SVG files of
+this PC, 80 are drawn visibly otherwise, 52 of those nearer to Edge and none further. Of 4,248
+small drawings made by the judges, 1,520 are nearer and 12 further, all of them rare: a unit or a
+word that is not read (`vw`, `calc`), a drawing whose outermost element is hidden, or a point
+where the two programs read SVG differently.

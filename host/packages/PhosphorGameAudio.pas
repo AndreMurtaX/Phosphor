@@ -450,8 +450,8 @@ var
               ((p[APlace + 2] xor p[AOther + 2]) and $0C = 0);
   end;
 
-  { How many pieces follow, as the first one of a file may say; it holds no sound. 0: this one
-    is not of that kind. }
+  { How many pieces follow, as the first one of a file may say, and itself; it holds no
+    sound. 0: this one is not of that kind, or does not say how many. }
   function Counted(APlace: Int64): Int64;
   var
     k: Integer;
@@ -465,11 +465,11 @@ var
       if at_ + 18 > size then Continue;
       if CompareMem(p + at_, PAnsiChar('Xing'), 4) or CompareMem(p + at_, PAnsiChar('Info'), 4) then
       begin
-        if p[at_ + 7] and 1 = 0 then Exit(High(Int64));
-        Exit(1 + BEtoN(PLongWord(p + at_ + 8)^));
-      end;
-      if CompareMem(p + at_, PAnsiChar('VBRI'), 4) then
-        Exit(1 + BEtoN(PLongWord(p + at_ + 14)^));
+        if p[at_ + 7] and 1 = 1 then Result := BEtoN(PLongWord(p + at_ + 8)^);
+      end
+      else if CompareMem(p + at_, PAnsiChar('VBRI'), 4) then
+        Result := BEtoN(PLongWord(p + at_ + 14)^);
+      if Result > 0 then Exit(Result + 1);
     end;
   end;
 

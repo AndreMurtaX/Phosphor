@@ -59,6 +59,8 @@ function GamePictureFits(const AWhat: String; AWidth, AHeight: Int64;
                          out E: TPhosphorError): Boolean;
 procedure GameFail(ACode: Integer; const AText: String);
 procedure GameNoSuch(const V: TValue; const AText: String);
+{ A call found what it was given: what failed before it is no longer the reason of a 0. }
+procedure GameFound;
 
 { For the package that adds sound to a game (PhosphorGameAudio). }
 function GameHandleOk(const AWhat: String; const V: TValue): Boolean;
@@ -95,6 +97,12 @@ const
   MILLI_PER_DRAW = 64000;
   MILLI_PER_PAINT = 320;            // 2.5 ns, a pixel drawn with no card
   TURNED = 8;                       // what a turned one costs, in those
+  FLIPPED = 3;                      // and a mirrored one
+  PAST_THE_EDGE = 24;               // of a full circle that is not all in sight
+  ONE_COMMAND = 4000;               // any draw_, however small
+  ONE_OUTLINE = 60000;              // a circle's
+  ONE_LETTER = 256;
+  LOOK_EVERY = 4000000;             // so many pixels between two looks at the clock
   MILLI_PER_LOOK = 2560;            // one sprite asked whether it is hit
 
 type
@@ -212,8 +220,9 @@ type
     procedure FreeUnseen;
     procedure Sort;
     procedure Compose;
-    procedure Play;
-    function Painting(AOnScreen: Boolean): Int64;
+    function Play: Boolean;
+    function InPlace(ASprite: TSprite; out AX, AY, AWide, AHigh: Double): Boolean;
+    function Painting(ANext: Boolean): Int64;
     procedure ReadInput;
   end;
 
@@ -221,6 +230,7 @@ var
   GGame: TGame = nil;
   GErr: Integer = 0;
   GErrMsg: String = '';
+  GJustFailed: Boolean = False;     // and no call has found its handles since
   GLedger: Int64 = 0;
   GKeyDown, GKeyHit: array[0..SDL_SCANCODES - 1] of Boolean;
   GMouseX, GMouseY, GWheel: Double;
@@ -233,13 +243,20 @@ procedure GameFail(ACode: Integer; const AText: String);
 begin
   GErr := ACode;
   GErrMsg := AText;
+  GJustFailed := True;
 end;
 
-{ A handle that is none. 0 is what a call that failed answered, and that call has said why:
-  sprite_move@(sprite@(g@, "missing.png"), 1, 1) is a missing file. }
+{ A handle that is none. A 0 straight after a call that failed is that call's answer, and
+  it has said why: sprite_move@(sprite@(g@, "missing.png"), 1, 1) is a missing file. Once
+  a call has found what it was given, a 0 is a mistake of its own. }
 procedure GameNoSuch(const V: TValue; const AText: String);
 begin
-  if (V.Hnd <> 0) or (GErr = 0) then GameFail(GAME_ERR_HANDLE, AText);
+  if (V.Hnd <> 0) or not GJustFailed then GameFail(GAME_ERR_HANDLE, AText);
+end;
+
+procedure GameFound;
+begin
+  GJustFailed := False;
 end;
 
 procedure SdlFailed(const AWhat: String);
@@ -265,6 +282,7 @@ begin
   Result := ValInt(GErr);
   GErr := 0;
   GErrMsg := '';
+  GJustFailed := False;
 end;
 
 // --- arguments ---------------------------------------------------------------
@@ -336,7 +354,7 @@ var
 begin
   o := HandleObj(V.Hnd);
   Result := o is TGame;
-  if Result then AGame := TGame(o)
+  if Result then begin AGame := TGame(o); GJustFailed := False; end
   else
   begin
     AGame := nil;
@@ -350,7 +368,7 @@ var
 begin
   o := HandleObj(V.Hnd);
   Result := (o is TSprite) and (TSprite(o).Game <> nil);
-  if Result then ASprite := TSprite(o)
+  if Result then begin ASprite := TSprite(o); GJustFailed := False; end
   else
   begin
     ASprite := nil;
@@ -671,11 +689,29 @@ begin
 end;
 
 { What this step shows, from what the sprites are now. }
+{ Where a sprite is seen, and how large; False when it is not. }
+function TGame.InPlace(ASprite: TSprite; out AX, AY, AWide, AHigh: Double): Boolean;
+var
+  far: Double;
+begin
+  Result := False;
+  with ASprite do
+  begin
+    AWide := FrameW * Scale;
+    AHigh := FrameH * Scale;
+    AX := X - CameraX;
+    AY := Y - CameraY;
+    if not Visible or (Opacity = 0) or (Scale = 0) then Exit;
+  end;
+  far := (AWide + AHigh) / 2 + 1;                 // no corner is farther than this
+  Result := (AX + far >= 0) and (AY + far >= 0) and (AX - far <= Width) and (AY - far <= Height);
+end;
+
 procedure TGame.Compose;
 var
   i, n, col, cols: Integer;
   s: TSprite;
-  w, h, x, y, far: Double;
+  w, h, x, y: Double;
   swap: TCommands;
 begin
   Sort();
@@ -685,13 +721,7 @@ begin
   for i := 0 to Order.Count - 1 do
   begin
     s := TSprite(Order[i]);
-    if not s.Visible or (s.Opacity = 0) or (s.Scale = 0) then Continue;
-    w := s.FrameW * s.Scale;
-    h := s.FrameH * s.Scale;
-    x := s.X - CameraX;
-    y := s.Y - CameraY;
-    far := (w + h) / 2 + 1;                       // no corner is farther than this
-    if (x + far < 0) or (y + far < 0) or (x - far > Width) or (y - far > Height) then Continue;
+    if not InPlace(s, x, y, w, h) then Continue;
     cols := s.Picture.Width div s.FrameW;
     col := (s.Frame - 1) mod cols;
     with ShownSprites[n] do
@@ -809,9 +839,24 @@ begin
 end;
 
 { The last step's picture, onto whatever the renderer draws on now. }
-procedure TGame.Play;
+{ False when the run's time is over: a wrong price must not cost more than a moment. }
+function TGame.Play: Boolean;
 var
   i: Integer;
+  since: Int64;
+
+  function InTime(APixels: Double): Boolean;
+  begin
+    Result := True;
+    if not NoCard or not BudgetActive then Exit;
+    since := since + ONE_COMMAND + Trunc(Min(APixels, 1e12));
+    if since < LOOK_EVERY then Exit;
+    since := 0;
+    SDL_FlushRenderer(Renderer);                    // what was asked for so far is drawn now
+    Result := BudgetCharge(BudgetClockEvery);
+  end;
+
+var
   cr, cg, cb: Byte;
   rc: TSdlFRect;
   d: TDrawn;
@@ -819,10 +864,16 @@ begin
   Rgb(ShownBackground, cr, cg, cb);
   SDL_SetRenderDrawColor(Renderer, cr, cg, cb, 255);
   SDL_RenderClear(Renderer);
-  for i := 0 to ShownCount - 1 do Stamp(Renderer, ShownSprites[i], ShownSmooth);
+  since := 0;
+  for i := 0 to ShownCount - 1 do
+  begin
+    Stamp(Renderer, ShownSprites[i], ShownSmooth);
+    if not InTime(Double(ShownSprites[i].Dst.w) * ShownSprites[i].Dst.h) then Exit(False);
+  end;
   for i := 0 to Shown.Count - 1 do
     with Shown.Items[i] do
     begin
+      if not InTime(LOOK_EVERY div 64) then Exit(False);
       if Kind = ckPicture then
       begin
         d.Picture := Picture;
@@ -843,39 +894,90 @@ begin
         ckText: SDL_RenderDebugText(Renderer, X, Y, PAnsiChar(Text));
       end;
     end;
+  Result := InTime(LOOK_EVERY);
 end;
 
-{ What Play is going to cost with no card, in pixels drawn upright. A card draws them all
-  in no time that counts. }
-function TGame.Painting(AOnScreen: Boolean): Int64;
+{ What Play is going to cost with no card, in pixels drawn upright: of the step to come,
+  or of the last one again, for game_save@. Measured (2026-12-29), and never the only
+  guard: Play looks at the clock as it goes. A card draws them all in no time that counts. }
+function TGame.Painting(ANext: Boolean): Int64;
 var
   i, w, h: LongInt;
-  sum, times: Double;
+  sum, flat, times, most: Double;
 
   function InSight(AX, AY, AWide, AHigh: Double): Double;
   begin
-    Result := Max(0, Min(AX + AWide, Width) - Max(AX, 0)) * Max(0, Min(AY + AHigh, Height) - Max(AY, 0));
+    Result := (Min(AX + AWide, 1.0 * Width) - Max(AX, 0.0));
+    if Result <= 0 then Exit(0);
+    AHigh := Min(AY + AHigh, 1.0 * Height) - Max(AY, 0.0);
+    if AHigh <= 0 then Exit(0);
+    Result := Result * AHigh;
   end;
 
+  procedure Sprite(AWide, AHigh: Double; ATurned, AFlipped: Boolean);
+  begin
+    if ATurned then flat := flat + AWide * AHigh * TURNED
+    else if AFlipped then flat := flat + AWide * AHigh * FLIPPED
+    else sum := sum + AWide * AHigh;
+  end;
+
+  procedure Commands(const AList: TCommands);
+  var
+    k: Integer;
+  begin
+    for k := 0 to AList.Count - 1 do
+      with AList.Items[k] do
+      begin
+        flat := flat + ONE_COMMAND;
+        case Kind of
+          { A slanted line costs as the box it crosses; W and H are its other end. }
+          ckLine:
+            if (X <> W) and (Y <> H) then
+              sum := sum + InSight(Min(X, W), Min(Y, H), Abs(Double(W) - X), Abs(Double(H) - Y)) * 1.5;
+          ckFillRect: sum := sum + InSight(X, Y, W, H) / 4;
+          ckCircle: flat := flat + ONE_OUTLINE;
+          ckFillCircle:
+            if (X >= W) and (Y >= W) and (X + W <= Width) and (Y + W <= Height) then
+              sum := sum + 16.0 * W * W
+            else
+              sum := sum + InSight(X - W, Y - W, 2.0 * W, 2.0 * W) * PAST_THE_EDGE;
+          ckText: flat := flat + Length(Text) * ONE_LETTER;
+          ckPicture: sum := sum + Double(Picture.Width) * Picture.Height;
+        end;
+      end;
+  end;
+
+var
+  s: TSprite;
+  x, y, wide, high: Double;
 begin
   Result := 0;
   if not NoCard then Exit;
   sum := Double(Width) * Height / 4;
-  for i := 0 to ShownCount - 1 do
-    with ShownSprites[i] do
-      if Angle = 0 then sum := sum + Double(Dst.w) * Dst.h
-      else sum := sum + Double(Dst.w) * Dst.h * TURNED;
-  for i := 0 to Shown.Count - 1 do
-    with Shown.Items[i] do
-      case Kind of
-        ckFillRect: sum := sum + InSight(X, Y, W, H) / 4;
-        ckFillCircle: sum := sum + InSight(X - W, Y - W, 2 * W, 2 * W) * TURNED;
-        ckPicture: sum := sum + Picture.Width * Picture.Height;
-      end;
+  flat := 0;
+  if ANext then
+  begin
+    for i := 0 to Order.Count - 1 do
+    begin
+      s := TSprite(Order[i]);
+      if InPlace(s, x, y, wide, high) then
+        Sprite(wide, high, s.Angle <> 0, s.FlipX or s.FlipY);
+    end;
+    Commands(Drawing);
+  end
+  else
+  begin
+    for i := 0 to ShownCount - 1 do
+      with ShownSprites[i] do Sprite(Dst.w, Dst.h, Angle <> 0, Flip <> 0);
+    Commands(Shown);
+  end;
+  { The window may be larger than the game, or smaller. What turns is drawn at its own size
+    first, whatever the window. }
   times := 1;
-  if AOnScreen and SDL_GetRenderOutputSize(Renderer, @w, @h) then
-    times := Sqr(Min(w / Width, h / Height));           // the window may be larger than the game
-  Result := Trunc(Min(sum * times, 1e15));
+  if ANext and SDL_GetRenderOutputSize(Renderer, @w, @h) then
+    times := Sqr(Min(w / Width, h / Height));
+  most := Max(times, 1.0);
+  Result := Trunc(Min(sum * times + flat * most, 1e15));
 end;
 
 // --- input -------------------------------------------------------------------
@@ -1273,9 +1375,18 @@ begin
   if not BudgetLinearOk('game_step?', g.Sprites.Count + g.Drawing.Count + 1, MILLI_PER_DRAW, E) then Exit;
   traps := SdlEnter();
   try
+    g.Sort();
+    if not BudgetLinearOk('game_step?', g.Painting(True), MILLI_PER_PAINT, E) then
+    begin
+      g.Drawing.Count := 0;                         // or no step would ever pass again
+      Exit;
+    end;
     g.Compose();
-    if not BudgetLinearOk('game_step?', g.Painting(True), MILLI_PER_PAINT, E) then Exit;
-    g.Play();
+    if not g.Play() then
+    begin
+      E := BudgetRefusal('game_step?');
+      Exit;
+    end;
     if not SDL_RenderPresent(g.Renderer) then SdlFailed('game_step?');
     now := SDL_GetTicksNS();
     g.Due := g.Due + FRAME_NS;
@@ -1515,13 +1626,14 @@ begin
       if target <> nil then
       begin
         SDL_SetRenderTarget(g.Renderer, target);
-        g.Play();
-        got := SDL_RenderReadPixels(g.Renderer, nil);
+        if not g.Play() then E := BudgetRefusal(WHAT)
+        else got := SDL_RenderReadPixels(g.Renderer, nil);
         SDL_SetRenderTarget(g.Renderer, nil);
         SDL_DestroyTexture(target);
       end;
       if got <> nil then rgba := SDL_ConvertSurface(got, SDL_PIXELFORMAT_RGBA32);
-      if (rgba = nil) or (rgba^.w <> g.Width) or (rgba^.h <> g.Height) then
+      if E.Code <> peNone then
+      else if (rgba = nil) or (rgba^.w <> g.Width) or (rgba^.h <> g.Height) then
         SdlFailed(WHAT)
       else
         for y := 0 to g.Height - 1 do
@@ -1971,8 +2083,9 @@ var
 begin
   dx := ACircle.X - ABox.X;
   dy := ACircle.Y - ABox.Y;
-  x := Max(Abs(dx * ABox.C + dy * ABox.S) - ABox.HW, 0);
-  y := Max(Abs(dy * ABox.C - dx * ABox.S) - ABox.HH, 0);
+  { 0.0 and not 0: beside an integer, Max is the one for Singles. }
+  x := Max(Abs(dx * ABox.C + dy * ABox.S) - ABox.HW, 0.0);
+  y := Max(Abs(dy * ABox.C - dx * ABox.S) - ABox.HH, 0.0);
   Result := Hypot(x, y) < ACircle.HW - ROUNDING;
 end;
 
@@ -1998,11 +2111,15 @@ end;
 
 function f_hits(const A: array of TValue; out E: TPhosphorError): TValue;
 var
+  failed: Boolean;
   s, t: TSprite;
 begin
   E := NoError();
   Result := ValBool(False);
-  if not SpriteOf('sprite_hits?', A[0], s) or not SpriteOf('sprite_hits?', A[1], t) then Exit;
+  failed := GJustFailed;
+  if not SpriteOf('sprite_hits?', A[0], s) then Exit;
+  GJustFailed := failed;                            // the second may be the answer of a failure
+  if not SpriteOf('sprite_hits?', A[1], t) then Exit;
   if (s <> t) and Solid(s) and Solid(t) then Result := ValBool(Hits(BodyOf(s), BodyOf(t)));
 end;
 
@@ -2312,6 +2429,7 @@ function f_fonttext(const A: array of TValue; out E: TPhosphorError): TValue;
 const
   WHAT = 'draw_text@';
 var
+  failed: Boolean;
   g: TGame;
   f: TObject;
   x, y: Double;
@@ -2323,7 +2441,9 @@ var
 begin
   E := NoError();
   Result := A[0];
+  failed := GJustFailed;
   if not GameOf(WHAT, A[0], g) then Exit;
+  GJustFailed := failed;                            // the font may be the answer of a failure
   f := HandleObj(A[1].Hnd);
   if not (f is TGameFont) or (TGameFont(f).Game <> g) then
   begin

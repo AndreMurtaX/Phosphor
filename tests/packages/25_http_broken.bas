@@ -46,10 +46,16 @@ assert_eq(http_get$(v6$ + "/closeok"), "AAAAAAAAAA", "and the body that ends at 
 assert_eq(http_error(), 0, "with no error")
 
 test_case("broken/a reset just before the deadline is the peer's, not the clock's")
-x = http_test_deadline(1000)
-b$ = http_get$(v6$ + "/rst")
-e = http_error()
-x = http_test_deadline(0)
+rem The reset leaves 50 ms before the deadline, and must: the code this caught called
+rem anything in those 50 ms the deadline's. A busy machine can send it later than that,
+rem and 4 is then the right answer, so it is asked again. The old code never said 5.
+for try = 1 to 5
+  x = http_test_deadline(1000)
+  b$ = http_get$(v6$ + "/rst")
+  e = http_error()
+  x = http_test_deadline(0)
+  if e = 5 then break
+next
 assert_eq(len(b$), 0, "no partial body")
 assert_eq(e, 5, "broken off by the peer (5), not cut by the run's time (4)")
 

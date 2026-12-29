@@ -2734,7 +2734,7 @@ NARROWING_OK = {
     'PhosphorSvg.pas:TSvg.Paint:Max/Min': 'bytes of a pixel, integers both',
     'PhosphorGameAudio.pas:Mp3Begins:Max/Min': 'a layer from 1 to 3, and Int64 both',
     'PhosphorGameAudio.pas:Sounds:Max/Min': 'channels and samples of a format, integers all',
-    'PhosphorGameLib.pas:f_open:Max/Min': 'the sides of a window, integers both',
+    'PhosphorGameLib.pas:GameWindowSize:Max/Min': 'the sides of a window, integers both, and at most nine tenths of the screen',
     'PhosphorGameLib.pas:Circle:Ceil(':
         'of 4 * sqrt(radius), and Shape3 lets no radius past 16384 in: at most 512',
     'PhosphorGameLib.pas:PlacesIn:Floor(': 'EnsureRange inside it: 0 to ACount',

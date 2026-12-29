@@ -7,10 +7,11 @@
   Nothing shows: SDL draws in memory, with the same pixels on every machine.
   -ProveFailure corrupts one golden and wants to see the failure.
 #>
-param([string] $Fpc)
+param([string] $Fpc, [switch] $ProveFailure)
 
 . (Join-Path $PSScriptRoot 'lib/runner.ps1')
 Assert-RunnerArgs 'test-games.ps1' prove $args
+$prove = $ProveFailure -or $script:RunnerProve
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -45,13 +46,13 @@ cmd /c "`"$exe`" --sdl-check > NUL 2> `"$err`" < NUL"
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'SKIP  games  (the SDL libraries are not in bin\: scripts\get-sdl.ps1)' -ForegroundColor Yellow
     Get-Content $err | ForEach-Object { Write-Host "    $_" }
-    if ($script:RunnerProve) { Write-Host 'PROVE FAILURE FAILED: nothing ran' -ForegroundColor Red; exit 1 }
+    if ($prove) { Write-Host 'PROVE FAILURE FAILED: nothing ran' -ForegroundColor Red; exit 1 }
     exit 0
 }
 
 Set-Location $root
 $allOk = $true
-$corrupt = $script:RunnerProve
+$corrupt = $prove
 $names = Get-Content 'tests\games\manifest.txt' |
     ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }
 foreach ($name in $names) {
@@ -74,8 +75,29 @@ foreach ($name in $names) {
     }
 }
 
+# --- a packed game takes its pictures and SDL with it -------------------------------
+# Built here, or the case would judge an old phosphor.
+if (-not $prove) {
+    $b = powershell -NoProfile -File (Join-Path $PSScriptRoot 'build.ps1') 2>&1
+    if ($LASTEXITCODE -ne 0) { $b | Select-Object -Last 12 | Write-Host; $allOk = $false }
+    $ph = Join-Path $binDir 'phosphor.exe'
+    $away = Join-Path $tmp 'packed'
+    New-Item -ItemType Directory -Force $away | Out-Null
+    cmd /c "`"$ph`" compile tests/games/pack/packed.bas `"$away\g.pbc`" > `"$err`" 2>&1 < NUL"
+    cmd /c "`"$ph`" pack --assets tests/games/pack/art `"$away\g.pbc`" `"$away\game.exe`" >> `"$err`" 2>&1 < NUL"
+    cmd /c "cd /d C:\ && `"$away\game.exe`" > `"$out`" 2>> `"$err`" < NUL"
+    $act = [System.IO.File]::ReadAllText($out).Trim()
+    if ($act -ceq "game true `npicture 12 by 5") {
+        Write-Host 'PASS  pack: a game goes with its pictures and SDL' -ForegroundColor Green
+    } else {
+        Write-Host "FAIL  pack: a game goes with its pictures and SDL: $act" -ForegroundColor Red
+        Get-Content $err | ForEach-Object { Write-Host "    $_" }
+        $allOk = $false
+    }
+}
+
 Write-Host ''
-if ($script:RunnerProve) {
+if ($prove) {
     if (-not $allOk) { Write-Host 'PROVE FAILURE OK: the corrupted golden was caught' -ForegroundColor Green; exit 0 }
     Write-Host 'PROVE FAILURE FAILED: a corrupted golden passed' -ForegroundColor Red; exit 1
 }

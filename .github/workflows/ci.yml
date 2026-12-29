@@ -54,6 +54,16 @@ jobs:
             ./fpc-src_3.2.2-210709_amd64.deb ./lazarus-project_4.8.0-0_amd64.deb
           fpc -iV
 
+      # What a game draws with, compiled once from the archives the script knows.
+      - name: SDL
+        run: |
+          sudo apt-get install -y -q cmake pkg-config libfreetype-dev libharfbuzz-dev \
+            libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libgbm-dev libdrm-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev
+          SDL_ALL=1 bash scripts/get-sdl.sh
+
       # Each runner's exit code is captured on its own line: `$?` after a pipe
       # measures the pipe (CLAUDE.md, "An exit code answers the question the
       # tool asked").
@@ -85,6 +95,16 @@ jobs:
         if: success() || failure()
         run: |
           bash scripts/test-packages.sh 2>&1 | tee ci-test-packages.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-games
+        if: success() || failure()
+        run: |
+          bash scripts/test-games.sh 2>&1 | tee ci-test-games.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-games -ProveFailure
+        if: success() || failure()
+        run: |
+          bash scripts/test-games.sh -ProveFailure 2>&1 | tee ci-prove-games.log
           exit "${PIPESTATUS[0]}"
       - name: test-gui (under Xvfb)
         if: success() || failure()
@@ -192,6 +212,12 @@ jobs:
           # only directory on it that holds them, and it is named here.
           Add-Content $env:GITHUB_PATH $dlls
 
+      - name: SDL
+        shell: pwsh
+        run: |
+          powershell -NoProfile -File scripts\get-sdl.ps1
+          exit $LASTEXITCODE
+
       # Each runner under Windows PowerShell 5.1, as on the desktop, with its own
       # exit code -- not a pipeline's.
       - name: build
@@ -228,6 +254,18 @@ jobs:
         shell: pwsh
         run: |
           powershell -NoProfile -File scripts\test-packages.ps1 *>&1 | Tee-Object ci-test-packages.log
+          exit $LASTEXITCODE
+      - name: test-games
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          powershell -NoProfile -File scripts\test-games.ps1 *>&1 | Tee-Object ci-test-games.log
+          exit $LASTEXITCODE
+      - name: test-games -ProveFailure
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          powershell -NoProfile -File scripts\test-games.ps1 -ProveFailure *>&1 | Tee-Object ci-prove-games.log
           exit $LASTEXITCODE
       - name: test-gui
         if: success() || failure()

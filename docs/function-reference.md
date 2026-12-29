@@ -69,15 +69,15 @@ The **engine built-ins are always present** — the nineteen libraries below reg
 themselves when a `TPhosphorEngine` is created, so any host (the console
 `phosphor`, the embedding host, the test runner) has them.
 
-The **seven packages are opt-in**: a host must call each package's register function,
+The **eight packages are opt-in**: a host must call each package's register function,
 and an embedder is free to call none. The shipped `phosphor` console host calls
-**all seven** — its `RegisterAllPackages` (host/console/phosphor.lpr) registers Crt,
-Base64, Zip, Gzip, Http, Sqlite and Web on every path, before it decides anything about a
+**all eight** — its `RegisterAllPackages` (host/console/phosphor.lpr) registers Crt,
+Base64, Zip, Gzip, Http, Sqlite, Web and Game on every path, before it decides anything about a
 display — so from the command line they are all present, and so are they in a
 windowed program, since `phosphor` is the GUI host too. A host you write yourself
-decides for itself. Http and Sqlite additionally need an external runtime (OpenSSL, SQLite)
+decides for itself. Http, Sqlite and Game additionally need an external runtime (OpenSSL, SQLite, SDL3)
 and are gated on it — the package still compiles everywhere, and reports
-availability (`sqlite_available()`) rather than crashing when the library is
+availability (`sqlite_available()`, `game_available?()`) rather than crashing when the library is
 absent.
 
 ---
@@ -1098,6 +1098,43 @@ server the request is empty and the response goes nowhere. See
 | `web_setheader(name$, value$) → num` | set a response header; answers how many there are |
 | `web_redirect(url$) → num` | `303` to `url$` |
 | `web_file(path$) → num` | send a file; its size, or `-1` |
+
+## Game — 2D games (67 names / 73 registry entries)
+
+A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. Not in
+`phosphor serve`. See [libraries/game.md](libraries/game.md), where each is described in full.
+
+| function | description |
+| --- | --- |
+| `game_available?() → bool` | whether SDL3 can be loaded |
+| `game_open@(title$, w, h) → handle` | open the game's window |
+| `game_step?(g@) → bool` | show a frame, wait for the next, read the input; `false` once closed |
+| `game_close@(g@) → handle` | close it; answers `0` |
+| `game_delta(g@) → num` / `game_fps(g@) → num` | seconds between the last two steps; steps a second |
+| `game_width(g@) → int` / `game_height(g@) → int` | the size it draws in |
+| `game_background@(g@, color)` / `game_smooth@(g@, on)` / `game_fullscreen@(g@, on)` / `game_camera@(g@, x, y) → handle` | what is behind, how pictures grow, the whole screen, where it is seen from |
+| `game_save@(g@, file$) → handle` | the last frame as a PNG |
+| `game_folder$() → str` | where relative file names start |
+| `game_error() → int` / `game_errmsg$() → str` / `game_clearerror() → int` | the last mistake |
+| `sprite@(g@, file$) → handle` | a sprite from a picture |
+| `sprite_copy@(s@)` / `sprite_free@(s@) → handle` | another like it; gone |
+| `sprite_move@(s@, x, y)` / `sprite_moveby@(s@, dx, dy) → handle` | where its centre is |
+| `sprite_x(s@) → num` / `sprite_y(s@) → num` | the same, read |
+| `sprite_angle@(s@, deg)` / `sprite_turn@(s@, deg) → handle` / `sprite_angle(s@) → num` | how it is turned |
+| `sprite_scale@(s@, times) → handle` / `sprite_scale(s@) → num` | how large |
+| `sprite_flip@(s@, across, down)` / `sprite_opacity@(s@, n)` / `sprite_tint@(s@, color)` / `sprite_layer@(s@, n) → handle` | mirrored; 0 to 255; coloured; in front of lower layers |
+| `sprite_visible@(s@, on) → handle` / `sprite_visible?(s@) → bool` | shown |
+| `sprite_width(s@) → num` / `sprite_height(s@) → num` | its size as drawn |
+| `sprite_frames@(s@, w, h)` / `sprite_frame@(s@, n) → handle` / `sprite_frame(s@) → int` | several images in one picture |
+| `sprite_play@(s@, first, last, fps, again)` / `sprite_stop@(s@) → handle` / `sprite_playing?(s@) → bool` | animation |
+| `sprite_hits?(a@, b@) → bool` | whether they overlap |
+| `sprite_hitbox@(s@, w, h)` / `sprite_hitcircle@(s@, r) → handle` | what counts as touching it |
+| `sprite_tag@(s@, text$) → handle` / `sprite_tag$(s@) → str` / `sprite_firsthit@(s@, tag$) → handle` | a word on it; the first with that word it touches |
+| `draw_line@(g@, x1, y1, x2, y2, color)` / `draw_rect@(g@, x, y, w, h, color)` / `draw_fillrect@(…)` / `draw_circle@(g@, x, y, r, color)` / `draw_fillcircle@(…) → handle` | shapes, for one frame |
+| `draw_text@(g@, [f@,] x, y, text$, color) → handle` / `font@(g@, file$, size) → handle` | text, for one frame; a font |
+| `key_down?(name$) → bool` / `key_hit?(name$) → bool` | held; pressed since the last step |
+| `mouse_x() → num` / `mouse_y() → num` / `mouse_wheel() → num` / `mouse_down?(n) → bool` / `mouse_hit?(n) → bool` | the mouse |
+| `pad_count() → int` / `pad_down?(n, button$) → bool` / `pad_hit?(n, button$) → bool` / `pad_axis(n, axis$) → num` | game controllers |
 
 ## Gzip — gzip compression (8 names / 10 registry entries)
 

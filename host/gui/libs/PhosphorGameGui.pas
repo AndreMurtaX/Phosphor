@@ -80,9 +80,11 @@ end;
 procedure RegisterGameGuiFuncs(Reg: TPhosphorRegistry);
 begin
   Reg.Add('sprite@:@@', @f_sprite);
+end;
+
+initialization
   GameMayOpen := @MayOpen;
   GuiScreenTaken := @GameIsOpen;
   GuiAddPropGate(@MaySet);
-end;
 
 end.

@@ -59,6 +59,32 @@ for name in $(grep -vE '^[[:space:]]*#' tests/games/manifest.txt); do
   fi
 done
 
+# --- a packed game takes its pictures and SDL with it -------------------------------
+# Built here, or the case would judge an old phosphor. The folder it packs into is
+# left behind: it is under the system's own, and nothing here deletes a tree.
+if [ "$runner_prove" -eq 0 ]; then
+  bash "$here/build.sh" > "$out" 2>&1 || { echo "FAIL  pack: phosphor did not build"; tail -12 "$out"; allok=1; }
+  away="$(cd "$(mktemp -d)" && pwd -P)"
+  packed_case() {   # $1 = label; $2 = what to pack into; $3 = what to run
+    ok=1
+    if "$bin/phosphor" compile tests/games/pack/packed.bas "$away/g.pbc" > "$err" 2>&1 < /dev/null &&
+       "$bin/phosphor" pack --assets tests/games/pack/art "$away/g.pbc" "$away/$2" >> "$err" 2>&1 < /dev/null; then
+      (cd / && timeout -k 5 30 "$away/$3" < /dev/null) > "$out" 2>> "$err"
+      [ "$(cat "$out")" = "$(printf 'game true \npicture 12 by 5 ')" ] && ok=0
+    fi
+    if [ "$ok" -eq 0 ]; then echo "PASS  pack: $1"; else
+      echo "FAIL  pack: $1"; sed 's/^/    /' "$out" "$err"; allok=1; fi
+  }
+  mkdir "$away/one"
+  packed_case "a game goes with its pictures and SDL" one/game one/game
+  if [ "$os" = darwin ]; then
+    packed_case "and inside an application" Packed.app Packed.app/Contents/MacOS/Packed
+    if codesign --verify --deep --strict "$away/Packed.app" 2> "$err"; then
+      echo "PASS  pack: macOS accepts its signature"
+    else echo "FAIL  pack: the signature"; cat "$err"; allok=1; fi
+  fi
+fi
+
 echo
 runner_done=1
 if [ "$runner_prove" -eq 1 ]; then

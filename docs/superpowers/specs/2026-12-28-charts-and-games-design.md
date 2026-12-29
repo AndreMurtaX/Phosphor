@@ -36,9 +36,11 @@ program that draws nothing. Per-pixel work left to BASIC.
   `host/gui/libs/`; the game library is a package beside the SQLite one, `PhosphorGameLib`.
 - Free Pascal. We write our own small header unit with only the calls we use, from
   SDL's public headers, with its zlib notice in `THIRD-PARTY.md`.
-- Four libraries, each loaded on first need: SDL3, SDL3_image, SDL3_mixer, SDL3_ttf.
-  All are zlib-licensed. Minimum versions: 3.4.0, 3.4.0, 3.2.0, 3.2.0.
-- Ubuntu 24.04 has no SDL3 package. So the release archives **carry the four
+- Three libraries, each loaded on first need: SDL3, SDL3_ttf and, with stage 4,
+  SDL3_mixer. All are zlib-licensed. Minimum versions: 3.4.0, 3.2.0, 3.2.0. SDL3_image was
+  a fourth until stage 1 left a picture reader of our own (`PhosphorPicture`), which the
+  sandbox and the budget already watch: a game reads its pictures with that.
+- Ubuntu 24.04 has no SDL3 package. So the release archives **carry these
   libraries** beside the program on all three systems: SDL's own binaries on Windows
   and macOS, built from its source in the release job on Linux. They are looked for
   beside the program first, then on the system.
@@ -305,8 +307,8 @@ silently and records it in `game_error()`; the game goes on.
 ## Stage 5 — SVG and tile maps
 
 `sprite_svg@(g@, path$, w, h)` draws the SVG once at that size and makes a sprite of
-it; from there the GPU scales and turns it. SDL3_image's reader covers shapes and
-paths; the document will list what it leaves out, measured on real files.
+it; from there the GPU scales and turns it. With SDL3_image gone (above), the reader is stage 5's to choose;
+it covers shapes and paths, and the document will list what it leaves out, measured on real files.
 
 ```
 tilemap@(g@, path$, tilew, tileh, columns, rows)    path$ is the picture of tiles
@@ -317,9 +319,9 @@ tilemap_solid@(m@, tile, on)       sprite_hitsmap?(s@, m@)
 
 ## Proof
 
-- **Two ways to test without a person.** `PHOSPHOR_GAME=headless` makes `game_open@`
-  draw in memory with SDL's software renderer: no window, no sound device, and each
-  `game_step?` advances exactly 1/60 s. Test-only functions in the test host press keys
+- **Two ways to test without a person.** `SDL_VIDEO_DRIVER=offscreen` with
+  `SDL_RENDER_DRIVER=software` makes `game_open@` draw in memory: no window. (Planned as a
+  switch of our own; SDL had one.) Test-only functions in the test host press keys
   and read pixels back.
 - Pixels are asserted on flat colours away from edges; expected values come from the
   arithmetic, not from a run.

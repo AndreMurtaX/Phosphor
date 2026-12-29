@@ -150,7 +150,16 @@ foreach ($b in $onDisk) {
     }
 }
 
+# A game draws in memory here, and needs SDL in bin\ (scripts\get-sdl.ps1).
+$env:SDL_VIDEO_DRIVER = 'offscreen'
+$env:SDL_RENDER_DRIVER = 'software'
+cmd /c "`"$exe`" --sdl-check > NUL 2> NUL < NUL"
+$sdlHere = ($LASTEXITCODE -eq 0)
 foreach ($name in $manifest) {
+    if (($name -like '*_game_*') -and (-not $sdlHere)) {
+        Write-Host ("SKIP  {0}  (SDL is not in bin\: scripts\get-sdl.ps1)" -f $name) -ForegroundColor Yellow
+        continue
+    }
     if (-not (Run-One $name)) { $allOk = $false }
 }
 

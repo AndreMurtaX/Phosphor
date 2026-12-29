@@ -20,6 +20,12 @@
   `chart_draw@` to put one on a bitmap without showing a window
   ([docs/libraries/gui-chart.md](docs/libraries/gui-chart.md)). `examples/sales_chart.bas`
   is a report that also saves its chart.
+- **2D games**: `game_open@`, `sprite@` and what goes with them (turning, scaling,
+  transparency, layers, animation, who touches whom), text in any font, keyboard, mouse
+  and game controllers, drawn by the graphics card through SDL3
+  ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game.
+- **`phosphor pack --assets <folder>`** sends a folder along with the program, and a
+  packed game takes the SDL libraries it needs. On macOS both go inside the application.
 - **Pictures**: `bitmap_load@` (PNG, JPEG, BMP, GIF), `bitmap_save@`, transparency, and
   `canvas_draw@` at any size and opacity
   ([docs/libraries/gui-bitmap.md](docs/libraries/gui-bitmap.md)).

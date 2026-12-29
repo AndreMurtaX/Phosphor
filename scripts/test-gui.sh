@@ -95,7 +95,13 @@ fi
 
 manifest="$(grep -vE '^[[:space:]]*#' "$gui/manifest.txt" | tr '\n' ' ')"
 allok=0
+# A game draws in memory here, and needs SDL in bin/ (scripts/get-sdl.sh).
+export SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=software
+"$exe" --sdl-check > /dev/null 2>&1 && sdl_here=1 || sdl_here=0
 for name in $manifest; do
+  case "$name" in *_game_*)
+    [ "$sdl_here" -eq 1 ] || { echo "SKIP  $name  (SDL is not in bin/: scripts/get-sdl.sh)"; continue; } ;;
+  esac
   "$exe" "$gui/$name.bas" > "$out" 2> "$err"; code=$?
   if [ "$code" -eq 0 ] && cmp -s "$out" "$gui/$name.expected"; then
     echo "PASS  $name  ($(wc -c <"$out") B, exit 0)"

@@ -421,6 +421,7 @@ Directory count and unit count are the same number again.
 | `PhosphorCanvasLib` | `paintbox@`, `shape@`, `canvas_*` drawing primitives | 4 |
 | `PhosphorBitmapLib` | `bitmap_load@`, `bitmap_save@`, transparency, `canvas_draw@` *(2026-12-28)* | — |
 | `PhosphorChartLib` | `chart@`, `chart_series@`, `series_*`, over TAChart *(2026-12-28)* | — |
+| `PhosphorGameGui` | `sprite@` from a bitmap, and no form while a game is open *(2026-12-28)* | — |
 | `PhosphorMenuLib` | `mainmenu@`, `popupmenu@`, `menuitem@`, `toolbar@`, `statusbar@` | 2–3 |
 | `PhosphorDialogLib` | `msgbox`, `inputbox$`, `openfile$`, `savefile$`, `selectdir$`, `colordialog@`, `fontdialog@` | 1–2 |
 | `PhosphorTimerLib` | `timer@`, `idletimer@` | 2 |

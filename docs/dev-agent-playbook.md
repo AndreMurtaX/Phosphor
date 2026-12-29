@@ -1525,6 +1525,21 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-28 · 2D games over SDL3** (stage 3 of the graphics design).
+  **A library that finds no display may pretend.** SDL falls back to a driver that draws
+  nowhere, so `game_open@` answered a game on a machine with no screen. It is refused
+  unless the environment asked for that driver, which is how every test here runs: no
+  window on anybody's desktop, and exact pixels.
+  **A feature left out for want of a header is not an error anywhere.** SDL compiled on a
+  machine without ALSA's, PulseAudio's and udev's headers builds, passes its tests and is
+  silent on somebody else's. `scripts/get-sdl.sh` reads the configuration back and says what
+  is missing; `SDL_ALL=1`, in the CI and the release, makes it a failure.
+  **Two loops cannot share a thread politely.** A game's loop and a form's are kept apart
+  by refusing, at each door that shows a form, and with one of those
+  refusals taken out the test did not fail: it hung, and the watchdog said so.
+  **A sentence with a number in it is a measurement or it is not written.** The page said
+  "5,000 sprites" before anybody had counted.
+
 - **2026-12-28 · charts, picture files, transparency** (stage 1 of the graphics design).
   **What the widgetset does with an alpha channel is five answers, not one.** So the
   channel is ours (`TPhosphorBitmap.FAlpha`), the surface a program draws on stays plain,

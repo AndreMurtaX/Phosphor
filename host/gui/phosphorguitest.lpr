@@ -35,7 +35,8 @@ uses
   PhosphorLabelLib, PhosphorEditLib, PhosphorChoiceLib,
   PhosphorContainerLib, PhosphorRangeLib, PhosphorMenuLib, PhosphorTimerLib,
   PhosphorImageLib, PhosphorGridLib, PhosphorTreeListLib, PhosphorCanvasLib,
-  PhosphorBitmapLib, PhosphorChartLib, PhosphorDialogLib, PhosphorMiscLib;
+  PhosphorBitmapLib, PhosphorChartLib, PhosphorDialogLib, PhosphorMiscLib,
+  PhosphorSdl, PhosphorGameLib, PhosphorGameGui;
 
 function ReadSource(const APath: String): String;
 var
@@ -687,6 +688,14 @@ begin
 end;
 
 begin
+  { --sdl-check: can this binary load what a game needs? For the runner, which skips
+    the one file that opens a game where it cannot. }
+  if ParamStr(1) = '--sdl-check' then
+  begin
+    if SdlLoad(path) then Halt(0);
+    Writeln(StdErr, path);
+    Halt(1);
+  end;
   // One file, optionally followed by --watchdog-ms N. Anything else is refused
   // rather than ignored: an argument that is silently dropped reads exactly like
   // one that was obeyed.
@@ -762,6 +771,8 @@ begin
     RegisterChartFuncs(eng.Registry);
     RegisterDialogFuncs(eng.Registry);
     RegisterMiscFuncs(eng.Registry);
+    RegisterGameFuncs(eng.Registry);
+    RegisterGameGuiFuncs(eng.Registry);
     eng.Registry.Add('gui_test_fire:@$', @f_gui_test_fire);   // test only; see above
     eng.Registry.Add('gui_test_answer:n$', @f_gui_test_answer);      // test only: the modals
     eng.Registry.Add('gui_test_modal:$', @f_gui_test_modal);         // test only: modal forms

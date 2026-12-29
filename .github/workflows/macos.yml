@@ -49,6 +49,9 @@ jobs:
           echo "LAZARUSDIR=$laz" | tee -a "$GITHUB_ENV"
           fpc -iV
 
+      - name: SDL
+        run: bash scripts/get-sdl.sh
+
       - name: build
         run: |
           bash scripts/build.sh 2>&1 | tee ci-build.log
@@ -77,6 +80,16 @@ jobs:
         if: success() || failure()
         run: |
           bash scripts/test-packages.sh 2>&1 | tee ci-test-packages.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-games
+        if: success() || failure()
+        run: |
+          bash scripts/test-games.sh 2>&1 | tee ci-test-games.log
+          exit "${PIPESTATUS[0]}"
+      - name: test-games -ProveFailure
+        if: success() || failure()
+        run: |
+          bash scripts/test-games.sh -ProveFailure 2>&1 | tee ci-prove-games.log
           exit "${PIPESTATUS[0]}"
       - name: test-gui
         if: success() || failure()

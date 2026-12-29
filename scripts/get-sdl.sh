@@ -7,6 +7,7 @@
 # macOS gets the frameworks the project publishes. There are none for Linux, so
 # this compiles them, which takes cmake, a C compiler and the headers that
 # docs/building.md lists. It keeps its downloads and its build in bin/sdl/.
+# SDL_ALL=1 makes a driver left out for want of its headers a failure.
 # SDL_DOWNLOADS=<folder> takes the archives from there instead of the network.
 set -euo pipefail
 
@@ -63,6 +64,16 @@ else
       { tail -20 "$to.log" >&2; echo "$src did not build: $work/$to.log" >&2; exit 1; }
   }
   build "SDL3-$SDL" build-sdl -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+  # A driver whose headers are missing is left out without a word, and a game made
+  # with this library is then silent, or finds no Wayland, on somebody else's machine.
+  missing=""
+  for d in SDL_X11 SDL_WAYLAND SDL_ALSA SDL_PULSEAUDIO SDL_PIPEWIRE SDL_LIBUDEV; do
+    grep -qE "$d +\(Wanted: ON\): ON" build-sdl.log || missing="$missing $d"
+  done
+  if [ -n "$missing" ]; then
+    echo "SDL was built without$missing: their headers are not here (docs/building.md)" >&2
+    [ -z "${SDL_ALL:-}" ] || exit 1
+  fi
   # Emoji in colour would take plutosvg, which no distribution of today carries.
   build "SDL3_ttf-$TTF" build-ttf -DSDL3_DIR="$work/out/lib/cmake/SDL3" \
     -DSDLTTF_VENDORED=OFF -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_SAMPLES=OFF

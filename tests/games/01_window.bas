@@ -36,6 +36,21 @@ game_save@(g@, "gametest-01.jpg")
 on error goto 0
 assert_true(instr(m$, "must end in .png") > 0, "only a png")
 
+rem The whole screen and back, and the pace: 60 a second, whatever the machine. The
+rem bounds are wide, because a busy machine is late and this is no clock.
+assert_true(game_fullscreen@(g@, true) = g@, "it answers the game")
+assert_true(game_fullscreen@(g@, 0) = g@, "and back")
+assert_int(game_error(), 0, game_errmsg$())
+
+for i = 1 to 40
+  ok? = game_step?(g@)
+next
+assert_true(game_fps(g@) > 5 and game_fps(g@) < 90, "steps a second: " + str$(game_fps(g@)))
+rem This runner names no folder, so file names start where it does.
+assert_eq(game_folder$(), "", "no folder of its own")
+rem How many pads are plugged in is the machine's to say, and never more than 8.
+assert_true(pad_count() >= 0 and pad_count() <= 8, "pads")
+
 rem The window is closed: false from then on.
 test_window("close")
 ok? = game_step?(g@)

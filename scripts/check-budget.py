@@ -1365,6 +1365,16 @@ LIN_COVER = re.compile(r'\bBudget(Allows|Append|Charge|Sleep|Linear\w*|Claim\w*|
 # callers do not inherit a pass through it. Every reason must say why one call
 # costs a constant whatever the script holds -- not that the input was paid for.
 LINEAR_ALLOWED = {
+    # ---- the games ------------------------------------------------------------
+    'PhosphorGameLib.pas:Bad':
+        'puts the name of a function before a message; the messages are of this unit, '
+        'and one that quotes a string of the script is built after its caller priced '
+        'that string',
+    'PhosphorGameLib.pas:NamedIn':
+        'compares with the names of the buttons and sticks, constants of at most 13 '
+        'letters: a comparison ends with the shorter of the two',
+    'PhosphorGameLib.pas:PathOf':
+        'one copy, and both its callers price the path it gives before they use it',
     # ---- bounded by the LANGUAGE ---------------------------------------------
     'PhosphorArrayLib.pas:TPhosphorArray.FlatIndex':
         'one step per DIMENSION, and DoDim takes one dimension per argument of '
@@ -2670,6 +2680,8 @@ def report(holes):
 # --narrowing: every call to a 32-bit-returning routine in the scanned tree, and
 # why its argument cannot exceed 32 bits. A call not listed here fails the sweep.
 NARROWING_OK = {
+    'PhosphorGameLib.pas:Circle:Ceil(':
+        'of 4 * sqrt(radius), and Shape3 lets no radius past 16384 in: at most 512',
     'PhosphorJsonLib.pas:NumNode:TJSONIntegerNumber.Create(':
         'guarded one line above by Low(Integer) <= v <= High(Integer); anything '
         'outside that range takes TJSONInt64Number instead',

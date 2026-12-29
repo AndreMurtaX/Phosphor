@@ -156,12 +156,12 @@ image_setbitmap@(pic@, bm@)         rem a COPY: later drawing on bm@ will not sh
 
 pb@ = paintbox@(f@)
 control_bounds@(pb@, 10, 220, 320, 60)
-paintbox_onpaint@(pb@, "draw_legend")
+paintbox_onpaint@(pb@, "paint_legend")
 
 form_show@(f@)
 app_run()
 
-function draw_legend(sender@)
+function paint_legend(sender@)
   rem sender@ is the paint box, and the same canvas_* calls reach it
   canvas_brushcolor@(sender@, WHITE)
   canvas_clear@(sender@)
@@ -177,10 +177,10 @@ Two things worth noticing:
 
 - **The same seven calls drew on two different kinds of target.** `bm@` is an
   off-screen buffer and `sender@` is a live widget, and neither the loop nor
-  `draw_legend` had to know which it had.
+  `paint_legend` had to know which it had.
 - **A bitmap keeps its picture; a live surface does not.** The chart survives
   because the pixels are the bitmap. The legend survives because the *handler* is
-  wired — the widget is repainted from `draw_legend` every time it is uncovered or
+  wired — the widget is repainted from `paint_legend` every time it is uncovered or
   resized, so anything lasting on a live surface belongs inside the handler, not in
   a one-off call before `app_run()`.
 

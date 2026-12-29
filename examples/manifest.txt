@@ -16,3 +16,4 @@ file_report|run
 gui_demo|compile
 interactive|input
 sales_chart|selftest
+stars|compile

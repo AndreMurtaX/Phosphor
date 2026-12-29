@@ -69,6 +69,15 @@ jobs:
             > SHA256SUMS
           sha256sum -c SHA256SUMS
           sudo apt-get install -y -q ./fpc-laz_3.2.2-210709_amd64.deb ./fpc-src_3.2.2-210709_amd64.deb ./lazarus-project_4.8.0-0_amd64.deb
+      # What a game draws with, compiled once from the archives the script knows.
+      - name: SDL
+        run: |
+          sudo apt-get install -y -q cmake pkg-config libfreetype-dev libharfbuzz-dev \
+            libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libgbm-dev libdrm-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev
+          SDL_ALL=1 bash scripts/get-sdl.sh
       - name: build, and run a program with it
         run: |
           set -euo pipefail
@@ -84,7 +93,7 @@ jobs:
           set -euo pipefail
           d="phosphor-${{ needs.gate.outputs.version }}-linux-x86_64"
           mkdir -p "$d/docs"
-          cp bin/phosphor LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
+          cp bin/phosphor bin/libSDL3.so.0 bin/libSDL3_ttf.so.0 LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
              docs/embedding.md docs/debugging.md "$d/docs/"
           cp -r docs/libraries "$d/docs/libraries"
@@ -111,6 +120,11 @@ jobs:
           $md5 = (Get-FileHash -Algorithm MD5 $exe).Hash.ToLower()
           if ($md5 -ne 'eb7e75999b6370d4ef9bba1ac407d6c9') { throw "lazarus installer MD5 $md5 is not the published one" }
           Start-Process -Wait -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\lazarus'
+      - name: SDL
+        shell: pwsh
+        run: |
+          powershell -NoProfile -File scripts\get-sdl.ps1
+          exit $LASTEXITCODE
       - name: SQLite for the archive -- the DLL sqlite.org publishes
         shell: pwsh
         run: |
@@ -140,6 +154,7 @@ jobs:
           New-Item -ItemType Directory -Force "$d\docs" | Out-Null
           Copy-Item bin\phosphor.exe, LICENSE, THIRD-PARTY.md, README.md, CHANGELOG.md $d
           Copy-Item (Join-Path $env:RUNNER_TEMP 'sqlite\sqlite3.dll') $d
+          Copy-Item bin\SDL3.dll, bin\SDL3_ttf.dll $d
           Copy-Item docs\getting-started.md, docs\language-reference.md, docs\function-reference.md, docs\embedding.md, docs\debugging.md "$d\docs"
           Copy-Item docs\libraries "$d\docs\libraries" -Recurse
           Copy-Item examples "$d\examples" -Recurse
@@ -179,6 +194,8 @@ jobs:
             "$laz/lcl/interfaces/lcl.lpk" > lcl-build.log 2>&1 || { tail -40 lcl-build.log; exit 1; }
           echo "LAZARUSDIR=$laz" | tee -a "$GITHUB_ENV"
           fpc -iV
+      - name: SDL
+        run: bash scripts/get-sdl.sh
       - name: build, and run a program with it
         run: |
           set -euo pipefail
@@ -195,6 +212,8 @@ jobs:
           d="phosphor-${{ needs.gate.outputs.version }}-macos-arm64"
           mkdir -p "$d/docs"
           cp bin/phosphor LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
+          # ditto keeps the links a framework is made of, and its signature.
+          for l in SDL3 SDL3_ttf; do ditto "bin/$l.framework" "$d/$l.framework"; done
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
              docs/embedding.md docs/debugging.md "$d/docs/"
           cp -r docs/libraries "$d/docs/libraries"

@@ -153,7 +153,7 @@ type
 
   TPad = record
     Id: LongWord;
-    Pad: PSdlGamepad;
+    Device: PSdlGamepad;
     Down, Hit: array[0..31] of Boolean;
   end;
 
@@ -278,7 +278,7 @@ begin
             Num(AWhat, 'y', VY, -FARTHEST, FARTHEST, AY, E);
 end;
 
-function ColorOf(const V: TValue): LongWord;
+function GameColor(const V: TValue): LongWord;
 begin
   Result := LongWord(ArgI64(V) and $FFFFFF);
 end;
@@ -534,7 +534,7 @@ begin
   GMouseX := 0;
   GMouseY := 0;
   GWheel := 0;
-  for i := 0 to High(GPads) do SDL_CloseGamepad(GPads[i].Pad);
+  for i := 0 to High(GPads) do SDL_CloseGamepad(GPads[i].Device);
   GPads := nil;
 end;
 
@@ -885,8 +885,8 @@ begin
         begin
           FillChar(p, SizeOf(p), 0);
           p.Id := ev.pad.which;
-          p.Pad := SDL_OpenGamepad(p.Id);
-          if p.Pad <> nil then
+          p.Device := SDL_OpenGamepad(p.Id);
+          if p.Device <> nil then
           begin
             SetLength(GPads, Length(GPads) + 1);
             GPads[High(GPads)] := p;
@@ -897,7 +897,7 @@ begin
           b := PadAt(ev.pad.which);
           if b >= 0 then
           begin
-            SDL_CloseGamepad(GPads[b].Pad);
+            SDL_CloseGamepad(GPads[b].Device);
             for i := b to High(GPads) - 1 do GPads[i] := GPads[i + 1];
             SetLength(GPads, Length(GPads) - 1);
           end;
@@ -934,6 +934,7 @@ begin
   E := NoError();
   Result := ValBool(False);
   if GGame = nil then begin GameFail(GAME_ERR_HANDLE, AWhat + ': no game is open'); Exit; end;
+  if not BudgetLinearOk(AWhat, Length(A.Str), BudgetMilliRewrite, E) then Exit;
   names[0] := A.Str;
   names[1] := '';
   for i := 0 to High(KeyAlias) do
@@ -1053,6 +1054,7 @@ var
 begin
   E := NoError();
   Result := ValBool(False);
+  if not BudgetLinearOk(AWhat, Length(A[1].Str), BudgetMilliRewrite, E) then Exit;
   b := NamedIn(PadButtons, A[1].Str);
   if b < 0 then
   begin
@@ -1085,6 +1087,7 @@ var
 begin
   E := NoError();
   Result := ValDouble(0);
+  if not BudgetLinearOk('pad_axis', Length(A[1].Str), BudgetMilliRewrite, E) then Exit;
   x := NamedIn(PadAxes, A[1].Str);
   if x < 0 then
   begin
@@ -1096,7 +1099,7 @@ begin
   if p > Length(GPads) then Exit;
   traps := SdlEnter();
   try
-    v := EnsureRange(SDL_GetGamepadAxis(GPads[p - 1].Pad, x) / 32767, -1, 1);
+    v := EnsureRange(SDL_GetGamepadAxis(GPads[p - 1].Device, x) / 32767, -1, 1);
   finally
     SdlLeave(traps);
   end;
@@ -1296,7 +1299,7 @@ var g: TGame;
 begin
   E := NoError();
   Result := A[0];
-  if GameOf('game_background@', A[0], g) then g.Background := ColorOf(A[1]);
+  if GameOf('game_background@', A[0], g) then g.Background := GameColor(A[1]);
 end;
 
 function f_smooth(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -1674,7 +1677,7 @@ var s: TSprite;
 begin
   E := NoError();
   Result := A[0];
-  if SpriteOf('sprite_tint@', A[0], s) then s.Tint := ColorOf(A[1]);
+  if SpriteOf('sprite_tint@', A[0], s) then s.Tint := GameColor(A[1]);
 end;
 
 function f_layer(const A: array of TValue; out E: TPhosphorError): TValue;
@@ -1991,7 +1994,7 @@ begin
                              [MOST_COMMANDS]), E));
     if Count >= Length(Items) then SetLength(Items, Length(Items) * 2 + 64);
     Items[Count].Kind := AKind;
-    Items[Count].Color := ColorOf(AColor);
+    Items[Count].Color := GameColor(AColor);
     Items[Count].Text := '';
     Items[Count].Picture := nil;
     ACommand := Count;

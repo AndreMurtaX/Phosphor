@@ -1,0 +1,8 @@
+rem Packed by scripts/test-games.{ps1,sh} with --assets tests/games/pack/art, and run from
+rem another folder: the picture and SDL must both have come along. 12 by 5 is the size of
+rem art/deep/bar.png.
+g@ = game_open@("packed", 40, 30)
+println "game "; ishandle?(g@); " "; game_errmsg$()
+s@ = sprite@(g@, "art/deep/bar.png")
+println "picture "; sprite_width(s@); " by "; sprite_height(s@); " "; game_errmsg$()
+game_close@(g@)

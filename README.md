@@ -18,7 +18,7 @@ Phosphor runs Plan9Basic's **test oracle**, byte-exact green on Windows, Linux
 *and* macOS: 43 of its 45 `tests/suite` files have a counterpart here — 40 under the same
 names, three (`23_archive`, `32_http_offline`, `34_sqlite_full`) under
 `tests/packages` — alongside 27 suite files of Phosphor's own, the negative suite,
-and seven opt-in host packages (crt, base64, zip, gzip, http, sqlite, web).
+and eight opt-in host packages (crt, base64, zip, gzip, http, sqlite, web, game).
 `18_examples_catalog` is Plan9Basic's own website plumbing and out of scope;
 `11_encoding` is answered for base64 and gzip but not for its regex third.
 
@@ -40,8 +40,8 @@ no `regex_escape$`, `regex_isvalid`), **HTTP speaks GET and
 POST**, and Plan9Basic's AI library has no counterpart here. See
 [docs/decisions.md](docs/decisions.md) for what changed on purpose.
 
-**757 built-in functions** are registered across those libraries and
-packages together -- 563 names from `engine/libs` and 194 from `host/packages` -- and
+**824 built-in functions** are registered across those libraries and
+packages together -- 563 names from `engine/libs` and 261 from `host/packages` -- and
 the `phosphor` binary registers all of them, which is why the resolution section below
 points back at this number instead of stating a second one. Every one is exercised by
 a test and listed in the reference -- both held by a gate in the acceptance suite
@@ -171,7 +171,7 @@ together still do not bound.
 
 **One binary, and it decides at startup.** `phosphor` links the LCL and asks a
 single question when it starts: is a graphical session reachable? If it is, it brings
-the widgetset up and registers the 456 LCL GUI functions alongside everything else; if
+the widgetset up and registers the 457 LCL GUI functions alongside everything else; if
 it is not, it registers none of them and is a plain console interpreter. A GUI program
 therefore needs no flag and no second file, and a `.bas` that never opens a window runs
 identically on a desktop, over a pipe, in CI and on a headless server.
@@ -195,10 +195,10 @@ a standalone GUI application — the stub is this same complete binary.
 
 **A function name is resolved when the program runs, not when it compiles** — and
 that is what makes a `.pbc` portable. Which functions exist is a *host's* decision:
-`phosphor` registers all 731 names counted above — it links every package — the
-package test runner adds the assertion library, and the GUI runner adds 456 more, as
+`phosphor` registers all 824 names counted above — it links every package — the
+package test runner adds the assertion library, and the GUI runner adds 457 more, as
 does `phosphor` itself wherever a graphical session is reachable. No GUI name
-collides with a library name, so that is 1187 in one process. The compiler has no
+collides with a library name, so that is 1281 in one process. The compiler has no
 registry at all and cannot know which names will exist; the VM asks whichever host
 loaded the program.
 
@@ -261,7 +261,7 @@ window; to embed the engine in your own Pascal program, see
   stack and variables in the terminal, the socket protocol an editor attaches to,
   and five things to try with the output each should produce.
 - **[examples/](examples/)** — runnable programs (`crt_demo.bas`, `crt_dashboard.bas`,
-  `gui_demo.bas`, `sales_chart.bas`, …). The largest is
+  `gui_demo.bas`, `sales_chart.bas`, `stars.bas`, a small game, …). The largest is
   [`contact_manager.bas`](examples/contact_manager.bas): a desktop application for
   suppliers, customers and their contacts, kept in SQLite behind a login with
   hashed passwords, in one file of BASIC — and it tests itself. Its tour, with

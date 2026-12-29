@@ -49,7 +49,7 @@ Phosphor/
     console/              the first consumer: REPL + file runner.
       phosphor.lpr          program; produces the `phosphor` binary.
       phosphor.lpi          Lazarus project file (opens/builds in the IDE).
-    gui/                  19 LCL packages under libs/, plus phosphorguitest, the
+    gui/                  20 LCL packages under libs/, plus phosphorguitest, the
                           headless runner for the GUI suite. There is no separate
                           GUI host: `phosphor` links the widgetset and opens the
                           display only when a script asks for a window.
@@ -170,7 +170,7 @@ minefield otherwise.
    still never knows it exists. Controls are reached through named helper
    functions plus a generic `TypInfo` bridge for every published property, with
    events bound by name; LCL events are synchronous method pointers on the main
-   thread, so the mobile-era marshalling is simply gone. 19 isolated packages
+   thread, so the mobile-era marshalling is simply gone. 20 isolated packages
    under `host/gui/libs/`, verified byte-exact headless on both OSes. See
    [roadmap-phase2.md](roadmap-phase2.md) and [gui-components.md](gui-components.md).
 3. **Done.** Robust and deployable, all five steps: the catchable language-level
@@ -311,9 +311,10 @@ Two supported ways to get a Linux binary, in order of preference:
   bash scripts/test-packages.sh  # the opt-in host packages
   bash scripts/test-examples.sh  # every example in examples/manifest.txt
   bash scripts/test-gui.sh       # the GUI host (under its own xvfb-run when installed)
+  bash scripts/test-games.sh     # the game package, drawn in memory (needs scripts/get-sdl.sh)
   ```
 
-  **All seven, not five.** The list here was short by two for a while, so a Linux
+  **All eight.** The list here was short by two for a while, so a Linux
   reader following it ran less than a Windows one and had no way to tell.
   `scripts/test-suite.sh` runs the ten Python source gates itself, which is why
   `coverage.py` is no longer listed separately.

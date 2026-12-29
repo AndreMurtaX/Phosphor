@@ -231,6 +231,34 @@ and [embedding.md](embedding.md).
 
 ---
 
+### SDL, for games
+
+`phosphor` builds and runs without it. A program that opens a game needs SDL3's files beside
+the executable, and one script puts them in `bin/`, from the project's own releases and
+checked against a known SHA-256:
+
+```powershell
+powershell -NoProfile -File scripts\get-sdl.ps1
+```
+
+```bash
+bash scripts/get-sdl.sh
+```
+
+On Windows and macOS that is a download. There are no ready libraries for Linux, so there the
+script compiles them, a few minutes once, and needs these first:
+
+```bash
+sudo apt-get install cmake pkg-config libfreetype-dev libharfbuzz-dev \
+  libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+  libxkbcommon-dev libwayland-dev libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
+  libgles2-mesa-dev libgbm-dev libdrm-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+  libasound2-dev libpulse-dev libpipewire-0.3-dev
+```
+
+A driver whose header is missing (Wayland, PulseAudio, the pads) is left out of the library,
+and not reported as an error.
+
 ## 4. Test Phosphor
 
 Each runner exists for Windows (`.ps1`) and for Linux and macOS (`.sh`) under the same name:
@@ -241,6 +269,7 @@ Each runner exists for Windows (`.ps1`) and for Linux and macOS (`.sh`) under th
 | `test-classic` | classic `#` file I/O, `PRINT USING`, the REPL | Python |
 | `test-examples` | every program under `examples/` | -- |
 | `test-packages` | the opt-in packages, including SQLite and HTTP/HTTPS against local servers | Python, SQLite and OpenSSL 3 runtimes |
+| `test-games` | the game package, drawn in memory: no window shows | SDL in `bin/` |
 | `test-gui` | the GUI libraries, headless | Linux: a display, or `xvfb`; macOS: you, logged in at its screen |
 | `test` | the console host end to end: flags, packing, the debug protocol | Python; Linux: `xvfb`, `x11-utils`; macOS: as above |
 
@@ -361,6 +390,7 @@ or set `PHOSPHOR_HOST`.
 | `lazbuild.exe not found` (PhosphorIDE) | put Lazarus's `lazbuild` on the `PATH` |
 | a Linux binary that will not start, with no message | `libgtk2.0-0` missing |
 | read-only-file checks failing | running as root |
+| `SKIP` for the games | SDL is not in `bin/`: run `scripts/get-sdl` (step 3) |
 | `SKIP` lines for SQLite or HTTPS | the runtime library is not where the loader looks; see step 1 |
 | timed tests failing at random on a VirtualBox VM | the VM is freezing; use WSL2 or a real machine |
 | the IDE's keyword check fails after a Phosphor pull | expected: Phosphor added built-ins; regenerate, as in step 5 |

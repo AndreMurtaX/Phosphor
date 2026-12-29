@@ -72,7 +72,9 @@ NO_MANIFEST = {
 # that must each name every listed file on a line that is not a comment.
 TEST_RUNNERS = [os.path.join('scripts', 'test.ps1'), os.path.join('scripts', 'test.sh')]
 GUI_RUNNERS = [os.path.join('scripts', 'test-gui.ps1'), os.path.join('scripts', 'test-gui.sh')]
+GAME_RUNNERS = [os.path.join('scripts', 'test-games.ps1'), os.path.join('scripts', 'test-games.sh')]
 FIXED_RUNNERS = {
+    os.path.join('tests', 'games', 'pack'): GAME_RUNNERS,
     os.path.join('tests', 'skeleton'): TEST_RUNNERS,
     os.path.join('tests', 'gui', 'watchdog'): GUI_RUNNERS,
     os.path.join('tests', 'gui', 'ledger'): GUI_RUNNERS,
@@ -80,6 +82,9 @@ FIXED_RUNNERS = {
 }
 
 FIXED = {
+    os.path.join('tests', 'games', 'pack'): (
+        ['packed'],
+        'test-games.{ps1,sh} pack packed.bas with its pictures and run what comes out'),
     os.path.join('tests', 'skeleton'): (
         ['hello'],
         'test.{ps1,sh} run hello.bas by name and byte-compare it with hello.expected'),

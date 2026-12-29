@@ -63,7 +63,7 @@ system; 3.4.0 is the oldest SDL3 that serves. A program with no game never loads
 | `game_save@(g@, file$) → handle` | `g@`, with the last step written as a PNG of the game's own size. Any other ending **raises** |
 | `game_folder$() → text` | where a file name with no folder of its own starts: beside the program, ending in a separator; inside a packed macOS application, its `Resources` |
 | `game_error() → int` | the last mistake: `0` none, `1` a handle, `2` a file that is not there or not allowed, `3` a file that is no picture, font or sound, `4` SDL, `5` no display |
-| `game_errmsg$() → text` | the same in words. A handle of 0 that a failed call answered keeps that call's reason: `sprite_move@(sprite@(g@, "missing.png"), 1, 1)` says that there is no file |
+| `game_errmsg$() → text` | the same in words. A handle of 0 that a failed call answered remembers that a call failed, and giving it to another call leaves the last failure as it is: `sprite_move@(sprite@(g@, "missing.png"), 1, 1)` says that there is no file |
 | `game_clearerror() → int` | the last mistake, and forgets it. Nothing else does |
 
 A colour is a number, as in the [canvas](gui-canvas.md): red + green × 256 + blue × 65536.
@@ -181,8 +181,9 @@ but not during:
 - **`game_step?` is where time passes.** A program that works for a second between two steps
   has a window that is frozen for a second.
 - **A time limit counts what is drawn.** With no graphics card a step takes time by the pixel,
-  eight times as much for one that is turned, and one too long for the limit **raises**,
-  before it draws where the size tells, or while it does.
+  about eight times as much for one that is turned, and so does `game_save@`. When the time
+  of the program is over in the middle of one it **raises** there, after the drawing it was
+  at; a single drawing that would take longer than what is left is not begun.
 - **Under a sandbox** (`--sandbox`) pictures, fonts and sounds are read, and `game_save@` writes, only
   inside its root.
 

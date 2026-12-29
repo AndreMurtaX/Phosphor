@@ -140,6 +140,21 @@ assert_eq(game_error(), 2, "a missing font in the middle: " + game_errmsg$())
 z = game_clearerror()
 b? = sprite_hits?(sprite@(g@, "gametest-none.png"), sprite_move@(s@, sprite_x(s@), sprite_y(s@)))
 assert_eq(game_error(), 2, "a missing picture and one that is there: " + game_errmsg$())
+z = game_clearerror()
+rem A list of sprites, one of them missing, is walked by FOR EACH in most games.
+lost@ = pdim@()
+arr_push@(lost@, sprite@(g@, "missing.png"))
+for each one@ in lost@
+  z = number(sprite_move@(one@, 1, 1))
+next
+assert_eq(game_error(), 2, "a missing picture in a list: " + game_errmsg$())
+z = game_clearerror()
+arr_clear@(lost@)
+arr_push@(lost@, pointer@(0))
+for each one@ in lost@
+  z = number(sprite_move@(one@, 1, 1))
+next
+assert_eq(game_error(), 1, "and a 0 that no call answered: " + game_errmsg$())
 sprite_angle@(sprite_move@(never@, 1, 1), sprite_x(s@))
 assert_true(instr(game_errmsg$(), "sprite_move@: ") = 1, "the inner one: " + game_errmsg$())
 b@ = sprite@(g@, "gametest-none.png")

@@ -1004,8 +1004,6 @@ begin
   end;
 end;
 
-{ How many words follow the executable, and the I-th of them: ParamCount and
-  ParamStr, split by the rule above. }
 { As the disks of Windows and macOS compare names: letter by letter, large and small alike,
   accents too. WideSameText would take "ss" for a sharp s, and they do not. }
 function SameName(const A, B: String): Boolean;
@@ -1013,6 +1011,8 @@ begin
   Result := WideUpperCase(UTF8Decode(A)) = WideUpperCase(UTF8Decode(B));
 end;
 
+{ How many words follow the executable, and the I-th of them: ParamCount and
+  ParamStr, split by the rule above. }
 function ArgCount: Integer;
 begin
   ReadArgv();

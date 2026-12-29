@@ -23,5 +23,6 @@ jewels|compile
 garden|compile
 factory|compile
 swarm|compile
+sparks|compile
 island|compile
 taskbar|compile

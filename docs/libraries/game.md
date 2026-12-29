@@ -345,6 +345,8 @@ endwhile
 game_close@(g@)
 ```
 
+More to copy is in `examples/sparks.bas`: fireworks, a fire with its smoke, snow and a fountain.
+
 ## Keys, mouse and pads
 
 They are what they were at the last `game_step?`. `down` is held; `hit` went down since the

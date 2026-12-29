@@ -188,10 +188,11 @@ ceiling unless a host that embeds Phosphor sets one (see
   program, with the execution ceilings a host can set.
 - [try-it.md](try-it.md) -- what is new, tried by hand in a few minutes.
 - [game-tutorial.md](game-tutorial.md) -- a small game, step by step.
+- [gallery.md](gallery.md) -- every example with its picture, its keys and something to change.
 - `examples/` in the archive -- runnable programs, `inventory.bas` for records and lists
-  among them, and eleven windowed ones that wait for you to close them: `gui_demo.bas`;
+  among them, and twelve windowed ones that wait for you to close them: `gui_demo.bas`;
   `taskbar.bas`; `sales_chart.bas`, a chart that is saved as a PNG too; `stars.bas` and
-  `cave.bas`, two small games; `jewels.bas`, `garden.bas`, `factory.bas`, `swarm.bas` and `island.bas`,
+  `cave.bas`, two small games; `sparks.bas`, fireworks, fire, snow and water; `jewels.bas`, `garden.bas`, `factory.bas`, `swarm.bas` and `island.bas`,
   five larger ones; and `contact_manager.bas`, a
   whole application -- suppliers, customers, their contacts and the history of
   what was said to them, in SQLite, behind a login. Run it with

@@ -11,11 +11,15 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   adventure whose story is a text too
   ([docs/try-it.md](docs/try-it.md#five-games)). `stars.bas` is no longer the same game
   every time it is run.
+- **A gallery of the examples** ([docs/gallery.md](docs/gallery.md)): the picture of each, what it
+  teaches, its keys, and something to change in it. A gate keeps it true.
 - **Particles in 2D games**: fire, smoke, sparks, rain and snow. `particles@` makes a source of dots
   or of a picture, `particles_burst@` throws many at once and `particles_flow@` lets them come
   ([docs/libraries/game.md](docs/libraries/game.md#particles)). A record type can no longer be
   called `particles`, nor by the name of one of the functions that end in `@`, as `particles_move` or
   `particles_free`.
+  `examples/sparks.bas` has four scenes to copy ([docs/try-it.md](docs/try-it.md#fire-snow-and-water)),
+  `examples/swarm.bas` uses them, and [the tutorial](docs/game-tutorial.md#7-fire-and-sparks) has a chapter.
 - **Light and depth in 2D games.** `sprite_camera@` and `tilemap_camera@` say how much of the
   camera's way a sprite or a map goes, so that a sky is far and a score stays in the window;
   maps repeat without end (`tilemap_repeat@`), stand among the sprites (`tilemap_layer@`) and

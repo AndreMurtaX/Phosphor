@@ -241,6 +241,39 @@ The two maps have no layer, so they are behind every sprite, and the one made fi
 other. `examples/swarm.bas` makes its sky this way, and `examples/island.bas` its evening,
 its sea and the light of its lighthouse.
 
+## 7. Fire and sparks
+
+A flame behind the ship and a burst when something is hit are many small dots, and one source makes
+them all. Here the arrows fly, a flame comes out of the tail, and SPACE throws sparks:
+
+```basic
+g@ = game_open@("Fire", 320, 240)
+flame@ = particles_blend@(particles@(g@), "light")
+particles_angle@(flame@, 90, 30)                          : rem down, and 30 degrees wide
+particles_speed@(particles_life@(flame@, 0.2, 0.5), 40, 90)
+particles_scale@(particles_tint@(flame@, 65535, 255), 1, 0.2)   : rem yellow and large, then red and small
+particles_flow@(flame@, 80)                               : rem so many a second
+sparks@ = particles_scale@(particles_pull@(particles@(g@), 0, 150), 0.4, 0.1)   : rem they fall
+ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 120)
+
+while game_step?(g@)
+  dt = game_delta(g@)
+  if key_down?("left") then sprite_moveby@(ship@, -200 * dt, 0)
+  if key_down?("right") then sprite_moveby@(ship@, 200 * dt, 0)
+  particles_move@(flame@, sprite_x(ship@), sprite_y(ship@) + 12)
+  if key_hit?("space") then
+    particles_move@(sparks@, sprite_x(ship@), sprite_y(ship@) - 30)
+    particles_burst@(sparks@, 50)
+  endif
+endwhile
+game_close@(g@)
+```
+
+Fly, and the flame bends: what has left the ship goes its own way. The ship was made last, so it is
+in front of both. `examples/sparks.bas` has fireworks, a fire with its smoke, snow and a fountain, each
+in a routine to copy, and `examples/swarm.bas` throws the sparks of every blow from one source. Every
+number is explained in [particles](libraries/game.md#particles).
+
 ## Give it to somebody
 
 ```

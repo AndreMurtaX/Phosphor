@@ -41,9 +41,6 @@ rem come, and missed how many went by.
 type wave
   second, kind$, many, gap, home, left, missed
 endtype
-type spark
-  x, y, vx, vy, life, tint
-endtype
 
 g@ = game_open@("Swarm", WIDE, HIGH)
 if not ishandle?(g@) then
@@ -101,7 +98,11 @@ shots@ = pdim@()                             : rem of the ship
 spits@ = pdim@()                             : rem of the others
 prizes@ = pdim@()
 booms@ = pdim@()                             : rem sprites that play once and go
-sparks@ = pdim@()
+rem Sparks: one source throws those of every blow, wherever it is.
+sparks@ = particles_layer@(particles_camera@(particles@(g@), 0, 0), 3)
+particles_blend@(sparks@, "light")
+particles_speed@(particles_life@(sparks@, 0.2, 0.6), 30, 140)
+particles_scale@(sparks@, 0.5, 0.15)
 best = 0
 randomize()                                  : rem or every game would be the same one
 begin_game()
@@ -112,6 +113,7 @@ while game_step?(g@)
   if key_hit?("p") then
     waiting? = not waiting?
     music_pause@(g@, waiting?)
+    particles_pause@(sparks@, waiting?)
   endif
   if not waiting? then
     read_keys()
@@ -274,7 +276,7 @@ endsub
 rem --- one step ---
 sub play(dt)
   move_sky(dt)
-  move_sparks(dt)
+  flash = max(0, flash - dt)
   if mode$ = "over" or mode$ = "won" then
     rest -= dt
     if rest <= 0 and again? then begin_game()
@@ -679,32 +681,9 @@ sub blast(x, y, size)
   arr_push@(booms@, sprite_scale@(sprite_play@(sprite_layer@(copy@(boom@, x, y), 1), 1, 6, 16, false), size))
 endsub
 
-sub burst(x, y, many, tint) local i, s@, angle, speed
-  for i = 1 to many
-    angle = rnd() * 6.283
-    speed = 30 + rnd(110)
-    s@ = spark@()
-    s@.x = x
-    s@.y = y
-    s@.vx = cos(angle) * speed
-    s@.vy = sin(angle) * speed
-    s@.life = 0.2 + rnd() * 0.4
-    s@.tint = tint
-    arr_push@(sparks@, s@)
-  next
-endsub
-
-sub move_sparks(dt) local s@
-  for each s@ in sparks@
-    s@.life -= dt
-    s@.x += s@.vx * dt
-    s@.y += s@.vy * dt
-    if s@.life <= 0 then
-      arr_removeitem@(sparks@, s@)
-      record_free(s@)
-    endif
-  next
-  flash = max(0, flash - dt)
+sub burst(x, y, many, tint)
+  particles_tint@(particles_move@(sparks@, x, y), tint, tint)
+  particles_burst@(sparks@, many)
 endsub
 
 rem Where a sound is heard: -60 at the left edge of the window, 60 at the
@@ -714,12 +693,9 @@ function side_of(x)
 endfunction
 
 rem --- what is written over the game ---
-sub show() local s@, i, x, y
+sub show() local i, x, y
   x = sprite_x(ship@)
   y = sprite_y(ship@)
-  for each s@ in sparks@
-    draw_fillrect@(g@, int(s@.x), int(s@.y), 2, 2, s@.tint)
-  next
   if sprite_visible?(ship@) then
     rem A ship that nothing hurts blinks.
     if int(safe * 12) mod 2 = 1 then sprite_opacity@(ship@, 90) else sprite_opacity@(ship@, 255)
@@ -740,7 +716,7 @@ sub show() local s@, i, x, y
   endif
   if speed? then
     draw_text@(g@, 4, HIGH - 22, str$(int(game_fps(g@))) + " STEPS A SECOND", BLUE)
-    i = ubound(enemies@, 1) + ubound(shots@, 1) + ubound(spits@, 1) + ubound(sparks@, 1)
+    i = ubound(enemies@, 1) + ubound(shots@, 1) + ubound(spits@, 1) + particles_count(sparks@)
     draw_text@(g@, 4, HIGH - 11, str$(i) + " THINGS", BLUE)
   endif
 

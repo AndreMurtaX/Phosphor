@@ -1,6 +1,6 @@
 # Light and depth in 2D games — design
 
-Status: **proposed on 2026-12-29, waiting for the owner.** It continues
+Status: **accepted by the owner on 2026-12-29**, with one remark, under Non-goals; being built. It continues
 [charts, images and 2D games](2026-12-28-charts-and-games-design.md); what that one decided
 holds here.
 
@@ -22,7 +22,9 @@ The ideas were compared with what other BASICs for games offer, RCBasic, NaaLaa 
 among them. No name, code or picture is taken from any.
 
 **Non-goals.** 3D, shaders, effects over the whole picture, physics with joints and forces, a level
-editor (Tiled does it, and we read its CSV), video, phones, the web.
+editor (Tiled does it, and we read its CSV), video, the web. The owner's remark: these may be
+considered when their time comes, but **phones are out of this project for good**; that would be
+another product.
 
 **Anti-goals.** A program that has to know what a blend equation is. An existing game that draws
 one pixel differently.

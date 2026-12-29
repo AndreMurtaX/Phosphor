@@ -99,6 +99,55 @@ assert_true(sprite_playing?(s@), "a loop does not end")
 sprite_stop@(s@)
 assert_false(sprite_playing?(s@), "until it is stopped")
 
+rem One that plays once begins again when it is asked after its end.
+sprite_play@(s@, 2, 4, 1000, false)
+ok? = game_step?(g@)
+assert_int(sprite_frame(s@), 4, "at its end")
+sprite_play@(s@, 2, 4, 1000, false)
+assert_int(sprite_frame(s@), 2, "and at its beginning")
+
+rem 60 images a second are one for each step, and not one more or less.
+sprite_play@(s@, 1, 4, 60, true)
+n = 0
+for i = 1 to 60
+  was = sprite_frame(s@)
+  ok? = game_step?(g@)
+  if game_delta(g@) < 0.0168 and sprite_frame(s@) = was then n = n + 1
+next
+assert_int(n, 0, "no image stays for two steps")
+
+rem Edges that only touch, turned by whole quarters: the squares are where they were.
+rem s1 reaches from 45 to 55 across, s2 from 55 to 65.
+test_picture(a$, sq$())
+s1@ = sprite_move@(sprite@(g@, a$), 50, 50)
+s2@ = sprite_copy@(s1@)
+for angle = -720 to 720 step 90
+  sprite_angle@(s1@, angle)
+  sprite_angle@(s2@, angle)
+  n = 0
+  for y = -9 to 9
+    sprite_move@(s2@, 60, 50 + y)
+    if sprite_hits?(s1@, s2@) then n = n + 1
+    sprite_move@(s2@, 59.99, 50 + y)
+    if not sprite_hits?(s1@, s2@) then n = n + 1
+  next
+  assert_int(n, 0, "side by side, turned by " + str$(angle))
+next
+rem At 45 degrees the half diagonal is 7.0711: corners meet at 14.1421 and sides at 10.
+sprite_angle@(s1@, 45)
+sprite_angle@(s2@, 45)
+d = 10 * sqr(0.5)
+sprite_move@(s2@, 50 + d, 50 + d)
+assert_false(sprite_hits?(s1@, s2@), "side to side, both at 45")
+sprite_move@(s2@, 50 + d - 0.001, 50 + d - 0.001)
+assert_true(sprite_hits?(s1@, s2@), "and a thousandth in")
+sprite_hitcircle@(s1@, 5)
+sprite_hitcircle@(s2@, 5)
+sprite_move@(s2@, 56, 58)
+assert_false(sprite_hits?(s1@, s2@), "circles 6 and 8 away are 10 away")
+sprite_free@(s1@)
+sprite_free@(s2@)
+
 rem Many come and go; the ones that stay keep their order.
 k@ = pdim@(200)
 for i = 1 to 200
@@ -113,8 +162,41 @@ assert_true(sprite_firsthit@(a@, "k196") = k@[196], "k196 stayed")
 assert_false(ishandle?(sprite_firsthit@(a@, "k8")), "k8 went")
 game_close@(g@)
 assert_false(ishandle?(k@[7]), "all gone with the game")
+
+rem Closing takes time by the sprite: 100,000 took 3 s when each looked for its place.
+g@ = game_open@("many", 100, 80)
+s@ = sprite@(g@, a$)
+for i = 1 to 100000
+  sprite_copy@(s@)
+next
+t = gettime()
+game_close@(g@)
+t = (gettime() - t) * 86400
+assert_true(t < 1, "100,000 sprites close in less than a second: " + str$(t))
+
+rem What a step draws with no card is counted before it is drawn, by its size. Ten of
+rem 16,380 by 16,380, turned, are 48 s of work, and this runner allows 20.
+g@ = game_open@("large", 100, 80)
+s@ = sprite_move@(sprite@(g@, a$), 50, 40)
+sprite_angle@(sprite_scale@(s@, 1638), 30)
+for i = 1 to 9
+  sprite_copy@(s@)
+next
+on error goto fault
+m$ = ""
+ok? = game_step?(g@)
+on error goto 0
+assert_true(instr(m$, "game_step?: ") = 1, "too much is refused: " + m$)
+game_close@(g@)
 kill(a$)
 end
+function sq$() local i, t$
+  t$ = ""
+  for i = 1 to 10
+    t$ = t$ + "rrrrrrrrrr" + chr$(10)
+  next
+  return t$
+endfunction
 fault:
 m$ = errmsg$()
 resume next

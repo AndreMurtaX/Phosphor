@@ -1525,6 +1525,22 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · the games, judged** (stage 3, round 1: eight serious findings, seven causes).
+  **Sweep the boundary, not only the inside.** Collisions had been compared with 4,000 random
+  pairs, and random pairs never just touch: turned by 180 degrees, the sine of pi put squares
+  side by side in each other. The answer at the edge is a cell of the grid of its own.
+  **A price per thing is wrong when the thing has a size.** Every sprite was charged the same,
+  and ten of 16,380 pixels a side ran 48 s under a limit of 20. A limit is tested with the
+  largest things the page allows, not with many small ones.
+  **An error a caller nests over is lost.** `sprite_move@(sprite@(g@, file$), x, y)` is what the
+  page teaches, and the outer call's "this is not a sprite" hid the missing file. A handle of 0
+  is the answer of a call that has already said why.
+  **A test may be stopped before what it names.** `draw_line@(g@, 0, 0, sqr(-1), ...)` was to
+  show that not-a-number is refused; `sqr` raised, and any message passed. No function of BASIC
+  lets such a number out, so the case does not exist and the assertion went. Compare the message.
+  **Not every finding asks for code.** An animation that plays once and is asked again starts
+  over, which a program wants of a blow at each key; the sentence that promised otherwise went.
+
 - **2026-12-28 · 2D games over SDL3** (stage 3 of the graphics design).
   **A library that finds no display may pretend.** SDL falls back to a driver that draws
   nowhere, so `game_open@` answered a game on a machine with no screen. It is refused

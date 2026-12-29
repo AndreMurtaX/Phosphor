@@ -1099,7 +1099,7 @@ server the request is empty and the response goes nowhere. See
 | `web_redirect(url$) → num` | `303` to `url$` |
 | `web_file(path$) → num` | send a file; its size, or `-1` |
 
-## Game — 2D games (67 names / 73 registry entries)
+## Game — 2D games (67 names / 75 registry entries)
 
 A window drawn by the graphics card, sprites, keys, mouse and pads, over SDL3. Not in
 `phosphor serve`. See [libraries/game.md](libraries/game.md), where each is described in full.

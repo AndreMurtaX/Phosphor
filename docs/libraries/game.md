@@ -61,7 +61,7 @@ system; 3.4.0 is the oldest SDL3 that serves. A program with no game never loads
 | `game_save@(g@, file$) → handle` | `g@`, with the last step written as a PNG of the game's own size. Any other ending **raises** |
 | `game_folder$() → text` | where a file name with no folder of its own starts: beside the program, ending in a separator; inside a packed macOS application, its `Resources` |
 | `game_error() → int` | the last mistake: `0` none, `1` a handle, `2` a file that is not there or not allowed, `3` a file that is no picture or font, `4` SDL, `5` no display |
-| `game_errmsg$() → text` | the same in words |
+| `game_errmsg$() → text` | the same in words. Of calls written one inside another it is the first that failed: `sprite_move@(sprite@(g@, "missing.png"), 1, 1)` says that there is no file |
 | `game_clearerror() → int` | the last mistake, and forgets it. Nothing else does |
 
 A colour is a number, as in the [canvas](gui-canvas.md): red + green × 256 + blue × 65536.
@@ -105,7 +105,7 @@ numbered from 1, left to right and then down.
 | `sprite_frames@(s@, width, height) → handle` | showing the first of the images of that size. One larger than the picture **raises** |
 | `sprite_frame@(s@, n) → handle` | showing that one, and still |
 | `sprite_frame(s@) → int` | which it shows |
-| `sprite_play@(s@, first, last, fps, again) → handle` | going from `first` to `last` (which may be before it), `fps` a second, for ever or once. Asked again for what it is doing, it goes on: a program may say it at every step |
+| `sprite_play@(s@, first, last, fps, again) → handle` | going from `first` to `last` (which may be before it), `fps` a second, for ever or once. Asked again while it plays, it goes on, so a program may say it at every step of a walk. One that plays once begins again if it is asked after its end: ask when it is to begin |
 | `sprite_stop@(s@) → handle` | still, where it is |
 | `sprite_playing?(s@) → bool` | whether it moves; `false` once one that plays once is over |
 
@@ -158,23 +158,27 @@ step before, and is true for one step however long it is held.
 
 ```text
 phosphor compile game.bas game.pbc
-phosphor pack --no-console --assets art game.pbc Game.exe
+phosphor pack --no-console --assets art game.pbc out/Game.exe
 ```
 
 `--assets` copies a folder beside the program, under its own name, so `"art/ship.png"` is
 found as it is written; it may be given more than once. The files of SDL go too, when the
-program calls anything of this page. On Windows and Linux that makes a folder to hand
-over whole. On macOS, `pack … Game.app` puts everything inside the application and signs it.
+program calls anything of this page. On Windows and Linux the folder `out` is then what to
+hand over, whole. On macOS, `pack … Game.app` puts everything inside the application and signs it.
 
 Files are read from where they are: nobody has to be in the right folder for them to be
 found. A game can have [charts, windows and boxes](../gui-components.md) before and after,
 but not during:
 
 - **A game is not a form.** A game does not open while a form is shown, and while it is open
-  showing one **raises**, `app_run` too, and a `timer@` does not tick. Message boxes and file
+  showing one **raises**, `app_run` too, and a `timer@` does not tick. `game_step?` **raises**
+  inside an event of a form: a button may note that the game is to be played, and the program
+  plays it when the form is closed. Message boxes and file
   dialogs are fine.
 - **`game_step?` is where time passes.** A program that works for a second between two steps
   has a window that is frozen for a second.
+- **A time limit counts what is drawn.** With no graphics card a step takes time by the pixel,
+  eight times as much for one that is turned, and one too long for the limit **raises**.
 - **Under a sandbox** (`--sandbox`) pictures and fonts are read, and `game_save@` writes, only
   inside its root.
 

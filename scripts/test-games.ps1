@@ -94,6 +94,16 @@ if (-not $prove) {
         Get-Content $err | ForEach-Object { Write-Host "    $_" }
         $allOk = $false
     }
+    New-Item -ItemType Directory -Force (Join-Path $away 'other\art') | Out-Null
+    cmd /c "`"$ph`" pack --assets tests/games/pack/art --assets `"$away\other\art`" `"$away\g.pbc`" `"$away\two.exe`" > `"$out`" 2> `"$err`" < NUL"
+    $code = $LASTEXITCODE
+    if ($code -eq 2 -and [System.IO.File]::ReadAllText($err).Contains('are called "art"') -and
+        -not (Test-Path (Join-Path $away 'two.exe'))) {
+        Write-Host 'PASS  pack: two folders of one name are refused' -ForegroundColor Green
+    } else {
+        Write-Host "FAIL  pack: two folders of one name (exit $code)" -ForegroundColor Red
+        $allOk = $false
+    }
 }
 
 Write-Host ''

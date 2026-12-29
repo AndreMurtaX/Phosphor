@@ -125,6 +125,7 @@ var
 
   SDL_CreateRenderer: function(w: PSdlWindow; name: PAnsiChar): PSdlRenderer; cdecl;
   SDL_DestroyRenderer: procedure(r: PSdlRenderer); cdecl;
+  SDL_GetRenderOutputSize: function(r: PSdlRenderer; w, h: PLongInt): Boolean; cdecl;
   SDL_GetRendererName: function(r: PSdlRenderer): PAnsiChar; cdecl;
   SDL_SetRenderVSync: function(r: PSdlRenderer; vsync: LongInt): Boolean; cdecl;
   SDL_SetRenderLogicalPresentation: function(r: PSdlRenderer; w, h, mode: LongInt): Boolean; cdecl;
@@ -312,6 +313,7 @@ begin
   Need(Pointer(SDL_GetCurrentDisplayMode), 'GetCurrentDisplayMode');
   Need(Pointer(SDL_CreateRenderer), 'CreateRenderer');
   Need(Pointer(SDL_DestroyRenderer), 'DestroyRenderer');
+  Need(Pointer(SDL_GetRenderOutputSize), 'GetRenderOutputSize');
   Need(Pointer(SDL_GetRendererName), 'GetRendererName');
   Need(Pointer(SDL_SetRenderVSync), 'SetRenderVSync');
   Need(Pointer(SDL_SetRenderLogicalPresentation), 'SetRenderLogicalPresentation');

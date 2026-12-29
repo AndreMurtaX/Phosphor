@@ -6192,7 +6192,7 @@ var
   packFlags: LongWord;
   packAssets: TStringList;
   wantFolder: Boolean;
-  packArgs: Integer;
+  packArgs, assetAt: Integer;
   payload: TBytesStream;
   embFlags: LongWord;
   embState: TEmbeddedState;
@@ -6537,6 +6537,13 @@ begin
           Writeln(StdErr, 'phosphor: pack: --assets wants a folder with a name, such as --assets art');
           Halt(2);
         end;
+        for assetAt := 0 to packAssets.Count - 1 do
+          if SameText(ExtractFileName(packAssets[assetAt]), ExtractFileName(arg)) then
+          begin
+            Writeln(StdErr, 'phosphor: pack: two folders given to --assets are called "',
+                    ExtractFileName(arg), '", and one would take the place of the other');
+            Halt(2);
+          end;
         packAssets.Add(arg);
       end
       else

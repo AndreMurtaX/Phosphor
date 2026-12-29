@@ -23,7 +23,8 @@
 - **2D games**: `game_open@`, `sprite@` and what goes with them (turning, scaling,
   transparency, layers, animation, who touches whom), text in any font, keyboard, mouse
   and game controllers, drawn by the graphics card through SDL3
-  ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game.
+  ([docs/libraries/game.md](docs/libraries/game.md)). `examples/stars.bas` is a game. A record
+  type can no longer be called `sprite` or `font`, whose `sprite@` and `font@` it would hide.
 - **`phosphor pack --assets <folder>`** sends a folder along with the program, and a
   packed game takes the SDL libraries it needs. On macOS both go inside the application.
 - **Pictures**: `bitmap_load@` (PNG, JPEG, BMP, GIF), `bitmap_save@`, transparency, and

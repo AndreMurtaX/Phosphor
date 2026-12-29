@@ -77,6 +77,13 @@ if [ "$runner_prove" -eq 0 ]; then
   }
   mkdir "$away/one"
   packed_case "a game goes with its pictures and SDL" one/game one/game
+  mkdir -p "$away/other/art"
+  "$bin/phosphor" pack --assets tests/games/pack/art --assets "$away/other/art" "$away/g.pbc" "$away/two" \
+    > "$out" 2> "$err" < /dev/null
+  code=$?
+  if [ "$code" -eq 2 ] && grep -q 'are called "art"' "$err" && [ ! -e "$away/two" ]; then
+    echo "PASS  pack: two folders of one name are refused"
+  else echo "FAIL  pack: two folders of one name (exit $code)"; cat "$err"; allok=1; fi
   if [ "$os" = darwin ]; then
     packed_case "and inside an application" Packed.app Packed.app/Contents/MacOS/Packed
     if codesign --verify --deep --strict "$away/Packed.app" 2> "$err"; then

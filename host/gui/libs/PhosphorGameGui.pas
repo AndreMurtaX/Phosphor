@@ -43,6 +43,16 @@ begin
   {$ifdef darwin} MacActivate(); {$endif}
 end;
 
+{ A handler that runs a game keeps the event it answers from ever ending. }
+function MayStep(out E: TPhosphorError): Boolean;
+begin
+  E := NoError();
+  Result := not GuiInDispatch();
+  if not Result then
+    E := MakeError(peRuntime, 'game_step?: this is inside an event of a form or a timer; ' +
+                   'let it end, and run the game from the program itself');
+end;
+
 { The bridge of control_set@ asks before it writes a property by name. }
 function MaySet(AObject: TObject; const AName: String; AValue: Int64; out E: TPhosphorError): Boolean;
 begin
@@ -84,6 +94,7 @@ end;
 
 initialization
   GameMayOpen := @MayOpen;
+  GameMayStep := @MayStep;
   GuiScreenTaken := @GameIsOpen;
   GuiAddPropGate(@MaySet);
 

@@ -66,9 +66,10 @@ function GuiSurfaceCanvas(AId: Int64; out C: TCanvas): Boolean;
 function IsGifFile(const APath: String): Boolean;
 { The picture in a file the sandbox lets this program read, as a bitmap that belongs to
   the caller and is on the ledger, for AWhat. nil is gui_error() ANoFile or ADamaged,
-  or E when it is too large. GuiCredit it before freeing it. }
+  or E when it is too large. GuiCredit it before freeing it. AToKeep is False when only
+  its Source outlives the call: that is one surface, with transparency too. }
 function BitmapOfFile(const AWhat, APath: String; ANoFile, ADamaged: Integer;
-                      out E: TPhosphorError): TPhosphorBitmap;
+                      AToKeep: Boolean; out E: TPhosphorError): TPhosphorBitmap;
 
 procedure RegisterBitmapFuncs(Reg: TPhosphorRegistry);
 
@@ -90,17 +91,19 @@ type
   {$endif}
   PPixel = ^TPixel;
 
-function NewImage(AW, AH: Integer): TLazIntfImage;
-var
-  d: TRawImageDescription;
+function Layout(AW, AH: Integer): TRawImageDescription;
 begin
   {$ifdef DARWIN}
-  d.Init_BPP32_R8G8B8A8_BIO_TTB(AW, AH);
+  Result.Init_BPP32_R8G8B8A8_BIO_TTB(AW, AH);
   {$else}
-  d.Init_BPP32_B8G8R8A8_BIO_TTB(AW, AH);
+  Result.Init_BPP32_B8G8R8A8_BIO_TTB(AW, AH);
   {$endif}
+end;
+
+function NewImage(AW, AH: Integer): TLazIntfImage;
+begin
   Result := TLazIntfImage.Create(0, 0);
-  Result.DataDescription := d;
+  Result.DataDescription := Layout(AW, AH);
 end;
 
 function RowOf(AImg: TLazIntfImage; Y: Integer): PPixel;
@@ -365,7 +368,8 @@ const
 
 type
   { The question a decoder asks once it knows the size, and before it takes the memory:
-    the pixels as decoded, the bitmap, and the copy that shows its opacity. }
+    is there room for the bitmap? The pixels as decoded are there beside it for a moment,
+    and are not counted, as they are not for the files the widgetset reads. }
   TRoomFor = class
     What: String;
     Bitmap: TPhosphorBitmap;
@@ -374,38 +378,37 @@ type
   end;
 
 procedure TRoomFor.Ask(AWidth, AHeight: Int64);
-var
-  bytes: Int64;
 begin
-  bytes := GuiSurfaceBytes(AWidth, AHeight);
-  if bytes < High(Int64) div 3 then bytes := bytes * 3 else bytes := High(Int64);
-  if not GuiChargeSet(Bitmap, Format('%s %d x %d', [What, AWidth, AHeight]), bytes, E) then
+  if not GuiChargeSet(Bitmap, Format('%s %d x %d', [What, AWidth, AHeight]),
+                      GuiSurfaceBytes(AWidth, AHeight), E) then
     raise EPictureRefused.Create(E.Message);
   if not BudgetLinearOk(What, AWidth * AHeight, MILLI_PER_PIXEL, E) then
     raise EPictureRefused.Create(E.Message);
 end;
 
+{ APicture's pixels as an image, and in the same memory: it has to outlive the image. }
 function ImageOf(APicture: TPicturePixels): TLazIntfImage;
 var
-  x, y: Integer;
+  i: Int64;
   p: PPixel;
-  q: PByte;
+  q: array[0..3] of Byte;
+  raw: TRawImage;
 begin
-  Result := NewImage(APicture.Width, APicture.Height);
-  q := @APicture.Data[0];
-  for y := 0 to Result.Height - 1 do
+  p := @APicture.Data[0];
+  for i := 1 to Int64(APicture.Width) * APicture.Height do
   begin
-    p := RowOf(Result, y);
-    for x := 0 to Result.Width - 1 do
-    begin
-      p^.R := q[0];
-      p^.G := q[1];
-      p^.B := q[2];
-      p^.A := q[3];
-      Inc(p);
-      Inc(q, 4);
-    end;
+    Move(p^, q, 4);
+    p^.R := q[0];
+    p^.G := q[1];
+    p^.B := q[2];
+    p^.A := q[3];
+    Inc(p);
   end;
+  raw.Init();
+  raw.Description := Layout(APicture.Width, APicture.Height);
+  raw.Data := @APicture.Data[0];
+  raw.DataSize := Length(APicture.Data);
+  Result := TLazIntfImage.Create(raw, False);
 end;
 
 function BytesOfFile(const APath: String; out ABytes: RawByteString): Boolean;
@@ -450,7 +453,7 @@ begin
 end;
 
 function BitmapOfFile(const AWhat, APath: String; ANoFile, ADamaged: Integer;
-                      out E: TPhosphorError): TPhosphorBitmap;
+                      AToKeep: Boolean; out E: TPhosphorError): TPhosphorBitmap;
 var
   bytes: RawByteString;
   room: TRoomFor;
@@ -489,14 +492,23 @@ begin
     if pic = nil then begin GGuiError := ADamaged; Exit; end;
     bytes := '';
     img := ImageOf(pic);
-    FreeAndNil(pic);
-    { What the system refuses from here on is not the file's fault, and is raised. }
-    Result.Split(img);
-    // Downward from what was reserved, so it cannot be refused.
-    done := GuiChargeSet(Result, AWhat, Cost(Result.Width, Result.Height, Result.HasAlpha()), E);
+    { What the system refuses from here on is not the file's fault. }
+    try
+      Result.Split(img);
+    except
+      on X: Exception do
+      begin
+        E := MakeError(peRuntime, AWhat + ': the system has no room for one more picture ' +
+                       '(control_free@ gives back one that is no longer needed)');
+        Exit;
+      end;
+    end;
+    done := not (AToKeep and Result.HasAlpha()) or
+      GuiChargeSet(Result, SizeText(Result.Width, Result.Height),
+                   Cost(Result.Width, Result.Height, True), E);
   finally
-    pic.Free;
     img.Free;
+    pic.Free;
     room.Free;
     if not done then begin GuiCredit(Result); FreeAndNil(Result); end;
   end;
@@ -507,7 +519,7 @@ var
   b: TPhosphorBitmap;
 begin
   Result := ValHandle(0);
-  b := BitmapOfFile('bitmap', A[0].Str, ERR_FILE_NOT_FOUND, ERR_FILE_FAILED, E);
+  b := BitmapOfFile('bitmap', A[0].Str, ERR_FILE_NOT_FOUND, ERR_FILE_FAILED, True, E);
   if b <> nil then Result := ValHandle(GuiRegister(b, True));
 end;
 

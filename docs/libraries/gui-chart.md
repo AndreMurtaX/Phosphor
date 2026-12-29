@@ -27,7 +27,7 @@ drawing.
 | `chart_axistitles@(c@, x$, y$) → handle` | `c@`, with a title along each axis; `""` removes one |
 | `chart_series@(c@, kind$, title$) → handle` | a new series of `c@`: `"line"`, `"bar"`, `"area"`, `"scatter"` or `"pie"`, in any case. Any other kind **raises** a catchable error. `title$` is its name in the legend. One chart may mix kinds; a `"line"` of one point is drawn as a point. The series belongs to the chart and goes with it; `control_free` removes one |
 | `series_add@(s@, x, y) → handle` | `s@`, with one more point. In a pie `y` is the size of the slice and `x` is not used. A number beyond 1e100, or a negative slice, **raises**; one nearer 0 than 1e-100 is 0 |
-| `series_addlabel@(s@, x, y, label$) → handle` | the same, with a name. The axis shows the names in place of the numbers, those of the first series of the chart that has any, and leaves out a name that would touch the one before; a pie shows them beside the slices |
+| `series_addlabel@(s@, x, y, label$) → handle` | the same, with a name. The axis shows the names in place of the numbers, those of the first series of the chart that has any, and leaves out a name that would touch the one before; a pie shows them beside the slices, by the same rule, and none beside a slice of 0. A long one may reach over the slices: short names, or the legend, which has them all |
 | `series_color@(s@, color) → handle` | `s@`, in that colour. In a pie, the colour of the slices added **after** it |
 | `series_clear@(s@) → handle` | `s@`, with no points |
 | `series_count(s@) → num` | how many points it has |
@@ -67,7 +67,8 @@ window and the PNG.
   Brazilian system. Fonts are the system's too, and a drawn chart is not byte for byte
   the same on two systems.
 - **Many points are no trouble**: of those that fall on one column of pixels a line and an
-  area draw what can be seen, so 20,000 points of noise are drawn in under a second.
+  area draw what can be seen, so 20,000 points of noise are drawn in under a second. So
+  are 20,000 whose `x` goes back and forth, a track or an orbit.
 - **`control_set@` reaches the chart's own simple properties**, `BackColor` or `AxisVisible`
   for instance. What TAChart keeps inside its axes, its legend and its series is out of
   its reach ([gui-control](gui-control.md)).

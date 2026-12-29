@@ -246,6 +246,66 @@ endsub
 many("line")
 many("area")
 
+rem An orbit: neighbours on different columns, so nothing can be left out. The time has to
+rem grow with the points: at the square of them, these are ten seconds and more.
+sub orbit(kind$) local c@, a@, i, start
+  c@ = chart@(f@)
+  a@ = chart_series@(c@, kind$, "a")
+  for i = 1 to 20000
+    series_add@(a@, cos(i / 5) * 100, sin(i / 3.3) * 100)
+  next
+  start = gettime()
+  chart_draw@(c@, b@)
+  assert_true((gettime() - start) * 86400 < 5, kind$ + ": an orbit in seconds")
+endsub
+orbit("line")
+orbit("area")
+
+rem ---- thin bars ----
+rem Of two equal series, whatever the number of bars, neither covers the other.
+sub thin(n) local c@, u@, v@, i, x, blues, oranges, whites
+  c@ = chart@(f@)
+  u@ = chart_series@(c@, "bar", "u")
+  v@ = chart_series@(c@, "bar", "v")
+  for i = 1 to n
+    series_add@(u@, i, 5)
+    series_add@(v@, i, 5)
+  next
+  chart_draw@(c@, b@)
+  blues = 0
+  oranges = 0
+  whites = 0
+  for x = 30 to 399
+    if bitmap_pixel(b@, x, 145) = blue then blues += 1
+    if bitmap_pixel(b@, x, 145) = orange then oranges += 1
+    if bitmap_pixel(b@, x, 145) = white then whites += 1
+  next
+  assert_eq(blues, oranges, str$(n) + " pairs: one width")
+  assert_true(blues >= n and whites >= n / 2, str$(n) + " pairs: bars, and room between")
+endsub
+thin(40)
+thin(60)
+thin(100)
+
+rem ---- bars that no Single holds ----
+sub half(v) local c@, s@, y, one, two
+  c@ = chart@(f@)
+  s@ = series_add@(series_add@(chart_series@(c@, "bar", "a"), 1, v / 2), 2, v)
+  chart_draw@(c@, b@)
+  one = 0
+  two = 0
+  for y = 0 to 299
+    if bitmap_pixel(b@, 140, y) = blue then one += 1
+    if bitmap_pixel(b@, 310, y) = blue then two += 1
+  next
+  assert_true(abs(two - one * 2) < 4 and one > 80, str$(v) + ": half is half as high")
+endsub
+half(5)
+half(1e39)
+half(1e99)
+half(1e-60)
+half(-1e50)
+
 rem ---- numbers next to nothing ----
 c@ = chart@(f@)
 a@ = chart_series@(c@, "line", "a")

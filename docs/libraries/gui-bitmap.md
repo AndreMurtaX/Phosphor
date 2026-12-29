@@ -56,5 +56,6 @@ one it will be seen on.
   or a JPEG cut short. A BMP of 32 bits is opaque unless its header says that the fourth
   byte is opacity.
 - **Cost.** A bitmap with transparency counts for a little over two against the budget
-  `bitmap@` describes, because a copy is kept to draw from.
+  `bitmap@` describes, because a copy is kept to draw from. While a file is read its
+  pixels are in memory a second time, for a moment; that is not counted.
 - **`image_setbitmap@` and `imagelist_addbitmap`** take a bitmap with transparency too.

@@ -67,14 +67,25 @@ const
   ERR_FILE_FAILED    = 7;
 
 type
-  TPixel = packed record B, G, R, A: Byte; end;      // the layout NewImage asks for
+  { The layout NewImage asks for. On macOS the red comes first: the LCL multiplies the
+    colours by the alpha, which Cocoa's drawing takes for granted, in that order only. In
+    the other, half a red over green came out (255, 127, 0) and soft edges glowed. }
+  {$ifdef DARWIN}
+  TPixel = packed record R, G, B, A: Byte; end;
+  {$else}
+  TPixel = packed record B, G, R, A: Byte; end;
+  {$endif}
   PPixel = ^TPixel;
 
 function NewImage(AW, AH: Integer): TLazIntfImage;
 var
   d: TRawImageDescription;
 begin
+  {$ifdef DARWIN}
+  d.Init_BPP32_R8G8B8A8_BIO_TTB(AW, AH);
+  {$else}
   d.Init_BPP32_B8G8R8A8_BIO_TTB(AW, AH);
+  {$endif}
   Result := TLazIntfImage.Create(0, 0);
   Result.DataDescription := d;
 end;

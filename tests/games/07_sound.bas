@@ -80,12 +80,14 @@ h@ = listen@(g@, 2)
 assert_eq(r(h@.left), 0.2, "stopping one leaves the other")
 sound_stop@(s@)
 sound_play@(t@, 1, 0)
-for i = 1 to 40
+for i = 1 to 31
   sound_play@(s@, 1, 0)
 next
-assert_false(sound_playing?(t@), "there are 32 places, and the first to begin gives its own")
+assert_true(sound_playing?(t@), "32 at once, the first among them")
+sound_play@(s@, 1, 0)
+assert_false(sound_playing?(t@), "one more, and the first to begin gives its place")
 sound_stop@(s@)
-assert_false(sound_playing?(s@), "all forty are stopped")
+assert_false(sound_playing?(s@), "all the others are stopped")
 
 rem ----- the whole game -------------------------------------------------------------
 game_volume@(g@, 50)

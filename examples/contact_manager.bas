@@ -1166,8 +1166,8 @@ rem   - COLLATE NOCASE and LIKE fold the 26 ASCII letters only, so "josé"
 rem     and "JOSÉ" were two users and a search for "AÇO" missed "Aço". A key
 rem     case-folded with fold$ (all of Unicode) is what user names, product
 rem     lines and the search now compare: username_key, name_key, search_key.
-rem   - the unique tax id compared the text as typed, so 11.444.777/0001-61
-rem     and 11444777000161 were two companies. tax_key is the id upper-cased
+rem   - the unique tax id compared the text as typed, so 99.999.999/0001-91
+rem     and 99999999000191 were two companies. tax_key is the id upper-cased
 rem     with only its letters and digits kept (tax_key$), and the partial
 rem     unique index is on (kind, tax_key).
 rem This step only adds the columns (when missing) and drops the old index;
@@ -1425,8 +1425,8 @@ function is_digit?(c$)
 end function
 
 rem A tax id as the uniqueness rule compares it: upper-cased, with only its
-rem ASCII letters and digits kept -- "11.444.777/0001-61", "11444777000161"
-rem and "11 444 777 0001 61" are one id. (Tax ids are written in ASCII; a
+rem ASCII letters and digits kept -- "99.999.999/0001-91", "99999999000191"
+rem and "99 999 999 0001 91" are one id. (Tax ids are written in ASCII; a
 rem character outside it is dropped like punctuation.)
 function tax_key$(s$) local i, c$, u$, out$
   u$ = ucase$(s$)
@@ -1632,7 +1632,7 @@ function check_digit(d$, weights$) local i, sum, r
 end function
 
 rem A Brazilian id may be typed with the dots, slash, hyphen and spaces of
-rem its printed form, and nothing else: "CNPJ 11.444.777/0001-61" or a
+rem its printed form, and nothing else: "CNPJ 99.999.999/0001-91" or a
 rem stray "x" is not an id, even when the check digits inside it hold.
 function brazil_id_ok?(s$) local i, c$, k$
   for i = 1 to len(s$)
@@ -3429,6 +3429,11 @@ rem ===============================================================
 rem  Sample data
 rem ===============================================================
 
+rem Nobody here exists, and nothing here may lead to somebody who does: every
+rem name says Demo, addresses and profiles end in .example (RFC 2606), the
+rem American numbers are the 555-01xx kept for fiction and the Swedish ones
+rem those the regulator keeps for it, no Brazilian number begins with 0, the
+rem CNPJ spells DEMO (with check digits that hold) and no EIN begins with 00.
 function seed_sample_data() local s$
   rem A product line's name key is unique, so each line is written with its
   rem key already computed; the other keys can follow (rekey_all, below).
@@ -3438,18 +3443,18 @@ function seed_sample_data() local s$
   s$ = s$ + " ('Fasteners', " + sqlite_quote$(fold$("Fasteners")) + ", 'Bolts, nuts and rivets'),"
   s$ = s$ + " ('Packaging', " + sqlite_quote$(fold$("Packaging")) + ", 'Boxes, film and pallets');"
   s$ = s$ + "INSERT INTO companies(kind, name, trade_name, tax_id, category, phone, email, website, extra, payment_terms, city, state, country) VALUES"
-  s$ = s$ + " ('supplier', 'Aço Forte Siderurgia Ltda.', 'Aço Forte', '11.222.333/0001-81', 'Steel', '+55 11 4000-1000', 'vendas@acoforte.example', 'acoforte.example', '15', '30/60 days', 'São Paulo', 'SP', 'Brazil'),"
-  s$ = s$ + " ('supplier', 'Nordic Coatings AB', 'Nordic Coatings', 'SE556677889901', 'Paint', '+46 8 555 0100', 'sales@nordic.example', 'nordic.example', '30', 'Net 45', 'Stockholm', '', 'Sweden'),"
-  s$ = s$ + " ('supplier', 'Rivet & Bolt Co.', '', '', 'Fasteners', '+1 312 555 0199', 'orders@rivetbolt.example', '', '7', 'Net 30', 'Chicago', 'IL', 'USA'),"
-  s$ = s$ + " ('customer', 'Metalúrgica Horizonte S.A.', 'Horizonte', '', 'Machinery', '+55 31 3333-2000', 'compras@horizonte.example', 'horizonte.example', '250000', '28 days', 'Belo Horizonte', 'MG', 'Brazil'),"
-  s$ = s$ + " ('customer', 'Pacific Boxworks Inc.', 'Boxworks', '94-1234567', 'Packaging', '+1 415 555 0142', 'ap@boxworks.example', 'boxworks.example', '80000', 'Net 30', 'San Francisco', 'CA', 'USA');"
+  s$ = s$ + " ('supplier', 'Aço Demo Ltda.', 'Aço Demo', 'DE.MO0.000/0001-62', 'Steel', '+55 11 0000-1000', 'vendas@aco-demo.example', 'aco-demo.example', '15', '30/60 days', 'São Paulo', 'SP', 'Brazil'),"
+  s$ = s$ + " ('supplier', 'Nordic Demo AB', 'Nordic Demo', 'SE-DEMO-0002', 'Paint', '+46 8 465 004 00', 'sales@nordic-demo.example', 'nordic-demo.example', '30', 'Net 45', 'Stockholm', '', 'Sweden'),"
+  s$ = s$ + " ('supplier', 'Rivet & Bolt Demo Co.', '', '', 'Fasteners', '+1 312 555 0199', 'orders@rivet-demo.example', '', '7', 'Net 30', 'Chicago', 'IL', 'USA'),"
+  s$ = s$ + " ('customer', 'Metalúrgica Demo S.A.', 'Demo', '', 'Machinery', '+55 31 0000-2000', 'compras@metalurgica-demo.example', 'metalurgica-demo.example', '250000', '28 days', 'Belo Horizonte', 'MG', 'Brazil'),"
+  s$ = s$ + " ('customer', 'Pacific Demo Boxes Inc.', 'Demo Boxes', '00-0000000', 'Packaging', '+1 415 555 0142', 'ap@boxes-demo.example', 'boxes-demo.example', '80000', 'Net 30', 'San Francisco', 'CA', 'USA');"
   s$ = s$ + "INSERT INTO contacts(company_id, name, job_title, email, phone, whatsapp, linkedin, is_primary) VALUES"
-  s$ = s$ + " (1, 'Mariana Souza', 'Sales manager', 'mariana@acoforte.example', '+55 11 4000-1010', '+55 11 98888-1010', 'linkedin.com/in/marianasouza', 1),"
-  s$ = s$ + " (1, 'Paulo Lima', 'Technical support', 'paulo@acoforte.example', '+55 11 4000-1020', '+55 11 97777-1020', '', 0),"
-  s$ = s$ + " (2, 'Erik Lindqvist', 'Key account', 'erik@nordic.example', '+46 8 555 0110', '+46 70 555 0110', 'linkedin.com/in/eriklindqvist', 1),"
-  s$ = s$ + " (3, 'Dana Wright', 'Inside sales', 'dana@rivetbolt.example', '+1 312 555 0101', '', '', 1),"
-  s$ = s$ + " (4, 'Carlos Menezes', 'Purchasing', 'carlos@horizonte.example', '+55 31 3333-2010', '+55 31 99999-2010', '', 1),"
-  s$ = s$ + " (5, 'Amy Chen', 'Procurement lead', 'amy@boxworks.example', '+1 415 555 0143', '+1 415 555 0144', 'linkedin.com/in/amychen', 1);"
+  s$ = s$ + " (1, 'Mariana Demo', 'Sales manager', 'mariana@aco-demo.example', '+55 11 0000-1010', '+55 11 00000-1010', 'linkedin.example/mariana-demo', 1),"
+  s$ = s$ + " (1, 'Paulo Demo', 'Technical support', 'paulo@aco-demo.example', '+55 11 0000-1020', '+55 11 00000-1020', '', 0),"
+  s$ = s$ + " (2, 'Erik Demo', 'Key account', 'erik@nordic-demo.example', '+46 8 465 004 10', '+46 70 174 06 10', 'linkedin.example/erik-demo', 1),"
+  s$ = s$ + " (3, 'Dana Demo', 'Inside sales', 'dana@rivet-demo.example', '+1 312 555 0101', '', '', 1),"
+  s$ = s$ + " (4, 'Carlos Demo', 'Purchasing', 'carlos@metalurgica-demo.example', '+55 31 0000-2010', '+55 31 00000-2010', '', 1),"
+  s$ = s$ + " (5, 'Amy Demo', 'Procurement lead', 'amy@boxes-demo.example', '+1 415 555 0143', '+1 415 555 0144', 'linkedin.example/amy-demo', 1);"
   s$ = s$ + "INSERT INTO contact_lines(contact_id, line_id) VALUES (1, 1), (2, 1), (3, 2), (4, 3), (5, 1), (5, 3), (6, 4);"
   s$ = s$ + "INSERT INTO interactions(contact_id, happened_on, kind, subject, notes) VALUES"
   s$ = s$ + " (1, date('now', '-20 days'), 'Meeting', 'Annual price review', 'Agreed a 3% increase from January.'),"
@@ -3541,29 +3546,29 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(instr(rec$, "secret1") = 0, "and not as text")
   check(user_name$ = "admin" and user_role$ = "admin", "and it is signed in")
   check(count_of("SELECT count(*) FROM companies") = 5, "the sample data was loaded")
-  rem 11.222.333/0001-81 with its punctuation taken out, by hand
-  check(count_of("SELECT count(*) FROM companies WHERE tax_key = '11222333000181'") = 1, "with its keys computed")
+  rem DE.MO0.000/0001-62 with its punctuation taken out, by hand
+  check(count_of("SELECT count(*) FROM companies WHERE tax_key = 'DEMO0000000162'") = 1, "with its keys computed")
   check(control_get(w@("users.page"), "TabVisible") = 1, "an administrator sees the Users tab")
   check(instr(statusbar_text$(w@("status")), "3 suppliers, 2 customers, 6 contacts") > 0, "the status bar counts the records")
 
   rem --- the supplier list and its record ---
   check(stringgrid_rowcount(w@("s.grid")) = 4, "three suppliers listed under a header")
-  check(stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Forte Siderurgia Ltda.", "sorted by name, UTF-8 intact")
-  check(edit_text$(w@("s.f.name")) = "Aço Forte Siderurgia Ltda.", "the first row is loaded into the form")
+  check(stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Demo Ltda.", "sorted by name, UTF-8 intact")
+  check(edit_text$(w@("s.f.name")) = "Aço Demo Ltda.", "the first row is loaded into the form")
   stringgrid_cursor@(w@("s.grid"), 1, 3)
   check(edit_text$(w@("s.f.city")) = "Stockholm", "picking a row loads that company")
   check(stringgrid_rowcount(w@("s.cgrid")) = 2, "and its one contact")
-  check(edit_text$(w@("s.k.name")) = "Erik Lindqvist", "into the contact form")
+  check(edit_text$(w@("s.k.name")) = "Erik Demo", "into the contact form")
   check(checklist_checked(w@("s.k.lines"), 2) = 1, "with the product line it serves ticked")
 
   rem --- search and filters ---
   edit_text@(w@("s.search"), "chicago")
   check(stringgrid_rowcount(w@("s.grid")) = 2, "search finds a company by city")
   edit_text@(w@("s.search"), "Mariana")
-  check(stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Forte Siderurgia Ltda.", "and by the name of a contact")
+  check(stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Demo Ltda.", "and by the name of a contact")
   rem Case is ignored beyond ASCII: SQLite's LIKE alone folds A-Z only.
   edit_text@(w@("s.search"), "AÇO")
-  check(stringgrid_rowcount(w@("s.grid")) = 2 and stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Forte Siderurgia Ltda.", "AÇO finds Aço: case is ignored beyond ASCII")
+  check(stringgrid_rowcount(w@("s.grid")) = 2 and stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Demo Ltda.", "AÇO finds Aço: case is ignored beyond ASCII")
   edit_text@(w@("s.search"), "SÃO PAULO")
   check(stringgrid_rowcount(w@("s.grid")) = 2, "and SÃO PAULO finds São Paulo")
   rem "%" and "_" are searched for, not LIKE's wildcards: no sample company
@@ -3573,7 +3578,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(stringgrid_rowcount(w@("s.grid")) = 1, "a % in the search is a percent sign, not a wildcard")
   edit_text@(w@("s.search"), "a_o")
   check(stringgrid_rowcount(w@("s.grid")) = 1, "and _ is an underscore")
-  edit_text@(w@("s.search"), "11222333")
+  edit_text@(w@("s.search"), "demo0000")
   check(stringgrid_rowcount(w@("s.grid")) = 2, "a tax id is found without its punctuation")
   edit_text@(w@("s.search"), "")
   choose("s.linefilter", 3)
@@ -3586,17 +3591,17 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(edit_text$(w@("s.f.name")) = "", "New clears the form")
   click("s.save")
   check(last_msg$ = "The company needs a name.", "a nameless company is refused")
-  type_into("s.f.name", "Parafusos Brasil Ltda.")
+  type_into("s.f.name", "Parafusos Demo Ltda.")
   type_into("s.f.trade_name", "Parafusos 100%")
   type_into("s.f.country", "Brazil")
-  type_into("s.f.tax_id", "11.222.333/0001-82")
+  type_into("s.f.tax_id", "99.999.999/0001-92")
   click("s.save")
   check(instr(last_msg$, "not a valid CNPJ") > 0, "a CNPJ with a wrong check digit is refused")
-  type_into("s.f.tax_id", "11.444.777/0001-61")
+  type_into("s.f.tax_id", "99.999.999/0001-91")
   type_into("s.f.email", "not an address")
   click("s.save")
   check(instr(last_msg$, "e-mail") > 0, "a malformed e-mail is refused")
-  type_into("s.f.email", "contato@parafusos.example")
+  type_into("s.f.email", "contato@parafusos-demo.example")
   type_into("s.f.city", "Joinville")
   memo_text@(w@("s.f.notes"), "Line one" + chr$(10) + "Line two")
   click("s.save")
@@ -3604,49 +3609,49 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(id > 0, "the new supplier was saved")
   check(stringgrid_rowcount(w@("s.grid")) = 5, "and is listed")
   check(scalar_n("SELECT count(*) FROM companies WHERE id = ?1 AND created_by = 1 AND city = 'Joinville'", id) = 1, "with its fields and who created it")
-  check(edit_text$(w@("s.f.name")) = "Parafusos Brasil Ltda.", "and stays selected after the list is rebuilt")
+  check(edit_text$(w@("s.f.name")) = "Parafusos Demo Ltda.", "and stays selected after the list is rebuilt")
   edit_text@(w@("s.search"), "100%")
-  check(stringgrid_rowcount(w@("s.grid")) = 2 and stringgrid_cell$(w@("s.grid"), 1, 2) = "Parafusos Brasil Ltda.", "a search for 100% finds the name with 100% in it")
+  check(stringgrid_rowcount(w@("s.grid")) = 2 and stringgrid_cell$(w@("s.grid"), 1, 2) = "Parafusos Demo Ltda.", "a search for 100% finds the name with 100% in it")
   edit_text@(w@("s.search"), "")
 
   rem --- Brazilian tax ids. The alphanumeric CNPJ is the Receita Federal's
   rem own example: with A = 17, B = 18, C = 19, D = 20, E = 21 the two
   rem weighted sums are 459 and 424, so the check digits are 11 - 8 = 3
-  rem and 11 - 6 = 5. The CPF's digits: sums 295 and 347, so 2 and 5. The
+  rem and 11 - 6 = 5. The CPF's digits: sums 210 and 255, so 0 and 9. The
   rem CPF with an "A" (17) in it has check digits that hold by the same
-  rem arithmetic -- sums 315 and 381, so 4 and 4 -- and is refused only
+  rem arithmetic -- sums 226 and 289, so 5 and 8 -- and is refused only
   rem because a CPF is digits. ---
   check(brazil_id_ok?("12.ABC.345/01DE-35") = true, "an alphanumeric CNPJ is accepted")
   check(brazil_id_ok?("12.ABC.345/01DE-36") = false, "and refused with a wrong check digit")
-  check(brazil_id_ok?("11.444.777/0001-61!") = false, "a character outside the printed form is refused, even with the digits right")
-  check(brazil_id_ok?("CNPJ 11.444.777/0001-61") = false, "and so are words around the number")
-  check(brazil_id_ok?("529.982.247-25") = true, "a CPF is accepted")
-  check(brazil_id_ok?("529.982.24A-44") = false, "and a CPF is digits only")
-  check(tax_key$("11.444.777/0001-61") = "11444777000161", "the tax key keeps the letters and digits")
+  check(brazil_id_ok?("99.999.999/0001-91!") = false, "a character outside the printed form is refused, even with the digits right")
+  check(brazil_id_ok?("CNPJ 99.999.999/0001-91") = false, "and so are words around the number")
+  check(brazil_id_ok?("123.456.789-09") = true, "a CPF is accepted")
+  check(brazil_id_ok?("123.456.78A-58") = false, "and a CPF is digits only")
+  check(tax_key$("99.999.999/0001-91") = "99999999000191", "the tax key keeps the letters and digits")
 
   rem --- the partial unique index: one tax id per kind, however written ---
   click("s.new")
   type_into("s.f.name", "Copycat Ltda.")
-  type_into("s.f.tax_id", "11.444.777/0001-61")
+  type_into("s.f.tax_id", "99.999.999/0001-91")
   click("s.save")
   check(instr(last_msg$, "already has that tax id") > 0, "a duplicate tax id is refused with a plain message")
   last_msg$ = ""
-  type_into("s.f.tax_id", "11444777000161")
+  type_into("s.f.tax_id", "99999999000191")
   click("s.save")
   check(instr(last_msg$, "already has that tax id") > 0, "and so is the same id written without punctuation")
 
   rem --- edit the saved one ---
   grid_select("s.grid", id)
-  type_into("s.f.phone", "+55 47 3000-0000")
+  type_into("s.f.phone", "+55 47 0000-3000")
   click("s.save")
-  check(scalar_n("SELECT count(*) FROM companies WHERE id = ?1 AND phone = '+55 47 3000-0000' AND updated_by = 1 AND updated_at IS NOT NULL", id) = 1, "an edit is saved with who changed it")
+  check(scalar_n("SELECT count(*) FROM companies WHERE id = ?1 AND phone = '+55 47 0000-3000' AND updated_by = 1 AND updated_at IS NOT NULL", id) = 1, "an edit is saved with who changed it")
   check(instr(label_caption$(w@("s.f.audit")), "changed") > 0, "and the form shows the audit line")
 
   rem --- contacts: two of them, the primary rule, product lines ---
   click("s.k.new")
-  type_into("s.k.name", "Rita Alves")
-  type_into("s.k.whatsapp", "+55 47 99999-0001")
-  type_into("s.k.instagram", "@rita.alves")
+  type_into("s.k.name", "Rita Demo")
+  type_into("s.k.whatsapp", "+55 47 00000-0001")
+  type_into("s.k.instagram", "instagram.example/rita-demo")
   checkbox_checked@(w@("s.k.primary"), 1)
   checklist_checked@(w@("s.k.lines"), 2, 1)
   q$ = "The birthday must be a day and a month, dd/mm (such as 14/03), or left empty."
@@ -3666,15 +3671,15 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("s.k.save")
   n = scalar_n("SELECT count(*) FROM contacts WHERE company_id = ?1", id)
   check(n = 1, "the first contact was saved")
-  check(count_of("SELECT count(*) FROM contacts WHERE name = 'Rita Alves' AND birthday = '14/03' AND instagram = '@rita.alves' AND is_primary = 1") = 1, "with its social media, birthday and primary flag")
-  check(count_of("SELECT count(*) FROM contact_lines l JOIN contacts t ON t.id = l.contact_id WHERE t.name = 'Rita Alves'") = 1, "and the product line it serves")
+  check(count_of("SELECT count(*) FROM contacts WHERE name = 'Rita Demo' AND birthday = '14/03' AND instagram = 'instagram.example/rita-demo' AND is_primary = 1") = 1, "with its social media, birthday and primary flag")
+  check(count_of("SELECT count(*) FROM contact_lines l JOIN contacts t ON t.id = l.contact_id WHERE t.name = 'Rita Demo'") = 1, "and the product line it serves")
   click("s.k.new")
-  type_into("s.k.name", "Jorge Prado")
+  type_into("s.k.name", "Jorge Demo")
   checkbox_checked@(w@("s.k.primary"), 1)
   click("s.k.save")
-  check(count_of("SELECT count(*) FROM contacts WHERE name = 'Rita Alves' AND is_primary = 0") = 1, "a new primary contact takes the flag from the old one")
-  check(stringgrid_cell$(w@("s.cgrid"), 1, 2) = "Jorge Prado", "and the primary contact is listed first")
-  check(count_of("SELECT count(*) FROM contacts WHERE name = 'Jorge Prado' AND birthday = ''") = 1, "an empty birthday is kept empty")
+  check(count_of("SELECT count(*) FROM contacts WHERE name = 'Rita Demo' AND is_primary = 0") = 1, "a new primary contact takes the flag from the old one")
+  check(stringgrid_cell$(w@("s.cgrid"), 1, 2) = "Jorge Demo", "and the primary contact is listed first")
+  check(count_of("SELECT count(*) FROM contacts WHERE name = 'Jorge Demo' AND birthday = ''") = 1, "an empty birthday is kept empty")
 
   rem --- history for the selected contact ---
   click("s.h.add")
@@ -3714,11 +3719,11 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   answer? = true
   click("s.delete")
   check(scalar_n("SELECT count(*) FROM companies WHERE id = ?1", id) = 0, "answering Yes deletes it")
-  check(count_of("SELECT count(*) FROM contacts WHERE name IN ('Rita Alves', 'Jorge Prado')") = 0, "its contacts went with it (ON DELETE CASCADE)")
+  check(count_of("SELECT count(*) FROM contacts WHERE name IN ('Rita Demo', 'Jorge Demo')") = 0, "its contacts went with it (ON DELETE CASCADE)")
   check(count_of("SELECT count(*) FROM interactions WHERE subject = 'Called back'") = 0, "and their history")
 
   rem --- customers use the same code with their own widgets; the first
-  rem listed is Metalúrgica Horizonte, whose sample credit limit is 250000 ---
+  rem listed is Metalúrgica Demo, whose sample credit limit is 250000 ---
   check(stringgrid_rowcount(w@("c.grid")) = 3, "two customers listed")
   check(edit_text$(w@("c.f.extra")) = "250000", "the customer form shows the credit limit")
   check(label_caption$(w@("c.f.extra.label")) = "Credit limit", "under its own caption")
@@ -3751,7 +3756,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
 
   rem --- CSV export: the whole file, as the sample data says it must be --
   rem every value quoted, one row per contact, the customers by name, and
-  rem Carlos Menezes left serving Fasteners alone (Steel sheets is gone) ---
+  rem Carlos Demo left serving Fasteners alone (Steel sheets is gone) ---
   csvpath$ = temppath$() + "contact_manager_selftest.csv"
   if file_exists(csvpath$) = 1 then file_delete(csvpath$)
   save_as$ = csvpath$
@@ -3762,10 +3767,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   nl$ = chr$(13) + chr$(10)
   q$ = chr$(34)
   rec$ = "company,trade_name,tax_id,category,phone,email,city,state,country,contact,job_title,contact_email,contact_phone,whatsapp,product_lines" + nl$
-  rec$ = rec$ + q$ + "Metalúrgica Horizonte S.A." + q$ + "," + q$ + "Horizonte" + q$ + "," + q$ + q$ + "," + q$ + "Machinery" + q$ + "," + q$ + "+55 31 3333-2000" + q$ + "," + q$ + "compras@horizonte.example" + q$ + "," + q$ + "Belo Horizonte" + q$ + "," + q$ + "MG" + q$ + "," + q$ + "Brazil" + q$ + ","
-  rec$ = rec$ + q$ + "Carlos Menezes" + q$ + "," + q$ + "Purchasing" + q$ + "," + q$ + "carlos@horizonte.example" + q$ + "," + q$ + "+55 31 3333-2010" + q$ + "," + q$ + "+55 31 99999-2010" + q$ + "," + q$ + "Fasteners" + q$ + nl$
-  rec$ = rec$ + q$ + "Pacific Boxworks Inc." + q$ + "," + q$ + "Boxworks" + q$ + "," + q$ + "94-1234567" + q$ + "," + q$ + "Packaging" + q$ + "," + q$ + "+1 415 555 0142" + q$ + "," + q$ + "ap@boxworks.example" + q$ + "," + q$ + "San Francisco" + q$ + "," + q$ + "CA" + q$ + "," + q$ + "USA" + q$ + ","
-  rec$ = rec$ + q$ + "Amy Chen" + q$ + "," + q$ + "Procurement lead" + q$ + "," + q$ + "amy@boxworks.example" + q$ + "," + q$ + "+1 415 555 0143" + q$ + "," + q$ + "+1 415 555 0144" + q$ + "," + q$ + "Packaging" + q$ + nl$
+  rec$ = rec$ + q$ + "Metalúrgica Demo S.A." + q$ + "," + q$ + "Demo" + q$ + "," + q$ + q$ + "," + q$ + "Machinery" + q$ + "," + q$ + "+55 31 0000-2000" + q$ + "," + q$ + "compras@metalurgica-demo.example" + q$ + "," + q$ + "Belo Horizonte" + q$ + "," + q$ + "MG" + q$ + "," + q$ + "Brazil" + q$ + ","
+  rec$ = rec$ + q$ + "Carlos Demo" + q$ + "," + q$ + "Purchasing" + q$ + "," + q$ + "carlos@metalurgica-demo.example" + q$ + "," + q$ + "+55 31 0000-2010" + q$ + "," + q$ + "+55 31 00000-2010" + q$ + "," + q$ + "Fasteners" + q$ + nl$
+  rec$ = rec$ + q$ + "Pacific Demo Boxes Inc." + q$ + "," + q$ + "Demo Boxes" + q$ + "," + q$ + "00-0000000" + q$ + "," + q$ + "Packaging" + q$ + "," + q$ + "+1 415 555 0142" + q$ + "," + q$ + "ap@boxes-demo.example" + q$ + "," + q$ + "San Francisco" + q$ + "," + q$ + "CA" + q$ + "," + q$ + "USA" + q$ + ","
+  rec$ = rec$ + q$ + "Amy Demo" + q$ + "," + q$ + "Procurement lead" + q$ + "," + q$ + "amy@boxes-demo.example" + q$ + "," + q$ + "+1 415 555 0143" + q$ + "," + q$ + "+1 415 555 0144" + q$ + "," + q$ + "Packaging" + q$ + nl$
   check(text$ = rec$, "with every value of every row quoted")
   file_delete(csvpath$)
 
@@ -4347,7 +4352,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(fold$("straße") = "strasse" and fold$("STRASSE") = "strasse" and fold$(chr$(7838)) = "ss", "ß and capital ß fold to ss")
   check(fold$(chr$(64257) + "LE") = "file" and fold$(chr$(43888)) = chr$(5024), "a ligature and Cherokee fold as CaseFolding.txt says")
   check(fold$(chr$(304) + "STANBUL") = "istanbul" and fold$(chr$(304)) = fold$("I") and fold$(chr$(304)) = fold$("i"), "the dotted capital I folds to a plain i, the key I and i have")
-  check(fold$("Aço Forte") = "aço forte", "and an accented Latin name folds as it lower-cases")
+  check(fold$("Aço Demo") = "aço demo", "and an accented Latin name folds as it lower-cases")
   rem A byte that is not UTF-8 is one ill-formed unit and nothing more
   rem (Unicode chapter 3, "maximal subpart"): 80 is a lone continuation
   rem byte, E2 a lead with no continuation after it, F0 one followed by an
@@ -4425,7 +4430,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   bulk = scalar_s("SELECT id FROM companies WHERE name = ?1", "Bulk 15000")
   check(grid_select("s.grid", bulk) = 1 and edit_text$(w@("s.f.name")) = "Bulk 15000", "and one of them is found by its id")
   refresh_companies(1)
-  check(edit_text$(w@("s.f.name")) = "Bulk 15000" and stringgrid_cell$(w@("s.grid"), 1, 20004) = "Rivet & Bolt Co.", "a refresh keeps it selected, and fills the last row")
+  check(edit_text$(w@("s.f.name")) = "Bulk 15000" and stringgrid_cell$(w@("s.grid"), 1, 20004) = "Rivet & Bolt Demo Co.", "a refresh keeps it selected, and fills the last row")
   sqlite_exec(db@, "DELETE FROM companies WHERE name LIKE 'Bulk %'")
   refresh_companies(1)
   check(stringgrid_rowcount(w@("s.grid")) = 4, "and a shorter list shrinks the grid to its rows")
@@ -4436,10 +4441,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   if file_exists(path3$) = 1 then file_delete(path3$)
   v@ = sqlite_open@(path3$)
   schema_v1(v@)
-  sqlite_exec(v@, "PRAGMA user_version = 1; INSERT INTO users(username, password, role) VALUES ('Ana', 'x', 'admin'); INSERT INTO companies(kind, name, tax_id, city) VALUES ('supplier', 'Old Steel', '11.444.777/0001-61', 'Curitiba'), ('customer', 'Old Buyer', '11444777000161', ''); INSERT INTO product_lines(name) VALUES ('Ação')")
+  sqlite_exec(v@, "PRAGMA user_version = 1; INSERT INTO users(username, password, role) VALUES ('Ana', 'x', 'admin'); INSERT INTO companies(kind, name, tax_id, city) VALUES ('supplier', 'Old Steel', '99.999.999/0001-91', 'Curitiba'), ('customer', 'Old Buyer', '99999999000191', ''); INSERT INTO product_lines(name) VALUES ('Ação')")
   sqlite_close(v@)
   check(open_database(path3$) = 1 and sqlite_scalar(db@, "PRAGMA user_version") = 3 and sqlite_scalar(db@, "PRAGMA application_id") = 1349010253, "a version-1 database is upgraded to version 3, and marked as this program's")
-  check(count_of("SELECT count(*) FROM users WHERE username_key = 'ana'") = 1 and count_of("SELECT count(*) FROM companies WHERE tax_key = '11444777000161'") = 2 and count_of("SELECT count(*) FROM product_lines WHERE name_key = 'ação'") = 1, "with the keys of the rows it had")
+  check(count_of("SELECT count(*) FROM users WHERE username_key = 'ana'") = 1 and count_of("SELECT count(*) FROM companies WHERE tax_key = '99999999000191'") = 2 and count_of("SELECT count(*) FROM product_lines WHERE name_key = 'ação'") = 1, "with the keys of the rows it had")
   check(count_of("SELECT count(*) FROM sqlite_master WHERE name = 'ux_companies_tax_id'") = 0 and count_of("SELECT count(*) FROM sqlite_master WHERE name = 'ux_companies_tax_key'") = 1, "and the tax-id index replaced by the key's")
   check(db_owner$(db@, 3, APP_ID) = "ours", "and the file the upgrade made passes the damage check, indexes and foreign keys included")
   sqlite_begin(db@)
@@ -4450,9 +4455,9 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   if file_exists(path4$) = 1 then file_delete(path4$)
   v@ = sqlite_open@(path4$)
   schema_v1(v@)
-  sqlite_exec(v@, "PRAGMA user_version = 1; INSERT INTO companies(kind, name, tax_id) VALUES ('supplier', 'First', '11.444.777/0001-61'), ('supplier', 'Second', '11444777000161')")
+  sqlite_exec(v@, "PRAGMA user_version = 1; INSERT INTO companies(kind, name, tax_id) VALUES ('supplier', 'First', '99.999.999/0001-91'), ('supplier', 'Second', '99999999000191')")
   sqlite_close(v@)
-  check(open_database(path4$) = 0 and instr(last_msg$, "same tax id written in different ways") > 0 and instr(last_msg$, "Second (11444777000161)") > 0, "an upgrade the old rows would break is refused, naming them")
+  check(open_database(path4$) = 0 and instr(last_msg$, "same tax id written in different ways") > 0 and instr(last_msg$, "Second (99999999000191)") > 0, "an upgrade the old rows would break is refused, naming them")
   v@ = sqlite_open@(path4$)
   check(sqlite_scalar(v@, "PRAGMA user_version") = 1 and sqlite_scalar(v@, "SELECT count(*) FROM pragma_table_info('companies') WHERE name = 'tax_key'") = 0, "and the database is left as it was")
   rem A read-only file of an older version cannot be upgraded, and is not

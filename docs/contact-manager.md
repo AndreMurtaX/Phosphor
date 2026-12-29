@@ -206,7 +206,7 @@ program should never write, so a bug in the BASIC cannot corrupt it:
 - **A partial unique index** — one tax id per kind of company, while many may
   leave it blank: `CREATE UNIQUE INDEX ... ON companies(kind, tax_key) WHERE tax_key <> ''`.
   `tax_key` is the id upper-cased with only its letters and digits kept, so
-  `11.444.777/0001-61` and `11444777000161` are one id.
+  `99.999.999/0001-91` and `99999999000191` are one id.
 - **Unique keys that ignore case in any alphabet.** SQLite's `COLLATE NOCASE`
   and `LIKE` fold the 26 ASCII letters only, which made `josé` and `JOSÉ` two
   users. So each name that must be unique regardless of case is stored beside

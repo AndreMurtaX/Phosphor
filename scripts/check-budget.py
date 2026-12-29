@@ -2758,6 +2758,7 @@ NARROWING_OK = {
         'of 4 * sqrt(radius), and Shape3 lets no radius past 16384 in: at most 512',
     'PhosphorGameLib.pas:PlacesIn:Floor(': 'EnsureRange inside it: 0 to ACount',
     'PhosphorGameLib.pas:PlacesIn:Ceil(': 'EnsureRange inside it: 0 to ACount',
+    'PhosphorGameAudio.pas:FadeMusic:Max/Min': 'an Int64, and the 0 beside it: the overload is the one for Int64',
     'PhosphorGameLib.pas:PlacesOn:Floor(': 'EnsureRange inside it: a thousand million either way',
     'PhosphorGameLib.pas:PlacesOn:Ceil(': 'EnsureRange inside it: a thousand million either way',
     'PhosphorGameLib.pas:Ring:Floor(': 'a coordinate, which Place keeps within a million either way',

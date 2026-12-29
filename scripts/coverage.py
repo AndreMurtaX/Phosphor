@@ -380,6 +380,9 @@ def main():
     except OSError:
         return rc
     missing = []
+    known = set(all_names)
+    for f in glob.glob(os.path.join(ROOT, 'host', 'gui', 'libs', '*.pas')):
+        known |= set(registered_names(f))
     inmap = False
     for line in rows:
         # only the map itself, found by its own header -- an operator table has the
@@ -396,10 +399,10 @@ def main():
             continue
         for m in re.finditer(r'`([a-z_][a-z_0-9]*[$@]?)`', cols[2]):
             nm = m.group(1)
-            if nm.endswith('_*') or nm in all_names:
+            if nm.endswith('_*') or nm in known:
                 continue
             # a family shown as a prefix, e.g. path_* -- accept if anything matches
-            if any(x.startswith(nm) for x in all_names):
+            if any(x.startswith(nm) for x in known):
                 continue
             missing.append((nm, cols[0]))
     print()

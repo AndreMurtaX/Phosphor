@@ -6,7 +6,7 @@ whole program: save it over the one before, run it, and see what changed.
 You need `phosphor` with the SDL3 files beside it. A release has them; next to one you
 built, `scripts/get-sdl.ps1` or `scripts/get-sdl.sh` puts them there. Save the program as
 `mygame.bas` in the `examples` folder, so that it finds the pictures in `examples/stars`, and
-run it with `phosphor examples/mygame.bas`.
+run `phosphor mygame.bas` there.
 
 ## 1. A window
 
@@ -114,25 +114,65 @@ What falls out of the window is freed. Without that the game would slow down in 
 
 ## 4. Catch them
 
-Two lines before the loop:
+Two lines more before the loop, and the end of the loop is new:
 
 ```basic
+type thing
+  pic@, speed
+endtype
+
+g@ = game_open@("My game", 320, 240)
+ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 220)
+model@ = sprite_visible@(sprite@(g@, "stars/star.png"), false)
+sprite_frames@(model@, 12, 12)
+sprite_play@(model@, 1, 2, 4, true)
+falling@ = pdim@()
+wait_ = 0
 catch@ = sound@(g@, "stars/catch.wav")
 sprite_tag@(model@, "star") : score = 0
-```
 
-and these inside it, after the `next`:
+while game_step?(g@)
+  dt = game_delta(g@)
+  way = 0
+  if key_down?("left") then way = -1
+  if key_down?("right") then way = 1
+  sprite_moveby@(ship@, way * 160 * dt, 0)
 
-```basic
-hit@ = sprite_firsthit@(ship@, "star")
-if ishandle?(hit@) then
-  score += 1
-  sound_play@(catch@)
+  wait_ -= dt
+  if wait_ <= 0 then
+    drop_one()
+    wait_ = 0.5
+  endif
   for each t@ in falling@
-    if t@.pic@ = hit@ then forget(t@)
+    sprite_moveby@(t@.pic@, 0, t@.speed * dt)
+    if sprite_y(t@.pic@) > 250 then forget(t@)
   next
-endif
-draw_text@(g@, 6, 6, "SCORE " + str$(score), 16777215)
+
+  hit@ = sprite_firsthit@(ship@, "star")
+  if ishandle?(hit@) then
+    score += 1
+    sound_play@(catch@)
+    for each t@ in falling@
+      if t@.pic@ = hit@ then forget(t@)
+    next
+  endif
+  draw_text@(g@, 6, 6, "SCORE " + str$(score), 16777215)
+endwhile
+game_close@(g@)
+end
+
+sub drop_one() local t@
+  t@ = thing@(sprite_copy@(model@), 50 + rnd(60))
+  sprite_move@(t@.pic@, 10 + rnd(300), -10)
+  sprite_visible@(t@.pic@, true)
+  arr_push@(falling@, t@)
+endsub
+
+sub forget(t@)
+  arr_removeitem@(falling@, t@)
+  sprite_free@(t@.pic@)
+  record_free(t@)
+endsub
 ```
 
 A copy of a sprite is like it in everything, its **tag** included, so every star is a

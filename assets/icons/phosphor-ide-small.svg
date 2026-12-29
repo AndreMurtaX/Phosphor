@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<title>Phosphor IDE</title>
+<defs><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1D3345"/><stop offset="1" stop-color="#060D14"/></linearGradient><linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9D3E6"/></linearGradient><linearGradient id="cursor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B6FFD0"/><stop offset="1" stop-color="#2BE57B"/></linearGradient></defs>
+<rect x="0" y="0" width="1024" height="1024" rx="192" fill="url(#glass)"/><path fill-rule="evenodd" fill="url(#light)" d="M256 128 L704 128 Q832 128 832 256 L832 448 Q832 576 704 576 L384 576 L384 832 Q384 896 320 896 L256 896 Q192 896 192 832 L192 192 Q192 128 256 128 Z M384 256 L384 448 L640 448 L640 256 Z"/><rect x="512" y="704" width="320" height="192" rx="40" fill="url(#cursor)"/>
+</svg>

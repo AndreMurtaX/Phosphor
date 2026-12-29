@@ -17,6 +17,8 @@
     form_show@(f@)          -- realizes the window (interactive host)
     form_close@(f@)         form_visible(f@)
     form_onclose@(f@, name$)  form_onclosequery@(f@, "name?")
+    form_taskbar@(f@, on?)    form_taskbar?(f@)     -- a button on the taskbar
+    app_taskbar?(on?)         app_taskbar?()        -- the same for every window
     form_showmodal(f@)        -- shows it MODALLY: waits, answers its result
     form_modalresult@(f@, n)  form_modalresult(f@)
 
@@ -71,6 +73,7 @@ var
 implementation
 
 uses
+  {$IFDEF WINDOWS}LCLIntf, InterfaceBase,{$ENDIF}   // a window's owner (PutOnTaskBar)
   LCLType, LMessages, StdCtrls;   // the activation guard (TPhosphorForm)
 
 var
@@ -201,6 +204,8 @@ type
     that shows a form; and every form@ is one of these, from birth. }
   TPhosphorForm = class(TForm)
   private
+    { form_taskbar@ was asked about this window, so app_taskbar? leaves it alone. }
+    TaskBarSaid: Boolean;
     procedure GuardRadioFocus;
   protected
     procedure WndProc(var TheMessage: TLMessage); override;
@@ -243,12 +248,104 @@ begin
   inherited WndProc(TheMessage);
 end;
 
+{ A BUTTON ON THE TASKBAR, which on Windows a window has only when nobody owns it.
+  With no main form the LCL makes its hidden application window the owner of every
+  window (stDefault), so a program had no button, and once behind another window it
+  could only be found by minimizing that one. stAlways is a window of its own. A form
+  shown modally over another is owned by that one whatever is said here, as a dialog
+  should be (TCustomForm.GetRealPopupParent); a modal form with no other window up
+  has a button. macOS has none of this: the Dock shows programs. }
+var
+  GTaskBar: Boolean = True;
+
+{$IFDEF WINDOWS}
+type
+  { The hidden window the LCL gives every other one as its owner. }
+  TWidgetSetAccess = class(TWidgetSet);
+
+const
+  GWLP_HWNDPARENT = -8;   // winuser.h; the owner, for a top-level window
+{$ENDIF}
+
+procedure PutOnTaskBar(AForm: TForm; AOn: Boolean);
+{$IFDEF WINDOWS}
+var
+  style: PtrInt;
+{$ENDIF}
+begin
+  {$IFDEF WINDOWS}
+  { The LCL settles the owner when it makes the window, and afterwards changes only
+    a style bit -- and only on a window that is showing. Taken away from a window
+    nobody owns, that bit removes no button. So the owner is changed here, before
+    the LCL hides and shows the window, which is when the taskbar looks again. }
+  if AForm.HandleAllocated and (AForm.Parent = nil) and not InModalSession(AForm) then
+  begin
+    if AOn then
+      SetWindowLong(AForm.Handle, GWLP_HWNDPARENT, 0)
+    else
+      SetWindowLong(AForm.Handle, GWLP_HWNDPARENT,
+        PtrInt(TWidgetSetAccess(WidgetSet).GetAppHandle));
+    if not AForm.Showing then
+    begin
+      style := GetWindowLong(AForm.Handle, GWL_EXSTYLE);
+      if AOn then style := style or WS_EX_APPWINDOW
+      else style := style and not PtrInt(WS_EX_APPWINDOW);
+      SetWindowLong(AForm.Handle, GWL_EXSTYLE, style);
+    end;
+  end;
+  {$ENDIF}
+  if AOn then
+    AForm.ShowInTaskBar := stAlways
+  else
+    { stNever on Windows shows the LCL's hidden window instead, with a button of its
+      own (TApplication.UpdateVisible); stDefault leaves it hidden. }
+    AForm.ShowInTaskBar := {$IFDEF WINDOWS}stDefault{$ELSE}stNever{$ENDIF};
+end;
+
+function f_form_taskbar_set(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var c: TComponent;
+begin
+  Err := NoError;
+  if GuiResolve(Args[0].Hnd, TForm, c) then
+  begin
+    if c is TPhosphorForm then TPhosphorForm(c).TaskBarSaid := True;
+    PutOnTaskBar(TForm(c), Args[1].Bl);
+  end;
+  Result := Args[0];
+end;
+
+function f_form_taskbar_get(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var c: TComponent;
+begin
+  Err := NoError;
+  Result := ValBool(GuiResolve(Args[0].Hnd, TForm, c) and (TForm(c).ShowInTaskBar = stAlways));
+end;
+
+function f_app_taskbar_set(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var i: Integer;
+begin
+  Err := NoError;
+  Result := ValBool(GTaskBar);
+  GTaskBar := Args[0].Bl;
+  for i := 0 to Screen.CustomFormCount - 1 do
+    if (Screen.CustomForms[i] is TPhosphorForm) and
+       not TPhosphorForm(Screen.CustomForms[i]).TaskBarSaid then
+      PutOnTaskBar(TPhosphorForm(Screen.CustomForms[i]), GTaskBar);
+end;
+
+function f_app_taskbar_get(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin
+  Err := NoError;
+  Result := ValBool(GTaskBar);
+end;
+
 function f_form(const Args: array of TValue; out Err: TPhosphorError): TValue;
 var
   frm: TForm;
 begin
   Err := NoError;
   frm := TPhosphorForm.CreateNew(nil);
+  PutOnTaskBar(frm, GTaskBar);
   if Length(Args) >= 1 then frm.Caption := Args[0].Str;
   // A form is a TControl too, so form@(caption$, w, h) is held to the same
   // ceiling as control_width@ -- see GuiMaxExtent. Refused, the window keeps the
@@ -589,6 +686,10 @@ begin
   Reg.Add('form_show@:@',      @f_form_show);
   Reg.Add('form_close@:@',    @f_form_close);
   Reg.Add('form_visible:@',   @f_form_visible);
+  Reg.Add('form_taskbar@:@?', @f_form_taskbar_set);
+  Reg.Add('form_taskbar?:@',  @f_form_taskbar_get);
+  Reg.Add('app_taskbar?:?',   @f_app_taskbar_set);
+  Reg.Add('app_taskbar?:',    @f_app_taskbar_get);
   Reg.AddHost('form_onclose@:@$',      @f_form_onclose);
   Reg.AddHost('form_onclosequery@:@$', @f_form_onclosequery);
   Reg.AddHost('form_showmodal:@', @f_form_showmodal);

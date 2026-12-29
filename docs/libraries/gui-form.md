@@ -1,6 +1,6 @@
 # gui-form — the window, the two events that end it, and the modal dialog
 
-`host/gui/libs/PhosphorFormLib.pas` · 15 functions · GUI package (the `phosphor`
+`host/gui/libs/PhosphorFormLib.pas` · 18 functions · GUI package (the `phosphor`
 host registers it only where a graphical session is reachable — always on Windows,
 `DISPLAY` or `WAYLAND_DISPLAY` on Unix. Where there is none, `form@()` is an
 ordinary catchable *no function form@* error and every non-GUI library still works)
@@ -59,11 +59,34 @@ it, with no window manager anywhere in the picture.
 | `form_show@(f@) → handle` | realize the window: install the closer if it is not there yet, then show it. Answers the form, as `form_close@` does. On a bad handle nothing is shown and `gui_error()` is `1`. Headless, it makes the form visible without a window on screen, which is what `form_visible` then reports |
 | `form_close@(f@) → handle` | ask the form to close, along exactly the path the X button takes: `form_onclosequery@` first, then `form_onclose@`, then hide. Answers `f@` whether the close happened or was vetoed — ask `form_visible` which it was. Bad handle: nothing is asked |
 | `form_visible(f@) → num` | `1` while the form is still up, `0` once it has closed — and `0`, indistinguishably, for a handle that is not a live form |
+| `form_taskbar@(f@, on?) → handle` | whether this window has a button on the taskbar. From then on `app_taskbar?` leaves this window alone. Answers `f@`; a handle that is not a form sets `gui_error()` and changes nothing |
+| `form_taskbar?(f@) → bool` | what was asked for this window; `false` for a bad handle |
+| `app_taskbar?(on?) → bool` | the same for every window of the program, those already made and those to come, except the ones `form_taskbar@` was asked about. Answers what the setting was |
+| `app_taskbar?() → bool` | the setting: `true` until the program says otherwise |
 | `form_onclose@(f@, name$) → handle` | bind the BASIC routine named by `name$` to run when the form actually closes; it is called with one argument, `sender@`, the form's own handle. `""` unbinds it *and still leaves the closer installed*, so closing the window can still end `app_run()`. Answers `f@`; a non-form handle sets `gui_error()` and binds nothing |
 | `form_showmodal(f@) → num` | show the form **modally**: the program waits inside this call — while the form's own buttons, edits and handlers keep working — until the form is answered, and then answers its result. A button with `button_modalresult@` set answers its value when pressed; `form_modalresult@` answers one from code; closing the form with **[X]** or `form_close@` answers `2`. The values are the LCL's: `1` OK, `2` Cancel, `3` Abort, `4` Retry, `5` Ignore, `6` Yes, `7` No. The form is hidden afterwards and can be shown modally again. It is held alive while it is modal (a `control_free` of it from a handler is refused with `gui_error()` 1). A form already shown, a disabled one, one that is already modal, one parented inside another form, or whose move into one or out of one is still waiting (see `control_parent@` in [gui-control](gui-control.md#functions)) (its buttons would answer the top form; `control_parent@` of a form while it is modal is refused for the same reason), or a handle that is not a form answers `0` with `gui_error()` 1 — never the exception the LCL raises. `END` in a handler while a modal is up ends the program, modal and all. Controls a handler frees inside the session are released between its messages, not when it ends, if they were **made inside the session**; anything older waits until no handler is running at all, because the code that opened the session may still be working on it — not only a handler's sender: a radio button whose check the LCL was carrying out, or a sibling its loop had yet to reach (a dialog that makes and frees controls in a loop is the case that would otherwise pile up, and those are all made inside). Its handle is dead at once either way; answering a modal never ends `app_run`, even when no other window is shown, and a modal dialog does not keep the application alive either: closing the last other window from inside it ends `app_run` once the dialog is answered — unless, by the time every handler has returned, a window is shown again (the handler that opened the dialog may show the main window when it is answered). Called from an event handler it nests, as a dialog does; called before `app_run()` it runs its own loop, so a login window can come first |
 | `form_modalresult@(f@, n) → handle` | answer the modal form with `n`: a non-zero value ends its `form_showmodal` with that result. On a form that is not modal it is only stored, so one OK handler can serve a form shown either way. Answers `f@` |
 | `form_modalresult(f@) → num` | the result the form was last answered with — `0` until then, and on a bad handle |
 | `form_onclosequery@(f@, name$) → handle` | bind a routine that is asked *whether* the form may close; it takes the same single `sender@` argument. **Only an explicit boolean `false` vetoes** — so the routine's name must carry `?` (and the bound string must carry it too, the suffix being part of the name), because a handler that answers anything else, or falls off its end, cannot make a window impossible to close. `""` unbinds it entirely. Answers `f@` |
+
+### On the taskbar
+
+A window has a button on the taskbar, with the icon of the program: Phosphor's under
+`phosphor run`, and another for an executable made by `pack`. Not every window wants one.
+A palette beside the main window, or a program that lives in the tray, asks for none:
+
+```basic
+main@ = form@("Editor", 600, 400)
+tools@ = form_taskbar@(form@("Tools", 160, 400), false)
+```
+
+For a program with no button at all, say `was? = app_taskbar?(false)` before the first
+window. Such a program needs another way back to its window, a `trayicon@` for one.
+
+A form shown by `form_showmodal` over another window belongs to that window, as any
+dialog does, and has no button of its own whatever was asked. On Linux the window manager
+is told and decides. On macOS there is nothing to set: the Dock shows programs, not
+windows.
 
 ### A dialog of your own
 

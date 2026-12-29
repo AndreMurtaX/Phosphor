@@ -1525,6 +1525,18 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-29 · an icon, and a button on the taskbar.**
+  **Ask the system, not the property.** `ShowInTaskBar` said what was wanted, while a
+  window on Windows has a button only when nobody owns it: an existing window needs its
+  owner changed, and `stNever` hides the form's button by showing the LCL's own hidden
+  window with one. `gui_test_taskbar?` asks the window itself, and found both.
+  **An icon Windows accepts can end every GUI program.** The LCL reads a PNG inside an
+  `.ico` only at 256 pixels; smaller ones raised before the first window. The file in
+  Explorer looked right. A resource is tested by the program that loads it.
+  **Windows can be tested where nobody sees them**: start the program with
+  `STARTUPINFO.lpDesktop` naming a desktop made by `CreateDesktop`. `EnumDesktopWindows`
+  then lists the windows, their owners and their icons, and the owner of the PC keeps
+  the keyboard.
 - **2026-12-28 · maps of tiles, and SVG** (stage 5 of the graphics design).
   **A drawing is measured against another drawer.** 632 SVG files of this disk and 45 made
   for the purpose, drawn here and by Edge with no window, compared pixel by pixel. The first
@@ -1635,7 +1647,6 @@ the sweep above. Verify before fixing, as with everything on this page.
   refusals taken out the test did not fail: it hung, and the watchdog said so.
   **A sentence with a number in it is a measurement or it is not written.** The page said
   "5,000 sprites" before anybody had counted.
-
 - **2026-12-28 · charts, picture files, transparency** (stage 1 of the graphics design).
   **What the widgetset does with an alpha channel is five answers, not one.** So the
   channel is ours (`TPhosphorBitmap.FAlpha`), the surface a program draws on stays plain,

@@ -62,9 +62,9 @@ canvas_fillrect@(bm@, 0, 0, 430, 130)
 canvas_pencolor@(bm@, 0)                    rem black outlines
 canvas_brushcolor@(bm@, 65535)              rem yellow rectangle
 canvas_rectangle@(bm@, 10, 10, 205, 120)
+canvas_textout@(bm@, 30, 55, "drawn by Phosphor BASIC")
 canvas_brushcolor@(bm@, 65280)              rem green ellipse
 canvas_ellipse@(bm@, 220, 10, 420, 120)
-canvas_textout@(bm@, 30, 55, "drawn by Phosphor BASIC")
 pic@ = image@(f@)
 control_bounds@(pic@, 20, 180, 430, 130)
 image_setbitmap@(pic@, bm@)

@@ -51,7 +51,7 @@ you did not write, are in [CHANGELOG.md](CHANGELOG.md).
 
 Five of the games in [examples/](examples/), each one file of BASIC with its pictures
 beside it: a puzzle, a maze, a platform game, a ship against a swarm and an adventure
-([what to try in each](docs/try-it.md#five-games)).
+([what to try in each](docs/try-it.md#five-games), and [all the examples](docs/gallery.md)).
 
 <img src="docs/images/game-jewels.png" alt="Jewels: swap two neighbours to line up three alike" height="230"> <img src="docs/images/game-garden.png" alt="Garden: a bee takes every flower while three wasps chase it" height="230"> <img src="docs/images/game-factory.png" alt="Factory: a robot climbs ladders and rides lifts for batteries" height="230"> <img src="docs/images/game-swarm.png" alt="Swarm: a ship shoots at a queen among her shots" height="230"> <img src="docs/images/game-island.png" alt="Island: a fisher on the beach says what they want" height="230">
 
@@ -305,6 +305,8 @@ window; to embed the engine in your own Pascal program, see
   of every built-in, by library.
 - **[docs/try-it.md](docs/try-it.md)** — what is new, tried by hand: what to run and
   what you should see.
+- **[docs/gallery.md](docs/gallery.md)** — every program in `examples/`: its picture, what
+  it teaches, its keys, and something to change in it.
 - **[docs/game-tutorial.md](docs/game-tutorial.md)** — a small game, step by step.
 - **[docs/debugging.md](docs/debugging.md)** — `phosphor debug`: stepping, the call
   stack and variables in the terminal, the socket protocol an editor attaches to,

@@ -40,6 +40,14 @@ was a variable here and never reported. The signatures those hosts register are
 read from their sources (TEST_HOST_SOURCES) and handed to `--names`, the union of
 all of them: a name one test host provides is a function wherever a test runs.
 
+AND THE GALLERY IS WHOLE (2026-12-29). docs/gallery.md presents every program of
+examples/. It is judged against the programs: each has a section, with the command
+that runs it and a picture or the first lines of what it writes; the picture is
+there; the lines are in <name>.expected, read as a terminal shows them; and the
+first change it proposes, `this` -> `that`, is applied to a copy, which must hold
+`this` exactly once and compile. A page of promises about files that change needs
+no less.
+
 Exit 0 = every example compiles and nothing reads a function as a variable.
 Exit 1 = otherwise, each named with the compiler's own message.
 """
@@ -283,11 +291,89 @@ def main():
         print('%s instead.' % NOTATION)
         return 1
 
+    wrong = gallery(exe, files, out)
+    if wrong:
+        print('%s IS NOT TRUE OF THE PROGRAMS:' % GALLERY)
+        for what in wrong:
+            print('  ' + what)
+        return 1
+
     print('examples: %d of %d BASIC blocks compile, %d fenced as notation; '
           'none of them and none of %d programs reads a function as a variable '
           '(%d exempt with a reason)'
           % (compiled, total, skipped, len(files), len(BARE_EXEMPT)))
     return 0
+
+
+GALLERY = 'docs/gallery.md'
+
+
+def as_shown(text):
+    """The lines a terminal shows of what a program wrote: its cursor moves obeyed."""
+    rows, row, col = {}, 1, 1
+    for part in re.findall(r'\x1b\[[0-9;?]*[A-Za-z]|\n|[^\x1b\n]+', text.replace('\r', '')):
+        if part == '\n':
+            row, col = row + 1, 1
+        elif part[0] != '\x1b':
+            line = rows.get(row, '').ljust(col - 1)
+            rows[row] = line[:col - 1] + part + line[col - 1 + len(part):]
+            col += len(part)
+        elif part[-1] == 'H':
+            at = [int(n) for n in part[2:-1].split(';') if n] + [1, 1]
+            row, col = at[0], at[1]
+    return [rows.get(n, '').rstrip() for n in range(1, max(rows, default=0) + 1)]
+
+
+def gallery(exe, files, out):
+    """What is wrong with the gallery, a sentence for each."""
+    page = open(os.path.join(ROOT, GALLERY), encoding='utf-8').read().replace('\r', '')
+    wrong = []
+    for shown in re.findall(r'!\[[^\]]*\]\(([^)]+)\)|<img[^>]*src="([^"]+)"', page):
+        name = shown[0] or shown[1]
+        if not os.path.isfile(os.path.join(ROOT, 'docs', name)):
+            wrong.append('it shows %s, which is not there' % name)
+    sections = dict(re.findall(r'^### (\S+)\n(.*?)(?=^#{2,3} |\Z)', page, re.M | re.S))
+    programs = {os.path.basename(f)[:-4]: f for f in files
+                if re.fullmatch(r'examples/[^/]+\.bas', f)}
+    for name in sorted(set(sections) - set(programs)):
+        wrong.append('%s has a section and is no program of examples/' % name)
+    for name, rel in sorted(programs.items()):
+        text = sections.get(name)
+        if text is None:
+            wrong.append('%s has no section' % rel)
+            continue
+        if not re.search(r'^phosphor %s$' % re.escape(rel), text, re.M):
+            wrong.append('%s: the command that runs it is not there' % name)
+        blocks = re.findall(r'^```text\n(.*?)^```', text, re.M | re.S)
+        if not blocks and '![' not in text:
+            wrong.append('%s: neither a picture nor what it writes' % name)
+        expected = os.path.join(ROOT, rel[:-4] + '.expected')
+        for block in blocks:
+            want = [line.rstrip() for line in block.rstrip('\n').split('\n')]
+            have = []
+            if os.path.isfile(expected):
+                have = as_shown(open(expected, encoding='utf-8', newline='').read())
+            if not any(have[i:i + len(want)] == want for i in range(len(have))):
+                wrong.append('%s: it does not write what the page says' % name)
+        change = re.search(r'^\*\*Change it\*\*\n\n1\. `([^`]+)` \u2192 `([^`]+)`: ', text, re.M)
+        if not change:
+            wrong.append('%s: its first change is not `this` \u2192 `that`' % name)
+            continue
+        source = open(os.path.join(ROOT, rel), encoding='utf-8', newline='').read()
+        if source.count(change.group(1)) != 1:
+            wrong.append('%s: `%s` is there %d times, not once'
+                         % (name, change.group(1), source.count(change.group(1))))
+            continue
+        # Beside the output, for a program may INCLUDE nothing here but its own text.
+        copy = os.path.join(os.path.dirname(out), 'changed.bas')
+        with open(copy, 'w', encoding='utf-8', newline='') as f:
+            f.write(source.replace(change.group(1), change.group(2)))
+        r = subprocess.run([exe, 'compile', '--check', copy, out], capture_output=True,
+                           text=True, stdin=subprocess.DEVNULL)
+        if r.returncode != 0:
+            wrong.append('%s: changed as the page says it does not compile: %s'
+                         % (name, (r.stderr or r.stdout).strip()))
+    return wrong
 
 
 if __name__ == '__main__':

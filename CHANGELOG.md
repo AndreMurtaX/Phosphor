@@ -5,6 +5,10 @@
 How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a game:
 [docs/game-tutorial.md](docs/game-tutorial.md).
 
+- **Three more games to play and to read**: `examples/jewels.bas`, a puzzle;
+  `examples/garden.bas`, a maze; `examples/factory.bas`, a platform game with two levels
+  ([docs/try-it.md](docs/try-it.md#three-games)). `stars.bas` is no longer the same game
+  every time it is run.
 - **A window has a button on the Windows taskbar.** None had: a window that went behind
   another could only be found by moving that one. `form_taskbar@(f@, false)` leaves one
   window out, and `app_taskbar?(false)` all of them

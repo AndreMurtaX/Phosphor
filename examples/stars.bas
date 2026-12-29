@@ -55,6 +55,7 @@ sprite_visible@(rock_model@, false)
 
 falling@ = pdim@()
 best = 0
+randomize()                                  : rem or every game would be the same one
 begin_game()
 
 rem One turn of this loop is one picture on the screen, 60 a second.

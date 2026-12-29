@@ -189,9 +189,10 @@ ceiling unless a host that embeds Phosphor sets one (see
 - [try-it.md](try-it.md) -- what is new, tried by hand in a few minutes.
 - [game-tutorial.md](game-tutorial.md) -- a small game, step by step.
 - `examples/` in the archive -- runnable programs, `inventory.bas` for records and lists
-  among them, and six windowed ones that wait for you to close them: `gui_demo.bas`;
+  among them, and nine windowed ones that wait for you to close them: `gui_demo.bas`;
   `taskbar.bas`; `sales_chart.bas`, a chart that is saved as a PNG too; `stars.bas` and
-  `cave.bas`, two small games; and `contact_manager.bas`, a
+  `cave.bas`, two small games; `jewels.bas`, `garden.bas` and `factory.bas`, three larger
+  ones; and `contact_manager.bas`, a
   whole application -- suppliers, customers, their contacts and the history of
   what was said to them, in SQLite, behind a login. Run it with
   `phosphor examples/contact_manager.bas`; it needs the SQLite runtime

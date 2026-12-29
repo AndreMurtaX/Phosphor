@@ -19,4 +19,7 @@ inventory|run
 sales_chart|selftest
 stars|compile
 cave|compile
+jewels|compile
+garden|compile
+factory|compile
 taskbar|compile

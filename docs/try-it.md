@@ -115,3 +115,42 @@ in it, save, run again, and the cave is another. The hero and the gems are SVG f
 the size the game asks for.
 
 Reference: [maps of tiles](libraries/game.md#maps-of-tiles).
+
+## Three games
+
+Each is one file of BASIC, with its pictures, sounds and levels in the folder of its name. All
+take the keys or a game controller, and ESC leaves.
+
+```
+phosphor examples/jewels.bas
+```
+
+![Jewels](images/game-jewels.png)
+
+Swap two neighbours to line up three alike, with the mouse (click one and then the other, or
+drag) or with the arrows and SPACE. A swap that lines nothing up goes back. What falls may line
+up again: a chain is worth more. Time runs, and every jewel that goes gives some back. The jewels
+are SVG files, so they stay sharp in a large window up to the size they were asked for.
+
+```
+phosphor examples/garden.bas
+```
+
+![Garden](images/game-garden.png)
+
+A bee takes every flower and three wasps are after it: the red one follows, the orange one goes
+to where the bee will be, and the pink one turns away when it is near. After a jar of honey they
+turn blue and flee. The path at the left side comes out at the right. The maze is
+`examples/garden/maze.txt`, in plain letters: open a hedge in it and run again, and the hedges
+join by themselves.
+
+```
+phosphor examples/factory.bas
+```
+
+![Factory](images/game-factory.png)
+
+A robot takes every battery and the door opens. Climb the ladders, ride the lifts, jump on the
+beetles; SPACE held longer jumps higher. The levels are `examples/factory/level1.csv` and
+`level2.csv`, where a number is a tile and those from 13 on are things: a battery, a beetle, a
+heart, a lift, the robot.

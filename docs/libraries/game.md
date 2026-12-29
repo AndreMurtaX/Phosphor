@@ -25,7 +25,10 @@ game_close@(g@)
 
 [A tutorial](../game-tutorial.md) builds a game step by step. Sounds and music have
 [a page of their own](game-audio.md). `examples/stars.bas` is a whole
-game in about 150 lines, and `examples/cave.bas` another, with a map to run and jump in.
+game in about 150 lines, and `examples/cave.bas` another, with a map to run and jump in. Three are larger:
+`examples/jewels.bas`, a puzzle for the mouse with sparks that fly and fade,
+`examples/garden.bas`, a maze whose creatures chase, and `examples/factory.bas`, with ladders,
+lifts and levels ([pictures of them](../try-it.md#three-games)).
 
 **A sprite stays, a drawing does not.** What `sprite@` makes is on the screen at every
 step until it is hidden or freed; the program only says where it is. What a `draw_`

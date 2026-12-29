@@ -193,7 +193,9 @@ grows. Then change it. Some ideas, from easy to less so:
 - music: `music_play@(g@, "tune.ogg", true)` before the loop;
 - the best score kept in a file, with `file_writealltext`.
 
-`examples/cave.bas` is another kind of game, with a map larger than the window.
+`examples/cave.bas` is another kind of game, with a map larger than the window. `jewels.bas`,
+`garden.bas` and `factory.bas`, beside it, are larger ones
+([what each shows](try-it.md#three-games)).
 
 ## Give it to somebody
 

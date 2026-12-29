@@ -40,11 +40,14 @@ begin
   GameAudioDeaf := A[0].Bl;
 end;
 
-{ test_heard(side): the loudest of the last step, 0..1; side 1 is the left, 2 the right. }
+{ test_heard(side): the loudest of the last step, 0..1; side 1 is the left, 2 the right.
+  3 is for how many seconds of it something was heard at the left. }
 function f_heard(const A: array of TValue; out E: TPhosphorError): TValue;
 begin
   E := NoError();
-  if ArgI32(A[0]) = 1 then Result := ValDouble(GameHeardLeft) else Result := ValDouble(GameHeardRight);
+  if ArgI32(A[0]) = 1 then Result := ValDouble(GameHeardLeft)
+  else if ArgI32(A[0]) = 2 then Result := ValDouble(GameHeardRight)
+  else Result := ValDouble(GameHeardFor);
 end;
 
 { test_key(name$, down): SDL's name for the key. }

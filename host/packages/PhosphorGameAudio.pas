@@ -37,6 +37,8 @@ var
   { The loudest left and right of the last step, 0..1, while mixing into memory. }
   GameHeardLeft: Double = 0;
   GameHeardRight: Double = 0;
+  { From the first to the last of it that is over 0.01 at the left, in seconds. }
+  GameHeardFor: Double = 0;
 
 procedure RegisterGameAudioFuncs(Reg: TPhosphorRegistry);
 
@@ -898,7 +900,7 @@ end;
 procedure Stepped(ASeconds: Double);
 var
   buffer: array of Single;
-  frames, i: Integer;
+  frames, i, first: Integer;
 begin
   if GMixer = nil then Exit;
   if GMusic.Ending and not MIX_TrackPlaying(GMusic.Track) and not MIX_TrackPaused(GMusic.Track) then
@@ -910,6 +912,8 @@ begin
   frames := Round(ASeconds * RATE);     // a step is 0.1 s at most
   GameHeardLeft := 0;
   GameHeardRight := 0;
+  GameHeardFor := 0;
+  first := -1;
   if frames < 1 then Exit;
   buffer := nil;
   SetLength(buffer, frames * 2);
@@ -918,6 +922,11 @@ begin
   begin
     GameHeardLeft := Max(GameHeardLeft, Abs(buffer[i * 2]));
     GameHeardRight := Max(GameHeardRight, Abs(buffer[i * 2 + 1]));
+    if Abs(buffer[i * 2]) > 0.01 then
+    begin
+      if first < 0 then first := i;
+      GameHeardFor := (i - first + 1) / RATE;
+    end;
   end;
 end;
 

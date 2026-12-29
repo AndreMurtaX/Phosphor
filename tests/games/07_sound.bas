@@ -280,21 +280,22 @@ for i = 1 to 13
   assert_false(music_playing?(g@), n$ + " ends")
 next
 rem What follows the last piece of an MP3 does not take that piece away: pieces of 24 ms.
-rem What is added is the time of the steps with something in them, and not how many they are:
-rem a machine that is busy takes longer steps, and two pieces may fit in one of them.
+rem What is added is the time of what was heard and not that of the steps: a machine that is busy
+rem takes longer steps, and all of two pieces may fit in one of 26 ms (GitHub's Mac, 2026-12-29).
 sub lasts(name$, least) local n, t
   music_play@(g@, "tests/games/" + name$, false)
   n = 0
   while music_playing?(g@) and n < 60
     ok? = game_step?(g@)
     n += 1
-    if test_heard(1) > 0.1 then t += game_delta(g@)
+    t += test_heard(3)
   wend
   assert_true(t >= least, name$ + " is heard for " + str$(t) + " seconds")
 endsub
-rem The first of three is only the beginning of the next, so two are heard.
-lasts("click.mp3", 0.03)
-lasts("zeros.mp3", 0.03)
+rem The first of three is only the beginning of the next, so two are heard: a tone of 25 ms,
+rem and one piece would be 24.
+lasts("click.mp3", 0.0245)
+lasts("zeros.mp3", 0.0245)
 lasts("tone.mp3", 0.19)
 lasts("trailer.mp3", 0.19)
 rem And what only interrupts it does not end it.

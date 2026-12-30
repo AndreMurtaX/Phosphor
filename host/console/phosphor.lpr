@@ -93,7 +93,7 @@ uses
   // so the binary builds and runs everywhere; only an actually-called function
   // whose library is absent reports an error, and the rest keep working.
   PhosphorCrtLib, PhosphorBase64Lib, PhosphorZipLib, PhosphorGzipLib,
-  PhosphorHttpLib, PhosphorSqliteLib, PhosphorWebLib, PhosphorServe, PhosphorSdl, PhosphorGameLib,
+  PhosphorHttpLib, PhosphorSqliteLib, PhosphorWebLib, PhosphorServe, PhosphorLook, PhosphorSdl, PhosphorGameLib,
   PhosphorGameAudio,
   // the standard files, the same in every thread
   PhosphorStdIO,
@@ -1416,9 +1416,12 @@ begin
   Application.Initialize;
   if GIsPacked then
     Application.Icon.LoadFromResourceName(HInstance, 'PROGRAMICON');
+  if Looking() then
+    LookGuiUp()
   {$IFDEF DARWIN}
-  MacActivateOnFirstWindow();
-  {$ENDIF}
+  else
+    MacActivateOnFirstWindow()
+  {$ENDIF};
   GGuiUp := True;
 end;
 
@@ -1919,6 +1922,110 @@ begin
     AExchange.Method, AExchange.Target, AExchange.Status, Length(Result),
     GetTickCount64 - start]));
   Flush(StdErr);
+end;
+
+{ `phosphor look [options] <file> [args...]`, from the word after "look". The steps, the
+  pictures and the end are PhosphorLook's. }
+function LookCommand: Integer;
+var
+  i, most: Integer;
+  arg, path, folder, steps, wrong: String;
+
+  function Value(const AWhat: String): String;
+  begin
+    Inc(i);
+    if (i > ArgCount()) or (ArgStr(i) = '') then
+    begin
+      Writeln(StdErr, 'phosphor look: ', arg, ' needs ', AWhat);
+      Halt(2);
+    end;
+    RefuseBadWord(i, 'the ' + arg + ' value');
+    Result := ArgStr(i);
+  end;
+
+  procedure Once(ASeen: Boolean);
+  begin
+    if not ASeen then Exit;
+    Writeln(StdErr, 'phosphor look: ', arg, ' is given twice');
+    Halt(2);
+  end;
+
+begin
+  path := '';
+  folder := '';
+  steps := '';
+  most := 0;
+  i := 2;
+  while i <= ArgCount() do
+  begin
+    arg := ArgStr(i);
+    if arg = '--' then
+    begin
+      Inc(i);
+      if (path = '') and (i <= ArgCount()) then
+      begin
+        RefuseBadWord(i, 'the program''s file name');
+        path := ArgStr(i);
+        Inc(i);
+      end;
+      while i <= ArgCount() do begin AddProgramArg(ArgStr(i)); Inc(i); end;
+      Break;
+    end
+    else if arg = '--to' then begin Once(folder <> ''); folder := Value('a folder for the pictures'); end
+    else if arg = '--do' then begin Once(steps <> ''); steps := Value('the steps'); end
+    else if arg = '--for' then
+    begin
+      Once(most > 0);
+      if not TryStrToInt(Value('how many seconds'), most) or (most < 1) or (most > 300) then
+      begin
+        Writeln(StdErr, 'phosphor look: --for takes from 1 to 300 seconds');
+        Halt(2);
+      end;
+    end
+    else if arg = '--no-network' then HttpNetworkOff := True
+    else if arg = '--sandbox' then
+    begin
+      Once(GSandboxGiven);
+      GSandboxDir := Value('a directory');
+      GSandboxGiven := True;
+    end
+    else if (Length(arg) > 1) and (arg[1] = '-') then
+      RefuseUnknownOption('phosphor look', arg, path)
+    else if path = '' then
+    begin
+      RefuseBadWord(i, 'the program''s file name');
+      path := arg;
+    end
+    else
+      AddProgramArg(arg);
+    Inc(i);
+  end;
+  if (path = '') or (folder = '') then
+  begin
+    Writeln(StdErr, 'usage: phosphor look <file.bas|file.pbc> --to <folder> [--do "<steps>"]');
+    Writeln(StdErr, '                     [--for <seconds>] [--sandbox <dir>] [--no-network] [args...]');
+    Writeln(StdErr, '  steps: wait 1; picture; key left 0.5; click 120 80; type some words');
+    Halt(2);
+  end;
+  if steps = '' then steps := 'wait 1; picture';
+  if most = 0 then most := 30;
+  wrong := LookAsk(folder, steps, most);
+  if wrong <> '' then
+  begin
+    Writeln(StdErr, 'phosphor look: ', wrong);
+    Halt(2);
+  end;
+  if not ForceDirectories(folder) then
+  begin
+    Writeln(StdErr, 'phosphor look: cannot make the folder ', folder);
+    Halt(2);
+  end;
+  GProgramPath := path;
+  if not GuiPossible() then
+    Writeln(StdErr, 'look: no display here, so only a game can be seen (xvfb-run gives one)');
+  LookBegin();
+  Result := RunFile(path, '');
+  LookEnded();
 end;
 
 { `phosphor serve [options] <file>`, from the word after "serve". }
@@ -6459,6 +6566,8 @@ begin
     else
       Halt(DebugFile(dbgPath, dbgLines, dbgCount, dbgEntry));
   end;
+
+  if (ArgCount() >= 1) and (ArgStr(1) = 'look') then Halt(LookCommand());
 
   // `phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>` -- compile
   // to bytecode and stop.

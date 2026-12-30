@@ -83,6 +83,18 @@ var
   { A step was shown, so many seconds after the last. Called with SDL's traps set. }
   GameStepped: procedure(ASeconds: Double) = nil;
 
+var
+  { For a host that shows a game to nobody: SDL was told to draw in memory, and that is
+    not a machine with no display. GameLooked comes after each step. }
+  GameUnseen: Boolean = False;
+  GameLooked: procedure = nil;
+
+{ What the last step showed, as a PNG. }
+function GameShows(out APng: RawByteString; out AWide, AHigh: Integer; out ATitle: String): Boolean;
+{ As of a person, for the next step to read. The key has the names of key_down?. }
+procedure GamePress(const AName: String; ADown: Boolean);
+procedure GameClick(X, Y: Integer);
+
 procedure RegisterGameFuncs(Reg: TPhosphorRegistry);
 
 { How large the window of a game of AWidth by AHeight begins on a screen. }
@@ -296,6 +308,7 @@ type
 
   TGame = class
     Hnd: Int64;
+    Title: String;
     Window: PSdlWindow;
     Renderer: PSdlRenderer;
     Width, Height: Integer;
@@ -2096,6 +2109,7 @@ begin
   if Assigned(GameMayOpen) and not GameMayOpen(E) then Exit;
   if not SdlLoad(why) then begin GameFail(GAME_ERR_SDL, 'game_open@: ' + why); Exit; end;
   g := TGame.Create;
+  g.Title := A[0].Str;
   g.Width := Round(w);
   g.Height := Round(h);
   traps := SdlEnter();
@@ -2112,7 +2126,7 @@ begin
     { What SDL settles for where there is no display. A game nobody can see is not what
       was asked, unless it was asked by name. }
     if ((driver = 'offscreen') or (driver = 'dummy')) and
-       (GetEnvironmentVariable('SDL_VIDEO_DRIVER') = '') then
+       not GameUnseen and (GetEnvironmentVariable('SDL_VIDEO_DRIVER') = '') then
     begin
       GameFail(GAME_ERR_SCREEN, 'game_open@: this machine has no display');
       FreeAndNil(g);
@@ -2221,6 +2235,7 @@ begin
   for i := 0 to g.Order.Count - 1 do TSprite(g.Order[i]).Animate(g.Delta);
   for i := 0 to g.Maps.Count - 1 do TTileMap(g.Maps[i]).Animate(g.Delta);
   g.MoveParticles();
+  if Assigned(GameLooked) then GameLooked();
   Result := ValBool(not g.Closed);
 end;
 
@@ -2379,37 +2394,21 @@ begin
   end;
 end;
 
-function GameSaveTimes(const A: array of TValue; ATimes: Integer; out E: TPhosphorError): TValue;
-const
-  WHAT = 'game_save@';
+{ False with no error in E: SDL refused, and game_error says so. }
+function PngOfGame(const WHAT: String; g: TGame; ATimes: Integer; out png: RawByteString;
+                   out E: TPhosphorError): Boolean;
 var
-  g: TGame;
-  path: String;
   target: PSdlTexture;
   got, rgba: PSdlSurface;
   pix: TPicturePixels;
-  png: RawByteString;
-  fs: TFileStream;
   y, wide, high: Integer;
   traps: TSdlTraps;
 begin
   E := NoError();
-  Result := GameSame(A[0]);
-  if not GameOf(WHAT, A[0], g) then Exit;
+  Result := False;
+  png := '';
   wide := g.Width * ATimes;
   high := g.Height * ATimes;
-  path := PathOf(A[1].Str);
-  if LowerCase(ExtractFileExt(path)) <> '.png' then
-  begin
-    Bad(WHAT, 'the name must end in .png', E);
-    Exit;
-  end;
-  if not BudgetLinearOk(WHAT, Length(path), BudgetMilliOs, E) then Exit;
-  if (not SandboxAllows(path, puWrite)) or (IoSpecialKind(path) <> '') then
-  begin
-    GameFail(GAME_ERR_FILE, WHAT + ': this program may not write "' + path + '"');
-    Exit;
-  end;
   if not GamePictureFits(WHAT, wide, high, E) then Exit;
   pix := TPicturePixels.Create(wide, high);
   try
@@ -2448,6 +2447,105 @@ begin
   finally
     pix.Free;
   end;
+  Result := True;
+end;
+
+function GameShows(out APng: RawByteString; out AWide, AHigh: Integer; out ATitle: String): Boolean;
+var
+  e: TPhosphorError;
+begin
+  APng := '';
+  AWide := 0;
+  AHigh := 0;
+  ATitle := '';
+  if GGame = nil then Exit(False);
+  AWide := GGame.Width;
+  AHigh := GGame.Height;
+  ATitle := GGame.Title;
+  Result := PngOfGame('phosphor look', GGame, 1, APng, e);
+end;
+
+procedure GamePress(const AName: String; ADown: Boolean);
+var
+  i, sc: Integer;
+  name: String;
+  key: LongWord;
+  ev: TSdlEvent;
+  traps: TSdlTraps;
+begin
+  if GGame = nil then Exit;
+  name := AName;
+  for i := 0 to High(KeyAlias) do
+    if SameText(KeyAlias[i, 0], AName) then name := KeyAlias[i, 1];
+  traps := SdlEnter();
+  try
+    key := SDL_GetKeyFromName(PAnsiChar(name));
+    sc := SDL_GetScancodeFromKey(key, nil);
+    if (key = 0) or (sc <= 0) then Exit;
+    ev := Default(TSdlEvent);
+    if ADown then ev.typ := SDL_EVENT_KEY_DOWN else ev.typ := SDL_EVENT_KEY_UP;
+    ev.key.scancode := sc;
+    ev.key.key := key;
+    ev.key.down := ADown;
+    SDL_PushEvent(@ev);
+  finally
+    SdlLeave(traps);
+  end;
+end;
+
+{ With no window named, SDL leaves the place as it is: in pixels of the game. }
+procedure GameClick(X, Y: Integer);
+var
+  ev: TSdlEvent;
+  traps: TSdlTraps;
+
+  procedure Push(AKind: LongWord);
+  begin
+    ev := Default(TSdlEvent);
+    ev.typ := AKind;
+    ev.button.button := 1;
+    ev.button.down := AKind = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    ev.button.clicks := 1;
+    ev.button.x := X;
+    ev.button.y := Y;
+    SDL_PushEvent(@ev);
+  end;
+
+begin
+  if GGame = nil then Exit;
+  traps := SdlEnter();
+  try
+    Push(SDL_EVENT_MOUSE_BUTTON_DOWN);
+    Push(SDL_EVENT_MOUSE_BUTTON_UP);
+  finally
+    SdlLeave(traps);
+  end;
+end;
+function GameSaveTimes(const A: array of TValue; ATimes: Integer; out E: TPhosphorError): TValue;
+const
+  WHAT = 'game_save@';
+var
+  g: TGame;
+  path: String;
+  png: RawByteString;
+  fs: TFileStream;
+begin
+  E := NoError();
+  Result := GameSame(A[0]);
+  if not GameOf(WHAT, A[0], g) then Exit;
+  path := PathOf(A[1].Str);
+  if LowerCase(ExtractFileExt(path)) <> '.png' then
+  begin
+    Bad(WHAT, 'the name must end in .png', E);
+    Exit;
+  end;
+  if not BudgetLinearOk(WHAT, Length(path), BudgetMilliOs, E) then Exit;
+  if (not SandboxAllows(path, puWrite)) or (IoSpecialKind(path) <> '') then
+  begin
+    GameFail(GAME_ERR_FILE, WHAT + ': this program may not write "' + path + '"');
+    Exit;
+  end;
+  if not PngOfGame(WHAT, g, ATimes, png, E) then Exit;
   try
     fs := TFileStream.Create(path, fmCreate);
     try

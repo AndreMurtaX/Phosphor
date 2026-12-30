@@ -105,8 +105,12 @@ Then pack a program of your own and look at its icon, which is another:
 
 ```
 phosphor compile examples/taskbar.bas taskbar.pbc
-phosphor pack taskbar.pbc Taskbar.exe
+phosphor pack taskbar.pbc Taskbar.exe      # on Windows
+phosphor pack taskbar.pbc taskbar          # on Linux
+phosphor pack taskbar.pbc Taskbar.app      # on macOS
 ```
+
+Run the line for your system: `pack` makes a program for the system it runs on, and for no other.
 
 Reference: [gui-form](libraries/gui-form.md#on-the-taskbar), [the icons](../assets/icons/README.md).
 
@@ -134,8 +138,12 @@ and sounds and the SDL libraries in it (make the folder `out` first):
 
 ```
 phosphor compile examples/stars.bas stars.pbc
-phosphor pack --no-console --assets examples/stars stars.pbc out/Stars.exe
+phosphor pack --no-console --assets examples/stars stars.pbc out/Stars.exe      # on Windows
+phosphor pack --assets examples/stars stars.pbc out/Stars                       # on Linux
+phosphor pack --assets examples/stars stars.pbc out/Stars.app                   # on macOS
 ```
+
+On macOS all of it goes inside `Stars.app`.
 
 To write one of your own, follow [the tutorial](game-tutorial.md).
 

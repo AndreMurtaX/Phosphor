@@ -28,13 +28,13 @@ const FLEEING = 16755560
 rem A creature is at a place, and "part" of the way to the next one.
 type walker
   pic@, column, row, dx, dy, part, speed, manner, tint, rest
-endtype
+end type
 
 g@ = game_open@("Garden", COLUMNS * TILE, ROWS * TILE + TOP_)
 if not ishandle?(g@) then
   println game_errmsg$()
   end
-endif
+end if
 game_background@(g@, DARK)
 map@ = tilemap@(g@, "garden/tiles.png", TILE, TILE, COLUMNS, ROWS)
 for t = 1 to 16
@@ -53,7 +53,7 @@ maze$ = file_readalltext$(game_folder$() + "garden/maze.txt")
 if game_error() <> 0 then
   println game_errmsg$()
   end
-endif
+end if
 rem After the check above: with no loudspeaker the game is still a game.
 pick@ = sound@(g@, "garden/pick.wav")
 jar@ = sound@(g@, "garden/honey.wav")
@@ -75,10 +75,10 @@ while game_step?(g@)
   if key_hit?("p") then
     waiting? = not waiting?
     music_pause@(g@, waiting?)
-  endif
+  end if
   if not waiting? then play(game_delta(g@))
   show()
-endwhile
+end while
 game_close@(g@)
 end
 
@@ -89,7 +89,7 @@ function creature@(file$, manner, tint) local w@
   w@.manner = manner
   w@.tint = tint
   return w@
-endfunction
+end function
 
 sub begin_game()
   score = 0
@@ -98,7 +98,7 @@ sub begin_game()
   over? = false
   plant()
   begin_round()
-endsub
+end sub
 
 rem Reads the maze: # is a hedge, . a flower, o honey, n the nest and h
 rem where the bee begins. A hedge shows the tile that joins it to those
@@ -130,23 +130,23 @@ sub plant() local column, row, c$, look, i
       elseif c$ = "h" then
         homex = column
         homey = row
-      endif
+      end if
       tilemap_set@(map@, column, row, look)
     next
   next
-endsub
+end sub
 
 function in_maze$(column, row)
   if column < 1 or column > COLUMNS or row < 1 or row > ROWS then return ""
   return mid$(word$(maze$, row, chr$(10)), column, 1)
-endfunction
+end function
 
 function put@(model@, column, row, what$) local s@
   s@ = sprite_visible@(sprite_copy@(model@), true)
   sprite_tag@(sprite_move@(s@, (column - 0.5) * TILE, (row - 0.5) * TILE), what$)
   left += 1
   return s@
-endfunction
+end function
 
 sub begin_round() local w@, i
   stand(bee@, homex, homey)
@@ -160,7 +160,7 @@ sub begin_round() local w@, i
   next
   fear = 0
   ready = 1.6
-endsub
+end sub
 
 sub stand(w@, column, row)
   w@.column = column
@@ -169,19 +169,19 @@ sub stand(w@, column, row)
   w@.dy = 0
   w@.part = 0
   sprite_angle@(w@.pic@, 0)
-endsub
+end sub
 
 rem --- one step ---
 sub play(dt) local w@
   if over? then
     if key_hit?("space") or pad_hit?(1, "south") then begin_game()
     return
-  endif
+  end if
   steering()
   if ready > 0 then
     ready -= dt
     return
-  endif
+  end if
   fear = max(0, fear - dt)
 
   rem Turning back needs no opening.
@@ -191,7 +191,7 @@ sub play(dt) local w@
     bee@.part = 1 - bee@.part
     bee@.dx = wantx
     bee@.dy = wanty
-  endif
+  end if
   go(bee@, dt)
 
   for each w@ in wasps@
@@ -202,7 +202,7 @@ sub play(dt) local w@
       if fear > 0 then w@.speed = 55
       go(w@, dt)
       if near?(w@, bee@) then meet(w@)
-    endif
+    end if
     if ready > 0 then return
   next
 
@@ -211,8 +211,8 @@ sub play(dt) local w@
     level += 1
     plant()
     begin_round()
-  endif
-endsub
+  end if
+end sub
 
 sub steering() local x, y
   x = pad_axis(1, "leftx")
@@ -221,12 +221,12 @@ sub steering() local x, y
   if key_down?("right") or key_down?("d") or pad_down?(1, "right") or x > 0.5 then want(1, 0)
   if key_down?("up") or key_down?("w") or pad_down?(1, "up") or y < -0.5 then want(0, -1)
   if key_down?("down") or key_down?("s") or pad_down?(1, "down") or y > 0.5 then want(0, 1)
-endsub
+end sub
 
 sub want(dx, dy)
   wantx = dx
   wanty = dy
-endsub
+end sub
 
 rem From place to place: only on arriving does a creature choose its way.
 sub go(w@, dt)
@@ -243,20 +243,20 @@ sub go(w@, dt)
     if w@.manner = 0 then take()
     choose(w@)
     if w@.dx = 0 and w@.dy = 0 then w@.part = 0
-  endif
+  end if
   rem The pictures fly to the right; 90 degrees more is down.
   if w@.dx <> 0 then sprite_angle@(w@.pic@, 90 - 90 * w@.dx)
   if w@.dy <> 0 then sprite_angle@(w@.pic@, 90 * w@.dy)
-endsub
+end sub
 
 function open?(column, row)
   rem One step outside, and only where the maze itself is open at the side.
   if column < 1 or column > COLUMNS then
     if column < 0 or column > COLUMNS + 1 then return false
     return tilemap_get(map@, max(1, min(COLUMNS, column)), row) >= PATH_
-  endif
+  end if
   return tilemap_get(map@, column, row) >= PATH_
-endfunction
+end function
 
 sub choose(w@) local i, dx, dy, bestx, besty, far, nearest
   if w@.manner = 0 then
@@ -266,9 +266,9 @@ sub choose(w@) local i, dx, dy, bestx, besty, far, nearest
     elseif not open?(bee@.column + bee@.dx, bee@.row + bee@.dy) then
       bee@.dx = 0
       bee@.dy = 0
-    endif
+    end if
     return
-  endif
+  end if
   rem A wasp never turns back. Of the other ways it takes the one that
   rem leaves it nearest to where it wants to be.
   aim(w@)
@@ -283,12 +283,12 @@ sub choose(w@) local i, dx, dy, bestx, besty, far, nearest
         nearest = far
         bestx = dx
         besty = dy
-      endif
-    endif
+      end if
+    end if
   next
   w@.dx = bestx
   w@.dy = besty
-endsub
+end sub
 
 rem Where each wasp wants to be. The first follows the bee; the second goes to
 rem where the bee will be; the third comes until it is close, and then turns away
@@ -302,8 +302,8 @@ sub aim(w@)
   elseif w@.manner = 3 and abs(w@.column - aimx) + abs(w@.row - aimy) < 6 then
     aimx = 2
     aimy = ROWS - 1
-  endif
-endsub
+  end if
+end sub
 
 sub take() local i, s@
   if bee@.column < 1 or bee@.column > COLUMNS then return
@@ -318,22 +318,22 @@ sub take() local i, s@
   else
     score += 10
     sound_play@(pick@, 60, 0)
-  endif
+  end if
   best = max(best, score)
   sprite_free@(s@)
   flowers@[i] = pointer@(0)
   left -= 1
-endsub
+end sub
 
 function across(w@)
   return (w@.column + w@.dx * w@.part - 0.5) * TILE
-endfunction
+end function
 function down_(w@)
   return (w@.row + w@.dy * w@.part - 0.5) * TILE
-endfunction
+end function
 function near?(a@, b@)
   return abs(across(a@) - across(b@)) + abs(down_(a@) - down_(b@)) < 15
-endfunction
+end function
 
 sub meet(w@)
   if fear > 0 then
@@ -344,17 +344,17 @@ sub meet(w@)
     w@.rest = 3
     sound_play@(catch@)
     return
-  endif
+  end if
   sound_play@(sting@)
   lives -= 1
   if lives = 0 then over? = true
   if not over? then begin_round()
   ready = 1.6
-endsub
+end sub
 
 sub camera()
   game_camera@(g@, 0, -TOP_)
-endsub
+end sub
 
 sub show() local w@, tint, i
   sprite_move@(bee@.pic@, across(bee@), down_(bee@))
@@ -378,8 +378,8 @@ sub show() local w@, tint, i
     notice("WAITING", "P TO GO ON")
   elseif ready > 0 then
     notice("LEVEL " + str$(level), "TAKE EVERY FLOWER")
-  endif
-endsub
+  end if
+end sub
 
 sub notice(a$, b$) local x, y
   x = COLUMNS * TILE / 2
@@ -388,4 +388,4 @@ sub notice(a$, b$) local x, y
   draw_rect@(g@, x - 96, y - 26, 192, 52, GOLD)
   draw_text@(g@, x - len(a$) * 4, y - 14, a$, GOLD)
   draw_text@(g@, x - len(b$) * 4, y + 6, b$, WHITE)
-endsub
+end sub

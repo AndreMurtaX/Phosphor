@@ -66,7 +66,7 @@ else
   println "level " + regex_group$(pat$, log$, 3)
   println "text  " + regex_group$(pat$, log$, 4)
   println "groups, group 0 included: " + str$(regex_groupcount(pat$, log$))
-endif
+end if
 
 rem Where the whole match sits, without extracting it.
 println "match at " + str$(regex_findpos(pat$, log$)) + ", " + str$(regex_findlen(pat$, log$)) + " long"

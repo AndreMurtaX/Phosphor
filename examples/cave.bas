@@ -25,7 +25,7 @@ g@ = game_open@("Cave", WIDE, HIGH)
 if not ishandle?(g@) then
   println game_errmsg$()
   end
-endif
+end if
 game_background@(g@, DUSK)
 game_smooth@(g@, false)                      : rem square pixels, however large the window
 
@@ -45,7 +45,7 @@ gem_model@ = sprite_visible@(sprite_svg@(g@, "cave/gem.svg", 10, 10), false)
 if game_error() <> 0 then
   println game_errmsg$()
   end
-endif
+end if
 
 begin_game()
 while game_step?(g@)
@@ -57,8 +57,8 @@ while game_step?(g@)
   if gems = 0 then
     draw_text@(g@, 84, 110, "ALL OF THEM! SPACE", WHITE)
     if jumping?() then begin_game()
-  endif
-endwhile
+  end if
+end while
 game_close@(g@)
 end
 
@@ -69,13 +69,13 @@ sub begin_game() local i
   for i = 1 to 8
     put_gem(6 + i * 6, val(word$("8 6 5 8 6 5 8 6", i, " ")))
   next
-endsub
+end sub
 
 sub put_gem(column, row) local s@
   s@ = sprite_tag@(sprite_copy@(gem_model@), "gem")
   sprite_visible@(sprite_move@(s@, (column - 0.5) * TILE, (row - 0.5) * TILE), true)
   gems += 1
-endsub
+end sub
 
 rem Across, and then up or down: a step into something solid is taken back,
 rem each on its own, so a wall does not stop a fall.
@@ -91,28 +91,28 @@ sub play(dt) local way, gem@, below
     sprite_moveby@(hero@, 0, -rise * dt)
     rem On the ground, and not with the head at the ceiling.
     if rise > 0 and jumping?() then rise = -JUMP else rise = 0
-  endif
+  end if
 
   below = tilemap_get(map@, int(sprite_x(hero@) / TILE) + 1, int(sprite_y(hero@) / TILE) + 1)
   if below = 4 or sprite_y(hero@) > HIGH + 40 then
     sprite_move@(hero@, 40, 190)
     rise = 0
-  endif
+  end if
 
   gem@ = sprite_firsthit@(hero@, "gem")
   if ishandle?(gem@) then
     sprite_free@(gem@)
     gems -= 1
-  endif
-endsub
+  end if
+end sub
 
 function steering() local way
   way = pad_axis(1, "leftx")
   if key_down?("left") or key_down?("a") then way = -1
   if key_down?("right") or key_down?("d") then way = 1
   return way
-endfunction
+end function
 
 function jumping?()
   return key_down?("space") or key_down?("up") or pad_down?(1, "south")
-endfunction
+end function

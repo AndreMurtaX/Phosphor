@@ -157,12 +157,12 @@ if dialog_execute(d@) = 1 then
         msgbox("Copied to " + dest$, "Report copier")
       else
         msgbox("Could not write " + dest$, "Report copier")
-      endif
-    endif
-  endif
+      end if
+    end if
+  end if
 else
   println "cancelled"
-endif
+end if
 
 control_free(d@)
 ```

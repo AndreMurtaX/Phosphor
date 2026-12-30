@@ -16,7 +16,7 @@ music_volume@(g@, 40)
 
 while game_step?(g@)
   if key_hit?("space") then sound_play@(jump@)
-endwhile
+end while
 game_close@(g@)
 ```
 

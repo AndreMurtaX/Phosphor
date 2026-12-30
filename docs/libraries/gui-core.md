@@ -94,12 +94,12 @@ function on_click(sender@)
   clicks = clicks + 1
   label_caption@(status@, str$(clicks) + " clicks")
   return 0
-endfunction
+end function
 
 function on_done(sender@)
   app_quit()
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

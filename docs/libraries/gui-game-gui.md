@@ -29,7 +29,7 @@ g@ = game_open@("A ball", 320, 200)
 ball@ = sprite_move@(sprite@(g@, b@), 160, 100)
 while game_step?(g@)
   sprite_turn@(ball@, 1)
-endwhile
+end while
 game_close@(g@)
 ```
 

@@ -222,7 +222,7 @@ else
   body$ = http_get$(c@, "/search")
   println "HTTP " + str$(code) + " -- " + str$(len(body$)) + " bytes"
   println http_htmldecode$(body$)
-endif
+end if
 
 http_free(c@)
 ```

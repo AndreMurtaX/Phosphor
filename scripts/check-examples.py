@@ -542,16 +542,16 @@ def proven(exe, out):
 
 
 # A part that can be copied; what it may not have in place of `x = 0`; and what it may
-# not leave out.
+# not leave out. It ends its blocks in two words and in one: both are the language.
 TRUE_PART = """rem With game_camera@(g@, cx, cy):  a(b@, x - cx)
 type bang
   s@, n
   rest = 0.5e1, on?                   : rem WIDE is only said
-endtype
+end type
 function make@() local b@
   b@ = bang@(particles@(g@), 1)
   return b@
-endfunction
+end function
 sub a(b@, x) local i, p@
   x = 0
   for i = 1 to 2
@@ -568,7 +568,7 @@ PARTS_FALSE = [('  x = WIDE', 'WIDE'), ('  show()', 'show'), ('  x = gust', 'gus
 PARTS_ASTRAY = [('game_camera@', 'a camera', 'camera'),
                 ('x = 0', 'x = game_width(g@)', 'window'),
                 ('0.5e1', 'gust', 'gust'),
-                ('endtype\n', 'endtype\nstate = 1\n', 'state')]
+                ('end type\n', 'end type\nstate = 1\n', 'state')]
 
 
 def words():
@@ -602,10 +602,10 @@ def parts(exe, source, out):
         code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', text)
         code = re.sub(r":?\s*\brem\b.*|'.*", '', code, flags=re.I)
         # The fields of a type are its own; what they begin with is not.
-        code = re.sub(r'^(type +\w+)\n(.*?)^endtype',
+        code = re.sub(r'^(type +\w+)\n(.*?)^end *type',
                       lambda m: re.sub(r'(^|,)\s*[A-Za-z_]\w*[$%@?]?(?=\s*(?:[,=]|$))', r'\1',
                                        m.group(2), flags=re.M), code, flags=re.M | re.S | re.I)
-        routine = re.compile(r'^((?:sub|function)\b[^\n]*)\n(.*?)^end(?:sub|function)\b',
+        routine = re.compile(r'^((?:sub|function)\b[^\n]*)\n(.*?)^end *(?:sub|function)\b',
                              re.M | re.S | re.I)
         for head, body in routine.findall(code) + [('outside its routines', routine.sub('', code))]:
             own = known | {n.lower() for n in re.findall(r'[A-Za-z_]\w*[$%@?]?', head)}

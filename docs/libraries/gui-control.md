@@ -195,12 +195,12 @@ app_run()
 function on_move(sender@, x%, y%, mods$)
   label_caption@(readout@, "x=" + str$(x%) + "  y=" + str$(y%) + "  [" + mods$ + "]")
   return 0
-endfunction
+end function
 
 function on_key(sender@, key%, mods$)
   if key% = 27 then app_quit()
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

@@ -58,11 +58,11 @@ function offer$(text$) local stored$
   if strerror() = 0 then
     println "copied " + str$(len(stored$)) + " characters to the clipboard"
     return stored$
-  endif
+  end if
   println "no clipboard on this host -- here it is, copy it by hand:"
   println text$
   return ""
-endfunction
+end function
 
 got$ = offer$("phosphor: host services, five of them")
 
@@ -78,7 +78,7 @@ if pumped = 0 then
   println "headless: nothing pumped"
 else
   println "a host pumped " + str$(pumped) + " times"
-endif
+end if
 
 rem handlemessage() is deliberately NOT called here. Where a host really
 rem provides it, it WAITS for one message -- and this program has no
@@ -95,8 +95,8 @@ else
     println "the clipboard is empty"
   else
     println "there is no clipboard to read"
-  endif
-endif
+  end if
+end if
 ```
 
 Two things worth noticing:

@@ -176,7 +176,7 @@ them as numbers: `2023-02-29` is refused because that February has 28 days, whil
 rem the last day of any month, without a table of month lengths
 function month_end(y, m)
   return encodedate(y, m, daysinamonth(y, m))
-endfunction
+end function
 
 println datetostr$(month_end(2024, 2))
 println datetostr$(month_end(2023, 2))
@@ -292,7 +292,7 @@ function next_workday(d)
   if wd = 6 then return incday(d, 2)
   if wd = 7 then return incday(d, 1)
   return d
-endfunction
+end function
 
 opened = strtodatetime("2024-02-29 14:30:00")
 due = next_workday(incday(opened, 30))

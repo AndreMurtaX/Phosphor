@@ -19,7 +19,7 @@ while game_step?(g@)                        : rem shows a picture, waits for the
   if key_down?("right") then sprite_moveby@(ship@, 120 * game_delta(g@), 0)
   if key_hit?("escape") then break
   draw_text@(g@, 4, 4, "arrows move it", 16777215)
-endwhile
+end while
 game_close@(g@)
 ```
 
@@ -130,7 +130,7 @@ sprite_move@(sprite@(g@, "art/street.png"), 160, 100)
 lamp@ = sprite_blend@(sprite_move@(sprite@(g@, "art/glow.png"), 90, 60), "light")
 while game_step?(g@)
   sprite_opacity@(lamp@, 200 + rnd(55))        : rem it flickers
-endwhile
+end while
 game_close@(g@)
 ```
 
@@ -206,7 +206,7 @@ while game_step?(g@)
   sprite_moveby@(hero@, 60 * game_delta(g@), 0)
   if sprite_hitsmap?(hero@, map@) then sprite_moveby@(hero@, -60 * game_delta(g@), 0)
   game_camera@(g@, sprite_x(hero@) - 160, 0)
-endwhile
+end while
 game_close@(g@)
 ```
 
@@ -237,7 +237,7 @@ x = 0
 while game_step?(g@)
   x = x + 120 * game_delta(g@)
   game_camera@(g@, x, 0)
-endwhile
+end while
 game_close@(g@)
 ```
 
@@ -280,7 +280,7 @@ g@ = game_open@("Bang", 320, 200)
 boom@ = particles@(g@)                          : rem small white dots, in every direction
 while game_step?(g@)
   if mouse_hit?(1) then particles_burst@(particles_move@(boom@, mouse_x(), mouse_y()), 60)
-endwhile
+end while
 game_close@(g@)
 ```
 
@@ -341,7 +341,7 @@ particles_life@(particles_opacity@(rain@, 120, 120), 0.8, 0.8)  : rem long enoug
 particles_camera@(rain@, 0, 0)                                  : rem it rains in the window
 particles_flow@(rain@, 150)
 while game_step?(g@)
-endwhile
+end while
 game_close@(g@)
 ```
 

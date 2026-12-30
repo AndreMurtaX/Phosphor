@@ -136,11 +136,11 @@ function paint_bar(sender@, col%, row%, x%, y%, w%, h%, state$)
       canvas_brushcolor@(sender@, 65535)
     else
       canvas_brushcolor@(sender@, 16744448)
-    endif
+    end if
     canvas_fillrect@(sender@, x% + 4, y% + 3, x% + 4 + int(v / 30 * (w% - 8)), y% + h% - 3)
-  endif
+  end if
   return 0
-endfunction
+end function
 ```
 
 Two things to notice:

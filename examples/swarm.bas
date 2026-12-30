@@ -32,21 +32,21 @@ rem Whoever has to be destroyed. age is the seconds since it came in, and
 rem home the height it came in at. whole is the life it began with.
 type enemy
   pic@, kind$, life, whole, age, vx, vy, home, wait, hurt, wave@
-endtype
+end type
 type bullet
   pic@, vx, vy
-endtype
+end type
 rem A line of waves.txt. left is how many of it are still alive or to
 rem come, and missed how many went by.
 type wave
   second, kind$, many, gap, home, left, missed
-endtype
+end type
 
 g@ = game_open@("Swarm", WIDE, HIGH)
 if not ishandle?(g@) then
   println game_errmsg$()
   end
-endif
+end if
 game_background@(g@, NIGHT)
 game_smooth@(g@, false)                      : rem square pixels, however large the window
 
@@ -74,11 +74,11 @@ if waves$ = "" then
   println "swarm/waves.txt: it is empty, or not there"
   game_close@(g@)
   end
-endif
+end if
 if game_error() <> 0 then
   println game_errmsg$()
   end
-endif
+end if
 stages = count_stages()
 rem After the check above: with no loudspeaker the game is still a game.
 shot_sound@ = sound@(g@, "swarm/shot.wav")
@@ -114,13 +114,13 @@ while game_step?(g@)
     waiting? = not waiting?
     music_pause@(g@, waiting?)
     particles_pause@(sparks@, waiting?)
-  endif
+  end if
   if not waiting? then
     read_keys()
     play(game_delta(g@))
-  endif
+  end if
   show()
-endwhile
+end while
 game_close@(g@)
 end
 
@@ -128,18 +128,18 @@ function sky@(name$, share) local m@
   m@ = tilemap@(g@, "swarm/" + name$ + ".png", SKY, HIGH, 1, 1)
   tilemap_set@(m@, 1, 1, 1)
   return tilemap_camera@(tilemap_repeat@(m@, true), share, 0)
-endfunction
+end function
 
 rem A picture with its images in a row, hidden, judged as a circle.
 function model@(name$, width, height, radius) local s@
   s@ = sprite_frames@(sprite@(g@, "swarm/" + name$ + ".png"), width, height)
   sprite_hitcircle@(sprite_camera@(s@, 0, 0), radius)
   return sprite_visible@(s@, false)
-endfunction
+end function
 
 function copy@(model@, x, y)
   return sprite_visible@(sprite_move@(sprite_copy@(model@), x, y), true)
-endfunction
+end function
 
 sub begin_game()
   lives = 3
@@ -150,14 +150,14 @@ sub begin_game()
   mode$ = "play"
   begin_stage()
   begin_life()
-endsub
+end sub
 
 sub begin_life()
   sprite_visible@(sprite_move@(ship@, 60, HIGH / 2), true)
   shield = 1
   safe = 2.5                                 : rem seconds in which nothing hurts
   reload = 0
-endsub
+end sub
 
 rem How many stages the text has. What is wrong in any of them is said here,
 rem before the game begins, and not after two stages were won.
@@ -181,17 +181,17 @@ function count_stages() local line$, n, i, found, k, tall
       tall = val(word$(line$, 5, " "))
       if tall <> 0 and (tall < 20 or tall > 200) then stop_with(i, "the height is from 20 to 200, or 0: " + line$)
       found += 1
-    endif
+    end if
   next
   if found = 0 or n = 0 then stop_with(i - 1, "there is no stage, or the last one has no wave")
   return n
-endfunction
+end function
 
 sub stop_with(line, why$)
   println "swarm/waves.txt, line "; line; ": "; why$
   game_close@(g@)
   end
-endsub
+end sub
 
 rem Digits, and a point at most.
 function number?(word$) local i, points
@@ -200,10 +200,10 @@ function number?(word$) local i, points
       points += 1
     elseif instr("0123456789", mid$(word$, i, 1)) = 0 then
       return false
-    endif
+    end if
   next
   return points < 2 and len(word$) > points
-endfunction
+end function
 
 rem Which word of a list it is; 0, none.
 function position(name$, list$) local i
@@ -211,7 +211,7 @@ function position(name$, list$) local i
     if word$(list$, i, " ") = name$ then return i
   next
   return 0
-endfunction
+end function
 
 rem Reads the waves of this stage out of the text.
 sub begin_stage() local line$, n, i, w@
@@ -240,9 +240,9 @@ sub begin_stage() local line$, n, i, w@
       w@.home = val(word$(line$, 5, " "))
       w@.left = w@.many
       arr_push@(waves@, w@)
-    endif
+    end if
   next
-endsub
+end sub
 
 sub forget_all(list@) local t@
   for each t@ in list@
@@ -250,13 +250,13 @@ sub forget_all(list@) local t@
     record_free(t@)
   next
   arr_clear@(list@)
-endsub
+end sub
 
 sub forget(list@, t@)
   arr_removeitem@(list@, t@)
   sprite_free@(t@.pic@)
   record_free(t@)
-endsub
+end sub
 
 rem --- what the player asks for ---
 sub read_keys() local x, y
@@ -271,7 +271,7 @@ sub read_keys() local x, y
   shoot? = key_down?("space") or pad_down?(1, "south")
   bomb? = key_hit?("b") or pad_hit?(1, "east")
   again? = key_hit?("space") or pad_hit?(1, "south")
-endsub
+end sub
 
 rem --- one step ---
 sub play(dt)
@@ -285,7 +285,7 @@ sub play(dt)
     if rest <= 0 then
       mode$ = "play"
       begin_life()
-    endif
+    end if
   elseif mode$ = "clear" then
     rest -= dt
     fly(dt)
@@ -293,22 +293,22 @@ sub play(dt)
       stage += 1
       mode$ = "play"
       begin_stage()
-    endif
+    end if
   else
     clock += dt
     fly(dt)
     send_waves(dt)
-  endif
+  end if
   move_enemies(dt)
   move_bullets(dt)
   if mode$ = "play" or mode$ = "clear" then touch()
-endsub
+end sub
 
 sub move_sky(dt)
   rem After 100 of them both parts are where they began.
   flown = (flown + 100 * dt) mod (SKY * 100)
   game_camera@(g@, flown, 0)
-endsub
+end sub
 
 sub fly(dt) local x, y, i
   x = sprite_x(ship@) + gox * 150 * dt
@@ -326,14 +326,14 @@ sub fly(dt) local x, y, i
     if gun = 2 or gun = 4 then
       shoot_(x, y - 5, 0)
       shoot_(x, y + 5, 0)
-    endif
+    end if
     if gun >= 3 then
       shoot_(x, y - 4, -12)
       shoot_(x, y + 4, 12)
-    endif
-  endif
+    end if
+  end if
   if bomb? and bombs > 0 and mode$ = "play" then explode_all()
-endsub
+end sub
 
 rem A shot of the ship, so many degrees below straight ahead.
 sub shoot_(x, y, slope) local b@
@@ -342,7 +342,7 @@ sub shoot_(x, y, slope) local b@
   b@.vx = 420 * cos(degtorad(slope))
   b@.vy = 420 * sin(degtorad(slope))
   arr_push@(shots@, b@)
-endsub
+end sub
 
 rem A shot of anybody else: towards an angle, 180 being to the left.
 sub spit_(x, y, angle, speed) local b@
@@ -351,7 +351,7 @@ sub spit_(x, y, angle, speed) local b@
   b@.vx = speed * cos(degtorad(angle))
   b@.vy = speed * sin(degtorad(angle))
   arr_push@(spits@, b@)
-endsub
+end sub
 
 sub explode_all() local e@
   bombs -= 1
@@ -361,7 +361,7 @@ sub explode_all() local e@
   for each e@ in enemies@
     if sprite_x(e@.pic@) < WIDE + 10 then wound(e@, 12)
   next
-endsub
+end sub
 
 rem --- the waves ---
 sub send_waves(dt) local w@, coming?, y
@@ -374,8 +374,8 @@ sub send_waves(dt) local w@, coming?, y
         y = w@.home
         if y = 0 then y = 34 + rnd(HIGH - 54)
         bring(w@, y)
-      endif
-    endif
+      end if
+    end if
   next
   if not coming? and ubound(enemies@, 1) = 0 then
     sound_play@(clear_sound@)
@@ -385,9 +385,9 @@ sub send_waves(dt) local w@, coming?, y
     else
       mode$ = "clear"
       rest = 3
-    endif
-  endif
-endsub
+    end if
+  end if
+end sub
 
 sub bring(w@, y) local e@
   e@ = enemy@()
@@ -417,11 +417,11 @@ sub bring(w@, y) local e@
     e@.life = 130 + stage * 60
     boss@ = e@
     sound_play@(alarm_sound@)
-  endif
+  end if
   e@.whole = e@.life
   sprite_tag@(e@.pic@, "enemy")
   arr_push@(enemies@, e@)
-endsub
+end sub
 
 rem --- the manners of each ---
 sub move_enemies(dt) local e@, x, y
@@ -435,7 +435,7 @@ sub move_enemies(dt) local e@, x, y
       if e@.wait <= 0 and stage > 1 then
         e@.wait = 2 + rnd() * 3
         aim(x, y, 85)
-      endif
+      end if
     elseif e@.kind$ = "dart" then
       rem It turns towards the ship, but only so fast.
       if x > sprite_x(ship@) then e@.vy += sgn(sprite_y(ship@) - y) * 130 * dt
@@ -449,26 +449,26 @@ sub move_enemies(dt) local e@, x, y
       if e@.wait <= 0 and x < WIDE - 10 then
         e@.wait = 1.7 - stage * 0.2
         ring(x, y, 6 + stage * 2, e@.age * 40, 70)
-      endif
+      end if
     elseif e@.kind$ = "rock" then
       sprite_moveby@(e@.pic@, e@.vx * dt, e@.vy * dt)
       sprite_turn@(e@.pic@, e@.vx * dt)
     else
       move_queen(e@, x, y, dt)
-    endif
+    end if
 
     rem One that was hit is pink for a moment.
     if e@.hurt > 0 then
       e@.hurt -= dt
       if e@.hurt <= 0 then sprite_tint@(e@.pic@, WHITE)
-    endif
+    end if
     if x < -30 or y < -40 or y > HIGH + 40 then
       e@.wave@.missed += 1
       e@.wave@.left -= 1
       forget(enemies@, e@)
-    endif
+    end if
   next
-endsub
+end sub
 
 rem The queen has three ways to shoot, one after the other, and more of
 rem each in every stage.
@@ -488,23 +488,23 @@ sub move_queen(e@, x, y, dt) local i, turn
   else
     e@.wait = 0.16 - stage * 0.02
     spit_(x - 34, y, 180 + sin(e@.age * 4) * 50, 110)
-  endif
-endsub
+  end if
+end sub
 
 rem The angle from a place to the ship.
 function towards(x, y)
   return radtodeg(atan2(sprite_y(ship@) - y, sprite_x(ship@) - x))
-endfunction
+end function
 
 sub aim(x, y, speed)
   if x > sprite_x(ship@) + 40 and x < WIDE then spit_(x, y, towards(x, y), speed)
-endsub
+end sub
 
 sub ring(x, y, many, first, speed) local i
   for i = 1 to many
     spit_(x, y, first + i * 360 / many, speed)
   next
-endsub
+end sub
 
 sub move_bullets(dt) local b@, s@, x, y
   for each b@ in shots@
@@ -516,8 +516,8 @@ sub move_bullets(dt) local b@, s@, x, y
       if ishandle?(s@) then
         sprite_hit(s@, b@)
         forget(shots@, b@)
-      endif
-    endif
+      end if
+    end if
   next
   for each b@ in spits@
     sprite_moveby@(b@.pic@, b@.vx * dt, b@.vy * dt)
@@ -533,9 +533,9 @@ sub move_bullets(dt) local b@, s@, x, y
     if not sprite_playing?(s@) then
       arr_removeitem@(booms@, s@)
       sprite_free@(s@)
-    endif
+    end if
   next
-endsub
+end sub
 
 rem --- who hits whom ---
 sub sprite_hit(s@, b@) local e@
@@ -544,9 +544,9 @@ sub sprite_hit(s@, b@) local e@
       burst(sprite_x(b@.pic@), sprite_y(b@.pic@), 2, BLUE)
       wound(e@, 1)
       return
-    endif
+    end if
   next
-endsub
+end sub
 
 sub wound(e@, much)
   e@.life -= much
@@ -556,8 +556,8 @@ sub wound(e@, much)
     sound_play@(hit_sound@, 40, side_of(sprite_x(e@.pic@)))
   else
     destroy(e@)
-  endif
-endsub
+  end if
+end sub
 
 sub destroy(e@) local x, y, i, w@, q@
   x = sprite_x(e@.pic@)
@@ -577,12 +577,12 @@ sub destroy(e@) local x, y, i, w@, q@
     blast(x, y, 1)
     burst(x, y, 8, GOLD)
     sound_play@(boom_sound@, 60, side_of(x))
-  endif
+  end if
   rem A large rock is two small ones.
   if e@.kind$ = "rock" and sprite_scale(e@.pic@) = 1 then
     piece(e@, x, y, -35)
     piece(e@, x, y, 35)
-  endif
+  end if
   w@.left -= 1
   if w@.left = 0 and w@.missed = 0 then leave_prize(x, y)
   if e@.kind$ = "queen" then
@@ -591,14 +591,14 @@ sub destroy(e@) local x, y, i, w@, q@
     for each q@ in enemies@
       if q@.kind$ = "queen" and q@ <> e@ then boss@ = q@
     next
-  endif
+  end if
   forget(enemies@, e@)
-endsub
+end sub
 
 sub earn(points)
   score += points
   best = max(best, score)
-endsub
+end sub
 
 sub piece(e@, x, y, vy) local p@
   p@ = enemy@()
@@ -610,7 +610,7 @@ sub piece(e@, x, y, vy) local p@
   p@.vx = e@.vx - 15
   p@.vy = vy
   arr_push@(enemies@, p@)
-endsub
+end sub
 
 rem One of the three prizes: always a gun for who has the first one, and a
 rem bomb in its place for who has the best.
@@ -622,7 +622,7 @@ sub leave_prize(x, y) local b@, n
   b@.pic@ = sprite_tag@(sprite_frame@(copy@(prize@, min(WIDE - 20, x), y), n), "prize")
   b@.vx = -40
   arr_push@(prizes@, b@)
-endsub
+end sub
 
 sub touch() local s@, b@
   s@ = sprite_firsthit@(ship@, "prize")
@@ -635,9 +635,9 @@ sub touch() local s@, b@
         earn(50)
         sound_play@(prize_sound@)
         forget(prizes@, b@)
-      endif
+      end if
     next
-  endif
+  end if
   if safe > 0 then return
 
   s@ = sprite_firsthit@(ship@, "spit")
@@ -648,8 +648,8 @@ sub touch() local s@, b@
     suffer()
   elseif ishandle?(sprite_firsthit@(ship@, "enemy")) then
     suffer()
-  endif
-endsub
+  end if
+end sub
 
 sub suffer()
   safe = 1.2
@@ -659,7 +659,7 @@ sub suffer()
     shield -= 1
     sound_play@(boom_sound@)
     return
-  endif
+  end if
   sound_play@(lost_sound@)
   blast(sprite_x(ship@), sprite_y(ship@), 1.5)
   burst(sprite_x(ship@), sprite_y(ship@), 30, GOLD)
@@ -673,24 +673,24 @@ sub suffer()
   else
     mode$ = "lost"
     rest = 1.2
-  endif
-endsub
+  end if
+end sub
 
 rem --- fire and sparks ---
 sub blast(x, y, size)
   arr_push@(booms@, sprite_scale@(sprite_play@(sprite_layer@(copy@(boom@, x, y), 1), 1, 6, 16, false), size))
-endsub
+end sub
 
 sub burst(x, y, many, tint)
   particles_tint@(particles_move@(sparks@, x, y), tint, tint)
   particles_burst@(sparks@, many)
-endsub
+end sub
 
 rem Where a sound is heard: -60 at the left edge of the window, 60 at the
 rem right one, for all of it on one side is too much.
 function side_of(x)
   return max(-60, min(60, (x / WIDE * 2 - 1) * 60))
-endfunction
+end function
 
 rem --- what is written over the game ---
 sub show() local i, x, y
@@ -702,7 +702,7 @@ sub show() local i, x, y
     for i = 1 to shield
       draw_circle@(g@, x, y, 17 + i * 2, BLUE)
     next
-  endif
+  end if
   draw_opacity@(g@, 170)
   if flash > 0 then draw_fillrect@(g@, 0, 0, WIDE, HIGH, WHITE)
   draw_opacity@(g@, 255)
@@ -713,27 +713,27 @@ sub show() local i, x, y
   if ishandle?(boss@) then
     draw_rect@(g@, 90, HIGH - 9, 204, 6, WHITE)
     draw_fillrect@(g@, 92, HIGH - 7, max(0, int(200 * boss@.life / boss@.whole)), 2, RED)
-  endif
+  end if
   if speed? then
     draw_text@(g@, 4, HIGH - 22, str$(int(game_fps(g@))) + " STEPS A SECOND", BLUE)
     i = ubound(enemies@, 1) + ubound(shots@, 1) + ubound(spits@, 1) + particles_count(sparks@)
     draw_text@(g@, 4, HIGH - 11, str$(i) + " THINGS", BLUE)
-  endif
+  end if
 
   if waiting? then middle(100, "WAITING -- P GOES ON", WHITE)
   if mode$ = "play" and clock < 2.5 then
     middle(84, "STAGE " + str$(stage), WHITE)
     middle(100, title$, GOLD)
-  endif
+  end if
   if mode$ = "clear" then middle(92, "STAGE " + str$(stage) + " IS CLEAR", GOLD)
   if mode$ = "won" then middle(84, "THE SWARM IS NO MORE", GOLD)
   if mode$ = "over" then middle(84, "NO SHIPS LEFT", RED)
   if mode$ = "won" or mode$ = "over" then
     middle(100, "BEST " + str$(best), WHITE)
     middle(116, "SPACE TO PLAY AGAIN", WHITE)
-  endif
-endsub
+  end if
+end sub
 
 sub middle(y, text$, tint)
   draw_text@(g@, WIDE / 2 - len(text$) * 4, y, text$, tint)
-endsub
+end sub

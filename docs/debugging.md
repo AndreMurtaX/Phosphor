@@ -21,7 +21,7 @@ total = 0
 function dobro(n) local r
   r = n * 2
   return r
-endfunction
+end function
 
 for i = 1 to 3
   parcela = dobro(i)
@@ -184,7 +184,7 @@ because in Phosphor the suffix is part of the name: `count%` and `count$` are tw
 variables. Values are rendered as `print` would render them.
 
 **Stopping on a line you did not ask for, or not stopping on one you did.** A line
-with no executable statement — a comment, a blank line, `endif` — has nowhere to
+with no executable statement — a comment, a blank line, `end if` — has nowhere to
 stop, and a `--break` on it simply never fires.
 
 **A `.pbc` being accepted.** Bytecode carries no source and no variable names, so
@@ -224,7 +224,7 @@ program that never stops on its own, a one-line loop body stopping once per pass
 recursion** — and that the program's own stdout is untouched by all of it.
 
 **The `lines` in a `setBreakpoints` reply are exactly what is armed.** A line no
-breakpoint can bind to — a comment, a blank line, `endif`, and a `function`
+breakpoint can bind to — a comment, a blank line, `end if`, and a `function`
 header — is left out of the reply and is not armed either; until 2026-10-07 a
 header was left out of the reply and armed anyway, so the program stopped on a
 line the editor had been told had no breakpoint. An element that is not an

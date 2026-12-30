@@ -21,13 +21,13 @@ const NIGHT = 2101776
 
 type thing
   pic@, speed, turn
-endtype
+end type
 
 g@ = game_open@("Stars", WIDE, HIGH)
 if not ishandle?(g@) then
   println game_errmsg$()
   end
-endif
+end if
 game_background@(g@, NIGHT)
 game_smooth@(g@, false)                      : rem square pixels, however large the window
 
@@ -39,7 +39,7 @@ rock_model@ = sprite@(g@, "stars/rock.png")
 if game_error() <> 0 then
   println game_errmsg$()
   end
-endif
+end if
 rem After the check above: with no loudspeaker the game is still a game.
 catch@ = sound@(g@, "stars/catch.wav")
 crash@ = sound@(g@, "stars/crash.wav")
@@ -66,10 +66,10 @@ while game_step?(g@)
   else
     draw_text@(g@, 104, 110, "PRESS SPACE", WHITE)
     if key_hit?("space") or pad_hit?(1, "south") then begin_game()
-  endif
+  end if
   draw_text@(g@, 6, 6, "SCORE " + str$(score), WHITE)
   draw_text@(g@, WIDE - 78, 6, "BEST " + str$(best), WHITE)
-endwhile
+end while
 game_close@(g@)
 end
 
@@ -84,7 +84,7 @@ sub begin_game() local t@
   score = 0
   wait_ = 0
   playing? = true
-endsub
+end sub
 
 rem dt is the time since the last picture, in seconds: a speed times dt is
 rem the same movement on a fast machine and on a slow one.
@@ -96,7 +96,7 @@ sub play(dt) local x, t@, hit@
   if wait_ <= 0 then
     drop_one()
     wait_ = 0.6 / (1 + score / 20)
-  endif
+  end if
 
   for each t@ in falling@
     sprite_moveby@(t@.pic@, 0, t@.speed * dt)
@@ -113,25 +113,25 @@ sub play(dt) local x, t@, hit@
     for each t@ in falling@
       if t@.pic@ = hit@ then forget(t@)
     next
-  endif
+  end if
   if ishandle?(sprite_firsthit@(ship@, "rock")) then
     playing? = false
     sprite_tint@(ship@, 5263615)
     sound_play@(crash@)
-  endif
-endsub
+  end if
+end sub
 
 rem -100 at the left edge of the window, 100 at the right one.
 function side_of(s@)
   return max(-100, min(100, (sprite_x(s@) / WIDE * 2 - 1) * 100))
-endfunction
+end function
 
 function steering() local way
   way = pad_axis(1, "leftx")
   if key_down?("left") or key_down?("a") then way = -1
   if key_down?("right") or key_down?("d") then way = 1
   return way
-endfunction
+end function
 
 sub drop_one() local t@
   t@ = thing@()
@@ -140,15 +140,15 @@ sub drop_one() local t@
   else
     t@.pic@ = sprite_copy@(rock_model@)
     t@.turn = rnd(180) - 90
-  endif
+  end if
   t@.speed = 50 + rnd(50) + score * 2
   sprite_move@(t@.pic@, 10 + rnd(WIDE - 20), -10)
   sprite_visible@(t@.pic@, true)
   arr_push@(falling@, t@)
-endsub
+end sub
 
 sub forget(t@)
   arr_removeitem@(falling@, t@)
   sprite_free@(t@.pic@)
   record_free(t@)
-endsub
+end sub

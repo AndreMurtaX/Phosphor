@@ -28,7 +28,7 @@ while not eof(1)
   rem a '\ ... \' field is a fixed-width string; in a Phosphor literal each of its
   rem backslashes is written '\\' (string literals use backslash escapes).
   println using "  \\          \\  #,### $$#,###.##"; name$; units%; total
-wend
+end while
 close #1
 println "  ------------------------------"
 println using "  Grand total       $$#,###.##"; grand

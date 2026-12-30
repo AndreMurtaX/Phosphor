@@ -243,7 +243,7 @@ while (k$ = "") and (n% < 100)
   print at$(6, 4); clreol$(); color$(10); str$(n%); reset$();
   pause(0.2)
   k$ = inkey$()                     rem "" = nothing waiting -- or no keyboard
-endwhile
+end while
 
 print at$(8, 4); showcursor$();
 crt_done()

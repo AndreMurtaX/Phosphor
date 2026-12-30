@@ -174,7 +174,7 @@ function slot_of(want$)
     if sarr_get$(label@, j) = want$ then return j
   next
   return 0
-endfunction
+end function
 ```
 
 ```

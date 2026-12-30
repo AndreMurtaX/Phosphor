@@ -100,7 +100,7 @@ function on_body_click(sender@, button%, x%, y%, mods$)
   statictext_caption@(st@, "clicks: " + str$(clicks))
   label_caption@(title@, "Disk report (" + statictext_caption$(st@) + ")")
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

@@ -121,12 +121,12 @@ function on_click(sender@)
   label_caption@(note@, "reminder for " + when$)
   trayicon_hint@(ti@, "Reminder -- " + when$)
   return 0
-endfunction
+end function
 
 function on_show(sender@)
   msgbox(trayicon_hint$(sender@))
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

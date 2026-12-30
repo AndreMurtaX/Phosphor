@@ -61,6 +61,10 @@ are case-insensitive.
   `if alive then` is still refused; write `if alive = 1 then`. **Since 2026-12-28 a
   boolean is one**: `if alive? then`, `while true`, `if ready?() then`. The suffix says
   at compile time that nothing was left out, which is all the rule was protecting.
+- **Since 2026-12-30 an element of an array is one too**: `if seen@[x, y] then`. An element has no
+  suffix, and only its array knows its kind, so here the rule is kept while the program runs: an
+  element that is not a boolean is refused there (type mismatch), never taken as true or false.
+  Refusing every element would have made an array of booleans need `= true` in each test.
 
 ## Indexing — base 1 everywhere
 
@@ -317,7 +321,8 @@ Settled when the phase-1 [roadmap](roadmap.md) surfaced them as freeze-now forks
   become positive; that guess predates the bool-distinct decision.) A comparison
   is still a usable value — it just needs a bool destination (`ok? = 2 > 1`) or a
   bool context. And a bare number or string is never a
-  condition (negatives 06 and 08; a bare boolean is, since 2026-12-28), enforced structurally in the parser.
+  condition (negatives 06 and 08; a bare boolean is, since 2026-12-28), enforced structurally in the parser;
+  for an element of an array, by the jump that reads it (since 2026-12-30).
 - **The registry type-code alphabet is `n % $ @ ?`** (`#` is never a code). `n`
   is the numeric family (a Double, or an `int%` widened into it); `%` is an
   exact `int%` slot that does not widen. Resolution prefers the fewest widenings,

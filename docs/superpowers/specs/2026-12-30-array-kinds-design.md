@@ -52,13 +52,17 @@ takes 48 bytes, and packing the integers and the booleans is a step of its own, 
 7. `iarr_set@`, `iarr_get%`, `barr_set@`, `barr_get?`, and two and three indices in the typed
    functions of texts and handles.
 8. `for each` gives each boolean as one.
-9. **`swap` stays all or nothing.** Two elements were written one after the other, and that was safe
+9. **`swap` stays all or nothing.** Two elements are written one after the other, and that was safe
    while two arrays that take each other's elements take all of them. An integer array takes some
-   numbers and not others, so the two elements are now exchanged by one call that tries both first.
-   An element and a field: the element first, since the field was already tried.
+   numbers and not others, so the one that is written second is asked first.
 
-What compiles to other bytes: `swap` of two elements, and of a field with an element. Both answer
-what they answered.
+What compiles to other bytes: a `swap` whose second side is an element of an array and whose first is
+an element or a field, by that question. It answers what it answered. (A first version exchanged the
+two elements in one call. A judge showed three programs that it changed: it read the elements again,
+after the second index had run.)
 
 A program that has a function of its own called by one of the new names keeps it. A record type can no
-longer be called `idim`, `bdim` or `arr_fill`, as it cannot be called `dim`.
+longer be called `idim`, `bdim`, `arr_fill`, `iarr_set` or `barr_set`, as it cannot be called `dim`.
+
+Storing a boolean in an array of another kind was refused as *no function arr_set@:@%?* (`err()` 4);
+it is now the type mismatch that any other wrong kind is (3).

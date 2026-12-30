@@ -31,8 +31,8 @@ both spellings as converting at the call boundary, which is the one thing they d
 not do: a program written to that description aborts.
 
 **A write, unlike a read, is checked against the array's kind** — by the rule an
-assignment uses, in the one setter every write goes through (the typed setters,
-`arr_set@`, the bracket sugar and `swap`). A numeric element takes what a plain
+assignment uses, whichever way the value comes in: the bracket sugar, `arr_set@` and the typed
+setters, `swap`, `arr_push@`, `arr_insert@` and `arr_fill@`. A numeric element takes what a plain
 name takes (an int% or a Double, kept as given), a string element what a `$` name
 takes, a handle element what an `@` name takes, an integer element what a `%` name
 takes (2.6 is stored as 3, and 1e300 is refused: *is out of range for an integer

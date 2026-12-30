@@ -9,6 +9,9 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   `dim@`, `sdim@` and `pdim@`, and all five take one to three dimensions, where strings and handles
   had one. An element of an array of booleans is a condition (`if seen@[x, y] then`), and
   `arr_fill@` puts one value in every element ([docs/libraries/array.md](docs/libraries/array.md)).
+  With them come `arr_pop%`, `arr_pop?`, `iarr_set@`, `iarr_get%`, `barr_set@` and `barr_get?`. A
+  boolean stored in an array of another kind is now the type mismatch it is (`err()` 3), where it was
+  *no function* (4). A `.pbc` that swaps two elements needs a `phosphor` from this version on.
   A record type can no longer be called `idim`, `bdim`, `arr_fill`, `iarr_set` or `barr_set`; a
   function of the program with one of these names is still the one that is called.
 - **Routines say more in their first lines.** A parameter may have a default value (`sub

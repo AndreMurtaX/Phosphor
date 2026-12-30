@@ -8,8 +8,10 @@
   are typed by their name suffix; the store is type-checked at run time.
 
   Strict boolean (decisions.md): a comparison is a value everywhere, but a bare
-  value is NOT a condition. Enforced structurally via FBool (did the last
-  expression's top come from a comparison or a logical operator).
+  number or string is NOT a condition. Enforced structurally via FBool: did the last
+  expression's top come from a comparison, a logical operator, or a name or call that
+  is a boolean by its suffix. An element of an array passes, since only its array knows
+  its kind, and opJumpIfFalse refuses one that is not a boolean.
 
   Control flow (increment 4) is compiled to jumps and backpatched:
     * block and inline IF / ELSE / ENDIF
@@ -3749,14 +3751,14 @@ end;
   does (coerced, or refused with the same code). The real store then copies a
   value already of that type, which cannot fail.
 
-  AN ARRAY ELEMENT is written first: its kind is its array's, so it is the one
-  store nobody has tried yet, and when it is refused nothing was written. The
-  fields and the variables follow, already tried.
-
-  TWO ARRAY ELEMENTS go in one call, ArraySwap, which tries both. They were two
-  calls while a kind that takes the other's value was always taken by it; an
-  integer array (2026-12-30) takes 2 from a numeric array that holds 1e300 and
-  gives it something that it cannot take back.
+  AN ELEMENT target is written next, before any scalar, and the reads checked its
+  handle and its indices. What is left is its kind. Of two elements the first to be
+  written tries itself, and when it is refused nothing was written. The second takes
+  what the first gave whenever the first took what it had -- except in an integer
+  array (2026-12-30), which gives 2 to a numeric array that holds 1e300 and cannot
+  take that back. So ArrayTry asks it before anything is written. It refuses nothing
+  else, and a handle that is no array is not its business: a program may have an
+  arr_set@ of its own. The scalar writes come last.
 
   NO CHECK WHERE THE SUFFIXES ALREADY DECIDE IT (NeedsSwapCheck): a scalar
   receiving another scalar of its own type, or a plain name receiving an int%,
@@ -3779,7 +3781,7 @@ var tt, tf: TVarType;
 begin
   tt := TargetType(ATo);
   tf := TargetType(AFrom);
-  if tt = vtAny then Exit(False);     // see above: an element is written first
+  if tt = vtAny then Exit(False);     // see above: an element is tried by its own array
   if tf = vtAny then Exit(True);      // an element's kind is known only at run time
   Result := not ((tt = tf) or ((tt = vtNumber) and (tf = vtInt)));
 end;
@@ -3802,7 +3804,7 @@ begin
 end;
 
 procedure TPhosphorCompiler.ParseSwap;
-var m1, m2, mEnd, i: Integer; t1, t2, c1, c2: THiddenSlot; a1, a2: TSwapTarget;
+var m1, m2, mEnd: Integer; t1, t2, c1, c2: THiddenSlot; a1, a2: TSwapTarget;
 begin
   FLex.Advance();   // 'swap'
   m1 := FLex.Mark();
@@ -3822,15 +3824,6 @@ begin
   EmitStoreHidden(t1, a1.Line);
   EmitReadTarget(m2, a2);  if FFailed then Exit;
   EmitStoreHidden(t2, a2.Line);
-  if (TargetType(a1) = vtAny) and (TargetType(a2) = vtAny) then
-  begin
-    for i := 0 to High(a1.Slots) do EmitLoadHidden(a1.Slots[i], a1.Line);
-    for i := 0 to High(a2.Slots) do EmitLoadHidden(a2.Slots[i], a2.Line);
-    FProg.Emit(opCall, FProg.Consts.Add(ValStr(ArraySwap)), Length(a1.Slots) + Length(a2.Slots), a1.Line);
-    FProg.Emit(opPop, 0, 0, a1.Line);
-    FLex.Reset(mEnd);
-    Exit;
-  end;
   // Check each scalar's store into a temporary of its own type, before any write.
   c1 := t2;
   c2 := t1;
@@ -3846,14 +3839,15 @@ begin
     EmitLoadHidden(t1, a2.Line);
     EmitStoreHidden(c2, a2.Line);
   end;
-  // An array's element, then what is left, fields before variables.
-  if TargetType(a2) = vtAny then
+  // The second element to be written, when it is an array's.
+  if a1.IsElem and (TargetType(a2) = vtAny) then
   begin
-    EmitWriteTarget(a2, c2);
-    EmitWriteTarget(a1, c1);
-    FLex.Reset(mEnd);
-    Exit;
+    EmitLoadHidden(a2.Slots[0], a2.Line);
+    EmitLoadHidden(t1, a2.Line);
+    FProg.Emit(opCall, FProg.Consts.Add(ValStr(ArrayTry)), 2, a2.Line);
+    FProg.Emit(opPop, 0, 0, a2.Line);
   end;
+  // The elements, then the scalars.
   if a1.IsElem then begin EmitWriteTarget(a1, c1); if FFailed then Exit; end;
   if a2.IsElem then begin EmitWriteTarget(a2, c2); if FFailed then Exit; end;
   if not a1.IsElem then begin EmitWriteTarget(a1, c1); if FFailed then Exit; end;

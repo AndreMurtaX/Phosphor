@@ -133,3 +133,4 @@
 117_const_list_ends_in_a_comma|expected the name of a constant
 118_local_without_a_name|expected a local variable name
 119_two_consts_with_nothing_between|const value must be a single number or string literal
+120_line_of_a_string_as_condition|a bare value is not a condition

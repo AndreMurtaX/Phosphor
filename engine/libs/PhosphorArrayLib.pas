@@ -50,8 +50,9 @@ type
   end;
 
 const
-  { What `swap` of two elements compiles to; no program can write the name. }
-  ArraySwap = '#arr_swap@';
+  { What `swap` asks of the second of two elements before it writes the first; no
+    program can write the name. }
+  ArrayTry = '#arr_try@';
 
 procedure RegisterArrayFuncs(Reg: TPhosphorRegistry);
 
@@ -405,6 +406,7 @@ end;
 function DoPop(const AName: String; AKind: TArrayKind; const V: TValue; out Err: TPhosphorError): TValue;
 const
   PopName: array[TArrayKind] of String = ('arr_pop', 'arr_pop$', 'arr_pop@', 'arr_pop%', 'arr_pop?');
+  Article: array[Boolean] of String = ('a ', 'an ');
 var
   a: TPhosphorArray;
   last: Int64;
@@ -419,7 +421,7 @@ begin
   if not GetRow(AName, V, a, Err) then Exit;
   if a.Kind <> AKind then
   begin
-    Err := MakeError(peTypeMismatch, AName + ': this is a ' + a.TypeName() + ' array; use ' +
+    Err := MakeError(peTypeMismatch, AName + ': this is ' + Article[a.Kind = akInteger] + a.TypeName() + ' array; use ' +
       PopName[a.Kind]);
     Exit;
   end;
@@ -493,9 +495,9 @@ end;
   because it chains.
 
   THE ELEMENT KIND IS ASKED BY THE STORE RULE AN ASSIGNMENT USES. This is the
-  one routine that writes an element after creation -- every typed setter, the
-  bracket sugar, its compound form and SWAP all call it -- so the rule lives
-  here once. A numeric array holds what a suffix-less name holds (an int% or a
+  routine that every typed setter, the bracket sugar, its compound form and SWAP
+  call; what writes by itself (arr_push@, arr_insert@, arr_fill@) asks the same
+  rule, AsElement. A numeric array holds what a suffix-less name holds (an int% or a
   Double, kept as given), a string array what a `$` name holds, a pointer
   array what an `@` name holds, an integer array what a `%` name holds (rounded,
   or refused out of range), a boolean array what a `?` name holds; anything else is refused with the type-mismatch
@@ -522,39 +524,19 @@ begin
   a.Data[flat] := v;
 end;
 
-{ `swap a@[i], b@[j]`: (handle, index..., handle, index...). Both values are tried
-  before either is written: an integer array takes some of a numeric array's numbers
-  and refuses others, so the second store could fail with the first one done. }
-function t_arr_swap(const Args: array of TValue; out Err: TPhosphorError): TValue;
+{ (handle, value): whether an INTEGER array takes the value, for `swap` of two elements
+  (PhosphorCompiler, ParseSwap). It writes nothing, and says yes of anything else. }
+function t_arr_try(const Args: array of TValue; out Err: TPhosphorError): TValue;
 var
-  a: array[0..1] of TPhosphorArray;
-  flat: array[0..1] of Int64;
-  idx: array of Int64;
-  side, i: Integer;
-  toA, toB: TValue;
+  o: TObject;
+  e: TValue;
 begin
   Result := Args[0];
-  i := 0;
-  for side := 0 to 1 do
-  begin
-    if not GetArr(Args[i], a[side], Err) then Exit;
-    Inc(i);
-    SetLength(idx, 0);
-    while (i <= High(Args)) and (Args[i].Kind <> vkHandle) do
-    begin
-      SetLength(idx, Length(idx) + 1);
-      idx[High(idx)] := ArgI32(Args[i]);
-      Inc(i);
-    end;
-    Err := a[side].FlatIndex(idx, flat[side]);
-    if IsError(Err) then Exit;
-  end;
-  Err := AsElement(a[0], a[1].Data[flat[1]], toA);
-  if IsError(Err) then Exit;
-  Err := AsElement(a[1], a[0].Data[flat[0]], toB);
-  if IsError(Err) then Exit;
-  a[0].Data[flat[0]] := toA;
-  a[1].Data[flat[1]] := toB;
+  Err := NoError();
+  o := nil;
+  if IsHandle(Args[0].Hnd) then o := HandleObj(Args[0].Hnd);
+  if (o is TPhosphorArray) and (TPhosphorArray(o).Kind = akInteger) then
+    Err := AsElement(TPhosphorArray(o), Args[1], e);
 end;
 
 // Generic element read: (handle, index...).
@@ -638,29 +620,15 @@ begin
   Result := True;
 end;
 
-{ t_arr_swap in place, for two arrays of one kind: what one holds the other takes.
-  The cells change places as raw bytes, so no string's reference count is touched. }
-function d_arr_swap(ABase: PPhosphorValue; ACount: Integer): Boolean;
+// t_arr_try in place: the handle is already in ABase^.
+function d_arr_try(ABase: PPhosphorValue; ACount: Integer): Boolean;
 var
-  a, b: TPhosphorArray;
-  one, two: PPhosphorValue;
-  second: Integer;
-  held: array[0..SizeOf(TValue) - 1] of Byte;
+  o: TObject;
 begin
-  Result := False;
-  second := 1;
-  while (second < ACount) and (ABase[second].Kind <> vkHandle) do Inc(second);
-  if second >= ACount then Exit;
-  one := PlainCell(ABase, second - 1, a);
-  if one = nil then Exit;
-  two := PlainCell(@ABase[second], ACount - second - 1, b);
-  if (two = nil) or (a.Kind <> b.Kind) then Exit;
-  if (one^.Kind = vkDouble) and not IsFiniteD(one^.Num) then Exit;
-  if (two^.Kind = vkDouble) and not IsFiniteD(two^.Num) then Exit;
-  Move(one^, held, SizeOf(TValue));
-  Move(two^, one^, SizeOf(TValue));
-  Move(held, two^, SizeOf(TValue));
-  Result := True;
+  if (ACount <> 2) or (ABase^.Kind <> vkHandle) then Exit(False);
+  o := HandleObj(ABase^.Hnd);
+  Result := (ABase[1].Kind = vkInt) or (o = nil) or (o.ClassType <> TPhosphorArray) or
+            (TPhosphorArray(o).Kind <> akInteger);
 end;
 
 function t_ndims(const Args: array of TValue; out Err: TPhosphorError): TValue;
@@ -746,9 +714,8 @@ const
     'arr_set@:@nnn',  'arr_set@:@nn$',  'arr_set@:@nn@',
     'arr_set@:@nnnn', 'arr_set@:@nnn$', 'arr_set@:@nnn@',
     'arr_set@:@n?',   'arr_set@:@nn?',  'arr_set@:@nnn?');
-  Indices: array[1..3] of String = ('n', 'nn', 'nnn');
 var
-  i, k: Integer;
+  i: Integer;
 begin
   Reg.Add('dim@:',     @t_dim_num);
   Reg.Add('sdim@:',    @t_dim_str);
@@ -854,19 +821,18 @@ begin
   Reg.Add('arr_set@:@nn?', @t_arr_set);
   Reg.Add('arr_set@:@nnn?',@t_arr_set);
 
-  for i := 1 to 3 do
-    for k := 1 to 3 do
-    begin
-      Reg.Add(ArraySwap + ':@' + Indices[i] + '@' + Indices[k], @t_arr_swap);
-      Reg.AddDirect(ArraySwap + ':@' + Indices[i] + '@' + Indices[k], @d_arr_swap);
-    end;
+  for i := 1 to 4 do
+  begin
+    Reg.Add(ArrayTry + ':@' + Copy('n$@?', i, 1), @t_arr_try);
+    Reg.AddDirect(ArrayTry + ':@' + Copy('n$@?', i, 1), @d_arr_try);
+  end;
 
   Reg.Add('ishandle?:@', @t_ishandle);
   Reg.Add('pointer@:n', @t_pointer);   // fabricate a handle (for negative tests)
   Reg.Add('arr_free:@', @t_arr_free);
 
-  // The bracket sugar is the array access every program writes, so it and the swap
-  // of two elements have an in-place version.
+  // The bracket sugar is the array access every program writes, so it alone has
+  // an in-place version, with what `swap` asks.
   for i := 0 to High(GetSigs) do Reg.AddDirect(GetSigs[i], @d_arr_get);
   for i := 0 to High(SetSigs) do Reg.AddDirect(SetSigs[i], @d_arr_set);
 end;

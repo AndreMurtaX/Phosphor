@@ -174,6 +174,20 @@ b@[2, 1, 2] = true
 assert_true(barr_get?(b@, 2, 1, 2), "booleans in three")
 assert_eq(ndims(b@) * 1000 + arraysize(b@), 3008, "the shape is what was asked")
 
+test_case("array kinds/the typed names take one, two and three indices")
+s@ = sarr_set@(sdim@(2, 2), 2, 1, "two")
+assert_eq(sarr_get$(s@, 2, 1), "two", "texts in two")
+p@ = parr_set@(pdim@(2, 2), 2, 1, s@)
+assert_true(parr_get@(p@, 2, 1) = s@, "handles in two")
+i@ = iarr_set@(idim@(2, 2), 2, 1, 7)
+assert_int(iarr_get%(i@, 2, 1), 7, "integers in two")
+i@ = iarr_set@(idim@(2, 2, 2), 2, 1, 2, 9)
+assert_int(iarr_get%(i@, 2, 1, 2), 9, "integers in three")
+b@ = barr_set@(bdim@(2), 2, true)
+assert_true(barr_get?(b@, 2), "booleans in one")
+b@ = barr_set@(bdim@(2, 2, 2), 2, 1, 2, true)
+assert_true(barr_get?(b@, 2, 1, 2), "booleans in three")
+
 test_case("array kinds/lists of the new kinds grow and shrink")
 i@ = idim@()
 arr_push@(arr_push@(arr_push@(i@, 1.6), 3), 4)
@@ -236,7 +250,7 @@ assert_eq(narr_get(arr_fill@(dim@(2), 2.5), 2), 2.5, "a number is kept")
 p@ = arr_fill@(pdim@(2), s@)
 assert_true(p@[1] = p@[2] and p@[1] = s@, "handles name the same thing")
 assert_eq(ubound(arr_fill@(dim@(), 7), 1), 0, "an empty list stays empty")
-' A list that grew has room to spare: what is filled is what is there.
+' In a list that grew and shrank, the elements there are are filled.
 a@ = dim@()
 for i = 1 to 20
   arr_push@(a@, i)
@@ -324,6 +338,37 @@ h6:
   code = err()
   resume next
 h6_done:
+
+test_case("array kinds/swap exchanges what it read, whatever the second index does")
+a@ = dim@(2)
+a@[1] = 1
+a@[2] = 2
+swap a@[1], a@[spoil(2)]
+assert_eq(a@[1] * 10 + a@[2], 21, "the values are those read, not those left by the index")
+c@ = cell@()
+c@.v = 7
+i@[1] = 1
+code = 0
+on error goto h7
+swap c@.v, i@[lose(1)]
+on error goto 0
+assert_true(code <> 0, "the record is gone")
+assert_int(i@[1], 1, "and the element is as it was")
+goto h7_done
+h7:
+  code = err()
+  resume next
+h7_done:
+
+function spoil(k)
+  a@[1] = 100
+  return k
+end function
+
+function lose(k)
+  record_free(c@)
+  return k
+end function
 
 function list@() local l@ = dim@()
   arr_push@(arr_push@(arr_push@(arr_push@(l@, 2.5), 2.7), -2.7), 3.5)

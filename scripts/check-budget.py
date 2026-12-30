@@ -483,8 +483,6 @@ ALLOWED = {
     'PhosphorArrayLib.pas:PlainCell':
         'one pass per index of a bracket access, and the direct functions that call '
         'it are registered for one to three indices',
-    'PhosphorArrayLib.pas:d_arr_swap':
-        'looks for the second handle among at most eight arguments',
     'PhosphorArrayLib.pas:TPhosphorArray.Create':
         'the constructor; DoDim asks the budget for exactly this element count '
         'before calling it',
@@ -1459,9 +1457,6 @@ LINEAR_ALLOWED = {
     'PhosphorArrayLib.pas:AsElement':
         'ValToStr of the one Double that an integer array refused, for the message: '
         'a number is a few tens of letters',
-    'PhosphorArrayLib.pas:t_arr_swap':
-        'two passes over the arguments, which the registered signatures stop at '
-        'eight: two handles and at most three indices for each',
     'PhosphorBufferLib.pas:ReadRaw':
         'reads AW bytes, and every caller has passed AW through CheckWidth '
         '(1, 2, 4 or 8) or hands it a literal 4 or 8: at most eight iterations',

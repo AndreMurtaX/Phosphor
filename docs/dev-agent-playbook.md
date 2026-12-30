@@ -1533,9 +1533,11 @@ the sweep above. Verify before fixing, as with everything on this page.
   failed. When a kind is added, search for each place that reasons about ALL kinds, comments
   included: `else` branches (`for each` would have copied a boolean as the number it is not) and
   arguments such as "these are the only three".
-  **One call instead of two is not faster by itself.** The new call was right and made the swap in
-  a sorting loop take twice as long, since the two it replaced had in-place versions and it had
-  none. Measure the path that a change replaces, even when it does less.
+  **The smallest correction asks one question more; mine replaced the construct.** The first version
+  exchanged the two elements in one new call. It took twice as long until it had an in-place
+  version, and then a judge found three programs that it changed: one whose index function altered the other
+  element, one whose index function freed the record, one with an `arr_set@` of its own. All suites
+  were green. The version that stayed keeps the old code and asks the integer array first.
 
 - **2026-12-30 · default values, the header of a routine, and `const`.** Three rounds of judges: no
   blocker, 26 majors counted with their repetitions, and in most of them a page and the compiler

@@ -251,3 +251,15 @@ Five judges, a refuter and a builder; three rounds. No judge found a blocker.
 
 Old programs: every `.bas` of the repository gives the same bytecode as before, except the tests of what
 is now refused.
+
+## What the judges said, 2026-12-30, arrays of every kind
+
+Two judges on 9e7c60e: the adversary, and one that was guardian and reader. Both found the same
+blocker, by the letter of the list: `swap` of two elements read them again after the second index had
+run, so an index function that changes the other element gave another answer than before. Two majors
+of the same cause: a `swap` of a field with an element could leave the element written when the field's record
+was gone, and `swap` no longer called an `arr_set@` of the program's own. One major in a page, on where the
+rule of the kinds lives. The swap was put back as it was, with one question more to an integer
+array, and each of the three programs is answered as before. The minors were corrected: a wrong
+article, `docs/decisions.md`, the CHANGELOG, eleven signatures that no test called, and a comment that
+promised more than its test.

@@ -349,6 +349,7 @@ ALLOWED = {
     'PhosphorLook.pas:Leave': 'waits for the process to end, which another thread has begun',
     'PhosphorLook.pas:TLimit.Execute': 'the thread that ends the run at --for',
     'PhosphorLook.pas:Focus': 'the controls of one window, at a click of the command line',
+    'PhosphorLook.pas:Opens': 'the controls of one window, at a click of the command line',
     'PhosphorLook.pas:WindowClick': 'goes in from a window to the one inside it, as deep as the form is',
     'PhosphorLook.pas:Innermost': 'goes in from a window to the one inside it, as deep as the form is',
     'PhosphorLook.pas:Tick': 'takes a step of the command line at each turn, at most 200',

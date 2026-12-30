@@ -51,6 +51,7 @@ everywhere: the first character of a string, the first element of an array.
 phosphor                              an interactive REPL; state persists between lines
 phosphor --sandbox <dir> <file.bas>   confine every path the program names to <dir>
 phosphor --no-network <file.bas>      every request to the network fails
+phosphor --no-clipboard <file.bas>    a clipboard of its own; yours is not read or changed
 phosphor compile <in.bas> <out.pbc>   compile to portable bytecode
 phosphor <file.pbc>                   run compiled bytecode
 phosphor pack <in.pbc> <out>          a standalone executable, no Phosphor needed to run it
@@ -66,8 +67,8 @@ phosphor --version | --help
 
 Everything after the file is the program's own: `paramcount()` says how many
 there are and `paramstr$(i)` reads them, with `paramstr$(0)` the program's path.
-`phosphor`'s run options (`--out`, `--sandbox`, `--no-network`, `--no-console`, `--gui`) still
-work after the file, and any other word starting with `-` is refused unless it
+`phosphor`'s run options (`--out`, `--sandbox`, `--no-network`, `--no-clipboard`, `--no-console`,
+`--gui`) still work after the file, and any other word starting with `-` is refused unless it
 follows `--`, so a misspelt `--sandbox` stops the run instead of being handed to
 the program; `-` alone is an ordinary word. `phosphor -- -name.bas` runs a file
 whose name starts with `-`. An empty file name is refused, and so, on Windows, is
@@ -175,8 +176,9 @@ println "caught: " + errmsg$()
 
 ## Running a program you did not write
 
-`--sandbox <dir>` confines the program's file access to one directory, and
-`--no-network` makes every request it sends fail. They are the only limits the
+`--sandbox <dir>` confines the program's file access to one directory,
+`--no-network` makes every request it sends fail, and `--no-clipboard` keeps it
+from what you copied. They are the only limits the
 console host puts on a script: there is no time or memory
 ceiling unless a host that embeds Phosphor sets one (see
 [embedding.md](embedding.md)). Read the limits listed in the

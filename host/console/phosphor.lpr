@@ -1049,7 +1049,7 @@ begin
   else if AWho = 'phosphor look' then
     reads := '--to, --do, --for, --sandbox and --no-network'
   else
-    reads := '--out, --sandbox, --no-console and --gui';
+    reads := '--out, --sandbox, --no-network, --no-clipboard, --no-console and --gui';
   { No command is composed for the reader to copy (round 5): the one this used to
     print dropped the debug verb, the other options and the option's value, and
     for a misspelt --sandbox it was exactly the unconfined run the refusal is
@@ -1314,6 +1314,10 @@ type
 var
   GGuiUp: Boolean = False;       // the widgetset has been created
   GGuiSvc: TGuiServices = nil;
+  { --no-clipboard, for a program that nobody read. Not left to whoever confines it: a
+    job of Windows with every limit keeps it from reading what a person copied, and not
+    from erasing it (2026-12-30). }
+  GOwnClipboard: Boolean = False;
 
 function TGuiServices.Pump: Integer;
 begin
@@ -1384,13 +1388,13 @@ end;
 
 function TGuiServices.ClipCopy(const AText: String): Boolean;
 begin
-  if Looking() then Exit(LookCopy(AText));
+  if GOwnClipboard or Looking() then Exit(LookCopy(AText));
   Result := ClipRetryCopy(AText);
 end;
 
 function TGuiServices.ClipPaste(out AText: String): Boolean;
 begin
-  if Looking() then Exit(LookPaste(AText));
+  if GOwnClipboard or Looking() then Exit(LookPaste(AText));
   Result := ClipRetryPaste(AText);
 end;
 
@@ -6771,7 +6775,7 @@ begin
         Break;
       end;
       if (arg <> '--out') and (arg <> '--sandbox') and (arg <> '--no-console') and
-         (arg <> '--gui') and (arg <> '--no-network') then
+         (arg <> '--gui') and (arg <> '--no-network') and (arg <> '--no-clipboard') then
       begin
         // "-" alone is a word (the usual name for standard input), not an option
         if (Length(arg) > 1) and (arg[1] = '-') then
@@ -6814,8 +6818,8 @@ begin
       Writeln('usage: phosphor [run] <file.bas|file.pbc> [--out <path>] [args...]');
       Writeln('              everything after the file is the program''s: paramstr$(1..n)');
       Writeln('              and paramcount() read it, paramstr$(0) is the file. The run');
-      Writeln('              options --out, --sandbox, --no-network, --no-console and --gui work');
-      Writeln('              there; any other word that starts with "-" is refused unless');
+      Writeln('              options --out, --sandbox, --no-network, --no-clipboard,');
+      Writeln('              --no-console and --gui work there; any other word that starts with "-" is refused unless');
       Writeln('              it comes after --: phosphor app.bas -- --verbose');
       Writeln('              (and phosphor -- -name.bas runs a file named like an option)');
       Writeln('       phosphor debug [--stop-at-entry] [--break N,N] <file.bas> [args...]');
@@ -6871,6 +6875,8 @@ begin
       Writeln('              widgetset up when a graphical session is reachable');
       Writeln('       phosphor --no-network <file.bas>');
       Writeln('              every request to the network fails: http_error() is 7');
+      Writeln('       phosphor --no-clipboard <file.bas>');
+      Writeln('              a clipboard of its own, empty: yours is not read or changed');
       Writeln('       phosphor            (REPL)');
       Writeln('       phosphor --diag     (console/UTF-8 self-check)');
       Writeln('       phosphor --version');
@@ -6912,6 +6918,8 @@ begin
       GHideConsole := True
     else if arg = '--no-network' then
       HttpNetworkOff := True
+    else if arg = '--no-clipboard' then
+      GOwnClipboard := True
     else if arg = '--sandbox' then
     begin
       Inc(i);

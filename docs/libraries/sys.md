@@ -62,7 +62,7 @@ to run wide open, silently, at exit 0.
 
 Everything after the file on `phosphor`'s command line is the program's, with
 two exceptions that keep a typing mistake from being silent. `phosphor`'s own
-run options (`--out`, `--sandbox`, `--no-network`, `--no-console`, `--gui`) still work there,
+run options (`--out`, `--sandbox`, `--no-network`, `--no-clipboard`, `--no-console`, `--gui`) still work there,
 and any other word that starts with `-` is **refused** (exit 2) rather than
 passed on, because `phosphor job.bas --sandbx cage` is a misspelt `--sandbox`
 and must not run the script unconfined. `--` ends `phosphor`'s options: what

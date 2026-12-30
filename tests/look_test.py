@@ -242,6 +242,16 @@ code, said, out, pics, _ = look(made(FORM + 'x = 1 / 0\n'))
 check('  and so is one that was there before an error', code == 1 and 'before step 1' in said, (code, said))
 code, said, out, pics, _ = look(made('println "[" + pastetext$() + "]"\nx$ = copytext$("mine")\nprintln pastetext$()\n'
                                      'println os_name$()\n'))
+if sys.platform == 'win32':
+    import ctypes
+    changes = ctypes.windll.user32.GetClipboardSequenceNumber
+    before = changes()
+    subprocess.run([HOST, '--no-clipboard', made('x$ = copytext$("gone")\n')], stdin=subprocess.DEVNULL)
+    look(made('x$ = copytext$("gone")\n'))
+    check('the clipboard of the person is not touched', changes() == before)
+p = subprocess.run([HOST, made('println "[" + pastetext$() + "]"\n'), '--no-clipboard'], stdin=subprocess.DEVNULL,
+                   capture_output=True, text=True)
+check('--no-clipboard is taken after the file too', (p.returncode, p.stdout) == (0, '[]\n'), (p.returncode, p.stdout, p.stderr))
 check('the clipboard is one of its own', out.startswith('[]\nmine\n'), (code, said, out))
 # X11 by name: GTK takes the session of the person before the display it is given.
 GTK = ("import os\nos.environ['GDK_BACKEND'] = 'x11'\nimport gi\ngi.require_version('Gtk', '3.0')\nfrom gi.repository import Gtk, Gdk\n"
@@ -254,6 +264,9 @@ if 'xvfb-run' in os.environ.get('XAUTHORITY', '') and subprocess.run(
     code, said, out, pics, _ = look(made(FORM + 'println "[" + pastetext$() + "]"\nx$ = copytext$("gone")\napp_run()\n'),
                                     '--do', 'wait 1')
     check('  what a person copied is not read', out == '[]\n', (code, said, out))
+    p = subprocess.run([HOST, '--no-clipboard', made('println "[" + pastetext$() + "]"\nx$ = copytext$("gone")\n')],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    check('  nor by a run with --no-clipboard', p.stdout == '[]\n', p.stdout)
     left = subprocess.run([sys.executable, '-c', GTK + "print(c.wait_for_text())\n"], capture_output=True, text=True).stdout
     check('  and stays there', left == 'of the person\n', left)
     holder.kill()

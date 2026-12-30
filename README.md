@@ -197,12 +197,14 @@ phosphor compile [--check] <in.bas> <out.pbc> compile to portable .pbc bytecode
 phosphor pack [--no-console] [--assets <folder>] <in.pbc> <out>   standalone executable
 phosphor --sandbox <dir> <file.bas> confine every path the script names to <dir>
 phosphor --no-network <file.bas>    every request to the network fails
+phosphor --no-clipboard <file.bas>  a clipboard of its own; yours is not read or changed
 phosphor                            an interactive REPL (state persists)
 phosphor --version | --help | --diag
 ```
 
 **`--sandbox` is the bound this host puts on a script's files, and it fails closed.**
-`--no-network` is the other one: every request fails, with `http_error()` `7`.
+Two more keep it from what is not files: with `--no-network` every request fails, with
+`http_error()` `7`, and with `--no-clipboard` the program has a clipboard of its own.
 A root that will not bind is never an unconfined run: `phosphor` prints `cannot
 establish the sandbox root <dir> -- refusing to run unconfined` and exits 2. That
 covers the empty string as well as whitespace, so `phosphor --sandbox "$RUNDIR"

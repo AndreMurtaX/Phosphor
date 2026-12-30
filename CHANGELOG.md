@@ -10,6 +10,8 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   pictures, and ends it ([docs/look.md](docs/look.md)).
 - **`phosphor --no-network`** runs a program whose every request to the network fails, with
   `http_error()` 7, for one you did not write. It goes with `--sandbox`, which is about files.
+- **`phosphor --no-clipboard`** gives a program a clipboard of its own, empty at the beginning:
+  the one of the person is not read and not changed.
 - **Arrays of every kind.** `idim@` makes an array of int% and `bdim@` one of booleans, beside
   `dim@`, `sdim@` and `pdim@`, and all five take one to three dimensions, where strings and handles
   had one. An element of an array of booleans is a condition (`if seen@[x, y] then`), and

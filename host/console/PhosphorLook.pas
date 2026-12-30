@@ -211,14 +211,20 @@ begin
     end
     else
       Exit('a step is wait, picture, key, click or type, and not "' + word + '"');
-    all := all + s.Seconds;
+    { As Tick counts them. }
+    case s.Kind of
+      skKey: all := all + Max(s.Seconds, SETTLE) + SETTLE;
+      skClick, skType: all := all + SETTLE;
+      else all := all + s.Seconds;
+    end;
     if Length(GSteps) >= MOST_STEPS then Exit(Format('at most %d steps', [MOST_STEPS]));
     SetLength(GSteps, Length(GSteps) + 1);
     GSteps[High(GSteps)] := s;
   end;
   if GSteps = nil then Exit('there is no step to do');
-  if all > ASeconds then
-    Exit(Format('the steps take %d seconds, and the most they may take here is %d', [Ceil64(all), ASeconds]));
+  { One second is for the program to begin. }
+  if all > ASeconds - 1 then
+    Exit(Format('the steps take %d seconds, and the most they may take here is %d', [Ceil64(all), ASeconds - 1]));
   GAsked := True;
 end;
 

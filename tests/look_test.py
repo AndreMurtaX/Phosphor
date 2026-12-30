@@ -3,8 +3,8 @@
 
 Each case runs the built host on a program of tests/look and asks what it said, how it
 ended, and the colour of a place in a picture. On Linux a window needs a display: run it
-under xvfb-run. Exit 0: all of them. A window that shows, or takes the keyboard, is asked
-only on Windows and macOS, where the system tells which one has it.
+under xvfb-run. Exit 0: all of them. Whether a window shows, or takes the keyboard, is
+asked of the system on Windows and macOS, and of the display that xvfb-run made on Linux.
 """
 import atexit
 import os
@@ -209,7 +209,7 @@ def games():
     check('  it says each', 'look: 1.png, "Square", 160 by 120\n' in said, said)
     check('  the program was ended', 'never here' not in out, out)
     slow = made('g@ = game_open@("Slow", 90, 60)\nwhile game_step?(g@)\npause(0.2)\nend while\n')
-    code, said, out, pics, _ = look(slow, '--do', 'wait 1', '--for', '1')
+    code, said, out, pics, _ = look(slow, '--do', 'wait 1', '--for', '2')
     check('--for ends a game too, and says where', code == 1 and 'at step 1' in said, (code, said))
 
 
@@ -257,7 +257,7 @@ check('  and so is a key', code == 2, (code, said))
 
 code, said, out, pics, _ = look(GAME, '--do', 'wait nan')
 check('  and what is no number', code == 2, (code, said))
-for steps in ('type a\x16b', 'type a\x03b', 'type a\x7fb', 'wait 20; key left 11'):
+for steps in ('type a\x16b', 'type a\x03b', 'type a\x7fb', 'wait 20; key left 11', 'wait 29.5; picture', 'wait 20' + '; key a' * 50):
     code, said, out, pics, _ = look(GAME, '--do', steps)
     check('  and %r' % steps, code == 2 and 'phosphor look: ' in said, (code, said))
 code, said, out, pics, _ = look('nosuch.bas')

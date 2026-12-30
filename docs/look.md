@@ -30,7 +30,7 @@ phosphor look form.bas --to pictures --do "click 60 57; type Ana; key enter; pic
 | `picture` | saves what is shown now, as `1.png`, `2.png` and so on, at most 20 |
 | `key left` | presses a key and lets it go; `key left 0.5` holds it for half a second |
 | `click 120 80` | clicks there: across and down, in pixels of the picture |
-| `type some words` | writes them in what has the focus, up to the next `;` |
+| `type some words` | writes them in what has the focus, up to the next `;`. A control character is refused |
 
 A key is a letter, a digit, `left`, `right`, `up`, `down`, `space`, `enter`, `esc`, `tab`,
 `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `shift`, `ctrl`, `alt`, or
@@ -52,7 +52,7 @@ With more than one window, the picture, the keys and the clicks are of the one i
 | --- | --- |
 | `--to <folder>` | where the pictures go; made if it is not there. A picture with the same name is replaced |
 | `--do "<steps>"` | the steps |
-| `--for <seconds>` | the most it may take, from 1 to 300; 30 when not given. Steps that would take more are refused |
+| `--for <seconds>` | the most it may take, from 1 to 300; 30 when not given. Steps that take more than that less one second, which is for the program to begin, are refused |
 | `--sandbox <folder>` | keeps the paths the program names inside that folder |
 | `--no-network` | every request to the network fails |
 
@@ -65,10 +65,13 @@ What comes after the file is the program's, as in any run.
 | every step was done | 0 |
 | the program ended before that | its own, and a line that says before which step |
 | the seconds of `--for` went by | 1, and a line that says at which step |
-| a wrong option or step, or no such program | 2, and nothing ran |
+| a wrong option or step, steps that take too long, or no such program | 2, and nothing ran |
 | a picture could not be written | 2 |
 
 The program is ended where it is: what comes after its last step does not run.
+
+A game that cannot open because SDL is not there is said too, in a line that begins with
+`look: a game did not open:`. The program goes on, with what `game_open@` gave it.
 
 ## What waits for a person
 

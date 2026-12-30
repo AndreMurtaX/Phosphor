@@ -53,3 +53,7 @@ Thumbs.db
 # on 6e3bdf6 and turned up in every diff since)
 __pycache__/
 *.pyc
+
+# Keys are kept in the keyring of the system, and never here
+.env
+.env.*

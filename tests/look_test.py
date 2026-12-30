@@ -127,6 +127,14 @@ class Display:
         self.d = ctypes.c_void_p(x.XOpenDisplay(None))
         self.root = ctypes.c_ulong(x.XDefaultRootWindow(self.d))
         self.taken = self.looks = 0
+        # The keyboard of the person, in a window of theirs.
+        now = ctypes.c_ulong(0)
+        x.XCreateSimpleWindow.restype = ctypes.c_ulong
+        self.theirs = ctypes.c_ulong(x.XCreateSimpleWindow(self.d, self.root, 400, 300, 50, 50, 0, now, now))
+        x.XMapWindow(self.d, self.theirs)
+        x.XSync(self.d, 0)
+        x.XSetInputFocus(self.d, self.theirs, 0, now)
+        x.XSync(self.d, 0)
         self.before = self.pixels()
         self.changed = False
         self.thread = threading.Thread(target=self.watch)
@@ -145,6 +153,9 @@ class Display:
         while not self.stop:
             self.changed = self.changed or self.pixels() != self.before
             self.looks += 1
+            has, how = ctypes.c_ulong(0), ctypes.c_int(0)
+            self.x.XGetInputFocus(self.d, ctypes.byref(has), ctypes.byref(how))
+            self.taken += has.value != self.theirs.value
             time.sleep(0.01)
             if self.looks % 30:
                 continue
@@ -172,6 +183,14 @@ class Display:
 
 def games():
     seen = []
+    for work in ('', 'processmessages()\npause(0.005)\n'):
+        code, said, out, pics, _ = look(made(
+            'g@ = game_open@("Held", 90, 60)\nn = 0\nh = 0\nwhile game_step?(g@)\n' + work +
+            'n = n + 1\nif key_down?("a") then\nh = h + 1\nend if\nprintln str$(n) + " " + str$(h)\nend while\n'),
+            '--do', 'wait 0.5; key a 0.5; picture')
+        seen.append((code, len(pics), out.split('\n')[-2:]))
+    check('a game that answers its windows has the same steps', seen[0] == seen[1] and seen[0][:2] == (0, 1), (said, seen))
+    seen = []
     for work in ('', 'for i = 1 to 400000\nk = k + i\nnext\n'):
         code, said, out, pics, _ = look(made(
             'g@ = game_open@("Delta", 90, 60)\nx = 0\nwhile game_step?(g@)\n' + work +
@@ -189,7 +208,8 @@ def games():
         check('  a click: red', pics[2].at(45, 60) == RED, pics[2].at(45, 60))
     check('  it says each', 'look: 1.png, "Square", 160 by 120\n' in said, said)
     check('  the program was ended', 'never here' not in out, out)
-    code, said, out, pics, _ = look(GAME, '--do', 'wait 9', '--for', '1')
+    slow = made('g@ = game_open@("Slow", 90, 60)\nwhile game_step?(g@)\npause(0.2)\nend while\n')
+    code, said, out, pics, _ = look(slow, '--do', 'wait 1', '--for', '1')
     check('--for ends a game too, and says where', code == 1 and 'at step 1' in said, (code, said))
 
 
@@ -237,6 +257,9 @@ check('  and so is a key', code == 2, (code, said))
 
 code, said, out, pics, _ = look(GAME, '--do', 'wait nan')
 check('  and what is no number', code == 2, (code, said))
+for steps in ('type a\x16b', 'type a\x03b', 'type a\x7fb', 'wait 20; key left 11'):
+    code, said, out, pics, _ = look(GAME, '--do', steps)
+    check('  and %r' % steps, code == 2 and 'phosphor look: ' in said, (code, said))
 code, said, out, pics, _ = look('nosuch.bas')
 check('a program that is not there ends with 2', code == 2 and 'file not found' in said, (code, said))
 FORM = 'f@ = form@("x", 200, 100)\nform_show@(f@)\n'

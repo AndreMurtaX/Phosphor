@@ -111,7 +111,6 @@ var
   GWait: Double = 0;
   GHeld: String = '';                  // a key to let go when GWait ends
   GPictures: Integer = 0;
-  GGame: Boolean = False;
   GShown: Boolean = False;             // there was a window, or a game
   GClip: String = '';
   GDone: LongInt = 0;
@@ -153,8 +152,11 @@ var
   words: TStringArray;
   s: TStep;
   i, pictures: Integer;
+  all: Double;
+  c: Char;
 begin
   Result := '';
+  all := 0;
   GFolder := IncludeTrailingPathDelimiter(ExpandFileName(AFolder));
   GLimit := ASeconds;
   GSteps := nil;
@@ -202,14 +204,21 @@ begin
       s.Kind := skType;
       s.Words := rest;
       if rest = '' then Exit('type needs the words');
+      { ^V is a paste in an edit box of Windows, and from the clipboard of the person: it
+        did that until 2026-12-30. }
+      for c in rest do
+        if c in [#0..#31, #127] then Exit('type takes words, and no control character; key enter begins another line');
     end
     else
       Exit('a step is wait, picture, key, click or type, and not "' + word + '"');
+    all := all + s.Seconds;
     if Length(GSteps) >= MOST_STEPS then Exit(Format('at most %d steps', [MOST_STEPS]));
     SetLength(GSteps, Length(GSteps) + 1);
     GSteps[High(GSteps)] := s;
   end;
   if GSteps = nil then Exit('there is no step to do');
+  if all > ASeconds then
+    Exit(Format('the steps take %d seconds, and the most they may take here is %d', [Ceil64(all), ASeconds]));
   GAsked := True;
 end;
 
@@ -756,7 +765,7 @@ begin
   gdk_event_free(e);
 end;
 
-{ THE DISPLAY IS NOT ASKED. These have the names that libgdk calls, and a name of the
+{ THE DISPLAY IS NOT ASKED. These have the names that libgdk and libgtk call, and a name of the
   program goes before the one of a library: while it looks, nobody loses the keyboard, the
   mouse, the focus or what is selected. In any other run they pass on. }
 
@@ -779,12 +788,12 @@ begin
   Result := TReal(dlsym(RTLD_NEXT, 'XGrabKeyboard'))(D, W, Owner, Pointer_, Keyboard, Time);
 end;
 
-function XSetInputFocus_(D: Pointer; W: culong; Revert: cint; Time: culong): cint; cdecl; public name 'XSetInputFocus';
+{ Of libgdk, which asks X11 for it with a function that has no name outside of it. }
+procedure FocusOfGdk(W: Pointer; Time: guint32); cdecl; public name 'gdk_window_focus';
 type
-  TReal = function(D: Pointer; W: culong; Revert: cint; Time: culong): cint; cdecl;
+  TReal = procedure(W: Pointer; Time: guint32); cdecl;
 begin
-  if GAsked then Exit(1);
-  Result := TReal(dlsym(RTLD_NEXT, 'XSetInputFocus'))(D, W, Revert, Time);
+  if not GAsked then TReal(dlsym(RTLD_NEXT, 'gdk_window_focus'))(W, Time);
 end;
 
 function XSetSelectionOwner_(D: Pointer; Selection, W, Time: culong): cint; cdecl; public name 'XSetSelectionOwner';
@@ -871,7 +880,7 @@ begin
   bytes := '';
   title := '';
   try
-    if GGame then
+    if GameIsOpen() then
     begin
       if not GameShows(bytes, wide, high, title) then
       begin
@@ -904,7 +913,7 @@ end;
 
 procedure Press(const AName: String; ADown: Boolean);
 begin
-  if GGame then GamePress(AName, ADown)
+  if GameIsOpen() then GamePress(AName, ADown)
   else if GLooker.Front() <> nil then WindowKey(GLooker.Front(), AName, ADown)
   else if ADown then Say('no window is shown now, so nothing took the key');
 end;
@@ -926,12 +935,12 @@ begin
         Press(S.Words, True);
       end;
     skClick:
-      if GGame then GameClick(S.X, S.Y)
+      if GameIsOpen() then GameClick(S.X, S.Y)
       else if GLooker.Front() = nil then Say('no window is shown now, so nothing took the click')
       else if not WindowClick(GLooker.Front(), S.X, S.Y) then
         Say(Format('nothing at %d %d takes a click', [S.X, S.Y]));
     skType:
-      if GGame then Say('a game takes keys, and not words')
+      if GameIsOpen() then Say('a game takes keys, and not words')
       else if GLooker.Front() = nil then Say('no window is shown now, so nothing took the words')
       else WindowType(GLooker.Front(), S.Words);
   end;
@@ -963,15 +972,20 @@ end;
 
 procedure GameStep;
 begin
-  GGame := True;
-  GShown := True;
   Tick(1 / 60);
 end;
 
+procedure GameCame(const AWhyNot: String);
+begin
+  if AWhyNot = '' then GShown := True else Say('a game did not open: ' + AWhyNot);
+end;
+
 { No step from inside the timer: gtk2 and Cocoa do not call it again before it returns,
-  and it does not return while a window that the step opened waits. }
+  and it does not return while a window that the step opened waits. While a game is open
+  its steps are the time, and it may well call processmessages. }
 procedure TLooker.Timed(Sender: TObject);
 begin
+  if GameIsOpen() then GLast := 0;
   if GQueued or ((Shown.Count = 0) and (GAt = 0)) then Exit;
   GQueued := True;
   Application.QueueAsyncCall(@Step, 0);
@@ -982,7 +996,7 @@ var
   now_, before: QWord;
 begin
   GQueued := False;
-  GGame := False;
+  if GameIsOpen() then Exit;
   now_ := GetTickCount64;
   before := GLast;
   GLast := now_;
@@ -1038,6 +1052,7 @@ var
 begin
   GameUnseen := True;
   GameLooked := @GameStep;
+  GameCome := @GameCame;
   TrayUnseen := True;
   { Read by SDL when it comes: no window and no sound of a game. }
   {$ifdef windows}

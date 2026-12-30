@@ -85,9 +85,11 @@ var
 
 var
   { For a host that shows a game to nobody: SDL was told to draw in memory, and that is
-    not a machine with no display. GameLooked comes after each step. }
+    not a machine with no display. GameLooked comes after each step, and GameCome when one
+    opens, or could not for want of SDL: the program knows, and may well not say it. }
   GameUnseen: Boolean = False;
   GameLooked: procedure = nil;
+  GameCome: procedure(const AWhyNot: String) = nil;
 
 { What the last step showed, as a PNG. }
 function GameShows(out APng: RawByteString; out AWide, AHigh: Integer; out ATitle: String): Boolean;
@@ -2107,7 +2109,12 @@ begin
     Exit;
   end;
   if Assigned(GameMayOpen) and not GameMayOpen(E) then Exit;
-  if not SdlLoad(why) then begin GameFail(GAME_ERR_SDL, 'game_open@: ' + why); Exit; end;
+  if not SdlLoad(why) then
+  begin
+    GameFail(GAME_ERR_SDL, 'game_open@: ' + why);
+    if Assigned(GameCome) then GameCome(why);
+    Exit;
+  end;
   g := TGame.Create;
   g.Title := A[0].Str;
   g.Width := Round(w);
@@ -2162,6 +2169,7 @@ begin
   end;
   g.Delta := 1 / 60;
   GGame := g;
+  if Assigned(GameCome) then GameCome('');
   g.Hnd := RegisterHandle(g);
   Result := ValHandle(g.Hnd);
 end;

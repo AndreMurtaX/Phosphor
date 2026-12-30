@@ -52,7 +52,7 @@ With more than one window, the picture, the keys and the clicks are of the one i
 | --- | --- |
 | `--to <folder>` | where the pictures go; made if it is not there. A picture with the same name is replaced |
 | `--do "<steps>"` | the steps |
-| `--for <seconds>` | the most it may take, from 1 to 300; 30 when not given |
+| `--for <seconds>` | the most it may take, from 1 to 300; 30 when not given. Steps that would take more are refused |
 | `--sandbox <folder>` | keeps the paths the program names inside that folder |
 | `--no-network` | every request to the network fails |
 

@@ -421,7 +421,9 @@ Notes:
 Matches a value against cases; `case else` catches the rest. Works on numbers and
 on strings, and ends with `end select` or `endselect`. **Each `case`
 takes its own line** — the label is not a statement, so `case 1 : println "x"` is
-a syntax error; put the body on the line below.
+a syntax error; put the body on the line below. **And each takes one value**:
+`case "s", "sim"` and `case 1 to 5` are syntax errors. For several values or a range,
+write `if a$ = "s" or a$ = "sim" then ... elseif ...`.
 
 ```basic
 cmd$ = "help"

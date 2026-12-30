@@ -1,7 +1,7 @@
 # Seeing a program with a window: `phosphor look`
 
 `phosphor look` runs a program that opens a window, or a game, takes pictures of it, and
-ends it. **Nothing shows on the screen, nothing takes the keyboard, and no sound is heard.**
+ends it. **Nothing shows on the screen, nothing takes the keyboard, and a game makes no sound.**
 It is for a test, for a tool, and for an AI that writes a program and wants to see what
 came out.
 
@@ -40,8 +40,9 @@ A key is a letter, a digit, `left`, `right`, `up`, `down`, `space`, `enter`, `es
 title of the window is in the picture, and on Linux it is not. So take a picture first, and
 then click. After a click, a key or a `type`, the program has a tenth of a second to answer.
 
-The seconds of a game are counted in its steps, 60 for each, and not by the clock: on a slow
-machine the same step shows the same moment, later.
+The seconds of a game are counted in its steps, 60 for each, and not by the clock, and
+`game_delta` is always a sixtieth: on a slow machine the same step shows the same moment,
+later. What the program itself reads from the clock is the real time.
 
 With more than one window, the picture, the keys and the clicks are of the one in front.
 
@@ -64,7 +65,8 @@ What comes after the file is the program's, as in any run.
 | every step was done | 0 |
 | the program ended before that | its own, and a line that says before which step |
 | the seconds of `--for` went by | 1, and a line that says at which step |
-| a wrong option or step, or no way to draw here | 2, and nothing ran |
+| a wrong option or step, or no such program | 2, and nothing ran |
+| a picture could not be written | 2 |
 
 The program is ended where it is: what comes after its last step does not run.
 
@@ -73,12 +75,16 @@ The program is ended where it is: what comes after its last step does not run.
 A message box gets OK, or Yes when it asks; an input box gets the text it came with; a dialog
 of files, colors or fonts gets Cancel. A line says what was asked and what it got.
 
+`copytext$` and `pastetext$` have a clipboard of their own here, empty at the beginning: the
+one of the person is not read and not changed.
+
 ## On each system
 
 - **Windows**: the window is on a desktop of its own. A program that a tool already started on
   a desktop whose name begins with `phosphor-look` stays on that one.
 - **Linux**: a window needs a display, and on a machine without one, `xvfb-run -a phosphor look`
-  gives it one. A game needs none.
+  gives it one; without it `form@` is no function, and a line says that there is no display.
+  A game needs none.
 - **macOS**: a window needs you logged in at the screen. A game does not.
 
 A game needs SDL beside `phosphor`, as in any run ([libraries/game.md](libraries/game.md)).
@@ -86,5 +92,8 @@ A game needs SDL beside `phosphor`, as in any run ([libraries/game.md](libraries
 ## What it does not do
 
 Menus, dragging, the wheel, the other buttons of the mouse, game pads, sound, and a video.
-An icon in the notification area is not shown.
+An icon in the notification area is not shown. The open list of a combo box is not in the
+picture; on Linux and macOS it does not open at all, and after a click there `key down` and
+`key up` choose in it. A menu is not in the picture either: on Linux `key down` and `key enter`
+choose in it after a click, and on Windows and macOS it does not open.
 A program made with `phosphor pack` has no `look`: look at its source.

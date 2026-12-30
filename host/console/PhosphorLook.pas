@@ -16,8 +16,14 @@
     thread that has a window may not change its desktop.
   - gtk2: with an empty shape, so there is nothing to see or to point at, and out of the
     window manager's hands, so that it is never given the keyboard. gtk2 draws nothing in
-    an empty shape: for a picture it has its own again, off the screen.
+    an empty shape: for a picture it has its own again, off the screen. The lists and menus
+    that gtk2 opens by itself have an empty shape too, and what they ask of the display
+    (the keyboard, the mouse, the focus, the selection) is answered here and goes no
+    further: until 2026-12-30 a click on a combo box took the keyboard of the person.
   - macOS: transparent, in a program that the system does not let be the active one.
+
+  THE CLIPBOARD IS ONE OF OURS, empty at the beginning: the program may be one that nobody
+  read, and what a person copied is not for it.
 
   THE PROCESS ENDS HERE, from inside a handler or a step: a loop that never looks at what
   game_step? answers would go on.
@@ -37,8 +43,11 @@ function Looking: Boolean;
 procedure LookBegin;
 { After it. }
 procedure LookGuiUp;
-{ The program ended by itself. }
-procedure LookEnded;
+{ The program ended by itself. This does not return: the code would be lost when the thread
+  that counts the time is stopped in the middle of the end of the process. }
+procedure LookEnded(ACode: Integer);
+function LookCopy(const AText: String): Boolean;
+function LookPaste(out AText: String): Boolean;
 
 implementation
 
@@ -46,7 +55,7 @@ uses
   {$ifdef windows} Windows, {$endif}
   {$ifdef unix} BaseUnix, {$endif}
   {$ifdef darwin} CocoaAll, LCLMessageGlue, {$endif}
-  {$if defined(unix) and not defined(darwin)} glib2, gdk2, gdk2pixbuf, gtk2, {$endif}
+  {$if defined(unix) and not defined(darwin)} ctypes, dl, glib2, gdk2, gdk2pixbuf, gtk2, LCLMessageGlue, {$endif}
   SysUtils, Classes, Math, Types, Controls, Forms, StdCtrls, ExtCtrls, Dialogs, Graphics, LCLType,
   System.UITypes, PhosphorGameLib, PhosphorDialogLib, PhosphorMiscLib;
 
@@ -103,6 +112,8 @@ var
   GHeld: String = '';                  // a key to let go when GWait ends
   GPictures: Integer = 0;
   GGame: Boolean = False;
+  GShown: Boolean = False;             // there was a window, or a game
+  GClip: String = '';
   GDone: LongInt = 0;
   GLooker: TLooker = nil;
   GTimer: TTimer = nil;
@@ -122,25 +133,35 @@ begin
     Result := Ord(UpCase(AName[1]));
 end;
 
+{ TryStrToFloat reads "nan" and "inf" too. }
+function Seconds(const AWord: String; out AValue: Double): Boolean;
+var
+  fs: TFormatSettings;
+  c: Char;
+begin
+  AValue := 0;
+  for c in AWord do
+    if not (c in ['0'..'9', '.']) then Exit(False);
+  fs := DefaultFormatSettings;
+  fs.DecimalSeparator := '.';
+  Result := TryStrToFloat(AWord, AValue, fs) and (AValue <= 300);
+end;
+
 function LookAsk(const AFolder, ASteps: String; ASeconds: Integer): String;
 var
   part, word, rest: String;
   words: TStringArray;
   s: TStep;
-  fs: TFormatSettings;
   i, pictures: Integer;
 begin
   Result := '';
-  fs := DefaultFormatSettings;
-  fs.DecimalSeparator := '.';
-  fs.ThousandSeparator := #0;
   GFolder := IncludeTrailingPathDelimiter(ExpandFileName(AFolder));
   GLimit := ASeconds;
   GSteps := nil;
   pictures := 0;
   for part in ASteps.Split([';']) do
   begin
-    rest := Trim(part);
+    rest := Trim(StringReplace(part, #9, ' ', [rfReplaceAll]));
     if rest = '' then Continue;
     s := Default(TStep);
     i := Pos(' ', rest);
@@ -151,8 +172,7 @@ begin
     if word = 'wait' then
     begin
       s.Kind := skWait;
-      if (Length(words) <> 1) or not TryStrToFloat(rest, s.Seconds, fs) or (s.Seconds < 0) or
-         (s.Seconds > 300) then Exit('wait needs how many seconds, up to 300: "' + Trim(part) + '"');
+      if (Length(words) <> 1) or not Seconds(rest, s.Seconds) then Exit('wait needs how many seconds, up to 300: "' + Trim(part) + '"');
     end
     else if word = 'picture' then
     begin
@@ -167,8 +187,8 @@ begin
       if (Length(words) < 1) or (Length(words) > 2) or (KeyCode(words[0]) = 0) then
         Exit('key needs the name of one, such as left, space or a: "' + Trim(part) + '"');
       s.Words := LowerCase(words[0]);
-      if (Length(words) = 2) and (not TryStrToFloat(words[1], s.Seconds, fs) or (s.Seconds < 0) or
-         (s.Seconds > 300)) then Exit('key takes how many seconds to hold it: "' + Trim(part) + '"');
+      if (Length(words) = 2) and not Seconds(words[1], s.Seconds) then
+        Exit('key takes how many seconds to hold it, up to 300: "' + Trim(part) + '"');
     end
     else if word = 'click' then
     begin
@@ -226,17 +246,31 @@ var
 begin
   ends := GetTickCount64 + QWord(GLimit) * 1000;
   while GetTickCount64 < ends do Sleep(20);
-  if GAt = 0 then
+  if not GShown then
     Leave(1, Format('stopped after %d s; it showed no window', [GLimit]))
+  else if GAt = 0 then
+    Leave(1, Format('stopped after %d s, before step 1: the program was busy and its window did not answer', [GLimit]))
   else
     Leave(1, Format('stopped after %d s, at step %d', [GLimit, Min(GAt, Length(GSteps))]));
 end;
 
-procedure LookEnded;
+procedure LookEnded(ACode: Integer);
 begin
-  if GAsked and (GDone = 0) then
-    if GAt = 0 then Say('the program ended, and showed no window')
-    else if GAt < Length(GSteps) then Say(Format('the program ended before step %d', [GAt + 1]));
+  if not GShown then Leave(ACode, 'the program ended, and showed no window')
+  else if GAt < Length(GSteps) then Leave(ACode, Format('the program ended before step %d', [GAt + 1]))
+  else Leave(ACode, '');
+end;
+
+function LookCopy(const AText: String): Boolean;
+begin
+  GClip := AText;
+  Result := True;
+end;
+
+function LookPaste(out AText: String): Boolean;
+begin
+  AText := GClip;
+  Result := True;
 end;
 
 { ---- a window: its picture, a click and a key, in each system ---- }
@@ -259,6 +293,41 @@ begin
   Result := AForm.ActiveControl;
   if (Result = nil) or not Result.HandleAllocated then Result := AForm;
 end;
+
+{ What a click there would open by itself, over the screen or for a person to answer. }
+function Opens(AForm: TCustomForm; X, Y: Integer): Boolean;
+var
+  c: TControl;
+begin
+  c := AForm.ControlAtPos(Point(X, Y), [capfAllowWinControls, capfRecursive]);
+  Result := c is TColorButton;
+  if Result then Say('a dialog opened (TColorDialog), and got Cancel');
+  {$ifndef windows}
+  if c is TCustomComboBox then
+  begin
+    Result := True;
+    AForm.ActiveControl := TWinControl(c);
+    Say('the list of a combo box does not open here: key down and key up choose in it');
+  end;
+  {$endif}
+end;
+
+{$ifndef windows}
+{ In a combo box: the next one, or the one before. }
+function Chose(AControl: TWinControl; ACode: Word): Boolean;
+var
+  c: TCustomComboBox;
+  i: Integer;
+begin
+  Result := (AControl is TCustomComboBox) and (ACode in [VK_UP, VK_DOWN]);
+  if not Result then Exit;
+  c := TCustomComboBox(AControl);
+  if ACode = VK_DOWN then i := c.ItemIndex + 1 else i := c.ItemIndex - 1;
+  if (i < 0) or (i >= c.Items.Count) then Exit;
+  c.ItemIndex := i;
+  LCLSendChangedMsg(c);
+end;
+{$endif}
 
 { A click gives the focus, and a window that is not the active one does not. }
 procedure Focus(AForm: TCustomForm; X, Y: Integer);
@@ -348,6 +417,7 @@ begin
   Windows.ScreenToClient(AForm.Handle, q);
   Result := (q.y >= 0) and (p.x < seen.Right) and (p.y < seen.Bottom);
   if not Result then Exit;
+  if Opens(AForm, q.x, q.y) then Exit;
   SetActiveWindow(AForm.Handle);
   Focus(AForm, q.x, q.y);
   w := AForm.Handle;
@@ -469,6 +539,7 @@ begin
   Result := (X < w.frame.size.width) and (Y < high) and
     (high - Y <= w.contentView.frame.size.height);
   if not Result then Exit;
+  if Opens(AForm, X, Y - (high - Round(w.contentView.frame.size.height))) then Exit;
   Focus(AForm, X, Y - (high - Round(w.contentView.frame.size.height)));
   at := NSMakePoint(X, high - Y);
   { The control waits inside the first for the second. }
@@ -491,7 +562,7 @@ begin
     Exit;
   end;
   if LCLSendKeyDownEvent(c, code, 0, True, False) <> 0 then Exit;
-  if code = 0 then Exit;
+  if (code = 0) or Chose(c, code) then Exit;
   if (Length(AName) = 1) or (AName = 'space') then
   begin
     t := AName;
@@ -630,6 +701,7 @@ var
 begin
   Result := (X < AForm.Width) and (Y < AForm.Height + 64);
   if not Result then Exit;
+  if Opens(AForm, X, Y) then Exit;
   Focus(AForm, X, Y);
   ix := X;
   iy := Y;
@@ -655,6 +727,7 @@ var
   keys_: PGdkKeymapKey;
   n: gint;
 begin
+  if ADown and Chose(Typed(AForm), KeyCode(AName)) then Exit;
   name := AName;
   for i := 0 to High(Names) do
     if Names[i].Ours = AName then name := Names[i].Theirs;
@@ -681,6 +754,60 @@ begin
   end;
   gtk_main_do_event(e);
   gdk_event_free(e);
+end;
+
+{ THE DISPLAY IS NOT ASKED. These have the names that libgdk calls, and a name of the
+  program goes before the one of a library: while it looks, nobody loses the keyboard, the
+  mouse, the focus or what is selected. In any other run they pass on. }
+
+function XGrabPointer_(D: Pointer; W: culong; Owner: cint; Mask: cuint; Pointer_, Keyboard: cint;
+  Confine, Cursor, Time: culong): cint; cdecl; public name 'XGrabPointer';
+type
+  TReal = function(D: Pointer; W: culong; Owner: cint; Mask: cuint; Pointer_, Keyboard: cint;
+    Confine, Cursor, Time: culong): cint; cdecl;
+begin
+  if GAsked then Exit(0);
+  Result := TReal(dlsym(RTLD_NEXT, 'XGrabPointer'))(D, W, Owner, Mask, Pointer_, Keyboard, Confine, Cursor, Time);
+end;
+
+function XGrabKeyboard_(D: Pointer; W: culong; Owner, Pointer_, Keyboard: cint; Time: culong): cint; cdecl;
+  public name 'XGrabKeyboard';
+type
+  TReal = function(D: Pointer; W: culong; Owner, Pointer_, Keyboard: cint; Time: culong): cint; cdecl;
+begin
+  if GAsked then Exit(0);
+  Result := TReal(dlsym(RTLD_NEXT, 'XGrabKeyboard'))(D, W, Owner, Pointer_, Keyboard, Time);
+end;
+
+function XSetInputFocus_(D: Pointer; W: culong; Revert: cint; Time: culong): cint; cdecl; public name 'XSetInputFocus';
+type
+  TReal = function(D: Pointer; W: culong; Revert: cint; Time: culong): cint; cdecl;
+begin
+  if GAsked then Exit(1);
+  Result := TReal(dlsym(RTLD_NEXT, 'XSetInputFocus'))(D, W, Revert, Time);
+end;
+
+function XSetSelectionOwner_(D: Pointer; Selection, W, Time: culong): cint; cdecl; public name 'XSetSelectionOwner';
+type
+  TReal = function(D: Pointer; Selection, W, Time: culong): cint; cdecl;
+begin
+  if GAsked then Exit(1);
+  Result := TReal(dlsym(RTLD_NEXT, 'XSetSelectionOwner'))(D, Selection, W, Time);
+end;
+
+{ After any window of gtk2 is made and before it is shown: its lists and menus are no forms. }
+function Realized(Hint: PGSignalInvocationHint; Count: guint; Values: PGValue; Data: gpointer): gboolean; cdecl;
+var
+  w: PGtkWidget;
+  none: PGdkRegion;
+begin
+  Result := True;
+  w := PGtkWidget(g_value_get_object(Values));
+  if (w = nil) or not GTK_IS_WINDOW(w) or (w^.window = nil) then Exit;
+  gdk_window_set_override_redirect(w^.window, True);
+  none := gdk_region_new();
+  gdk_window_shape_combine_region(w^.window, none, 0, 0);
+  gdk_region_destroy(none);
 end;
 
 procedure Hide(AForm: TCustomForm);
@@ -716,7 +843,9 @@ end;
 procedure TLooker.Changed(Sender: TObject);
 begin
   Shown.Remove(Sender);
-  if TCustomForm(Sender).Visible and (TCustomForm(Sender).Parent = nil) then Shown.Add(Sender);
+  if not TCustomForm(Sender).Visible or (TCustomForm(Sender).Parent <> nil) then Exit;
+  Shown.Add(Sender);
+  GShown := True;
 end;
 
 { The one that a person would be looking at. }
@@ -835,6 +964,7 @@ end;
 procedure GameStep;
 begin
   GGame := True;
+  GShown := True;
   Tick(1 / 60);
 end;
 
@@ -944,6 +1074,10 @@ procedure LookGuiUp;
 begin
   {$ifdef darwin}
   NSApplication.sharedApplication.setActivationPolicy(NSApplicationActivationPolicyProhibited);
+  {$endif}
+  {$if defined(unix) and not defined(darwin)}
+  g_signal_add_emission_hook(g_signal_lookup('realize', GTK_TYPE_WIDGET), 0, @Realized, nil, nil);
+  g_object_set(gtk_settings_get_default(), 'gtk-error-bell', [gint(0), nil]);
   {$endif}
   GLooker := TLooker.Create;
   GLooker.Shown := TFPList.Create;

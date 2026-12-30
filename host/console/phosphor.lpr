@@ -1046,6 +1046,8 @@ var reads: String;
 begin
   if AWho = 'phosphor debug' then
     reads := '--break, --port, --stop-at-entry and --no-stop-at-entry'
+  else if AWho = 'phosphor look' then
+    reads := '--to, --do, --for, --sandbox and --no-network'
   else
     reads := '--out, --sandbox, --no-console and --gui';
   { No command is composed for the reader to copy (round 5): the one this used to
@@ -1382,11 +1384,13 @@ end;
 
 function TGuiServices.ClipCopy(const AText: String): Boolean;
 begin
+  if Looking() then Exit(LookCopy(AText));
   Result := ClipRetryCopy(AText);
 end;
 
 function TGuiServices.ClipPaste(out AText: String): Boolean;
 begin
+  if Looking() then Exit(LookPaste(AText));
   Result := ClipRetryPaste(AText);
 end;
 
@@ -2026,7 +2030,7 @@ begin
     Writeln(StdErr, 'look: no display here, so only a game can be seen (xvfb-run gives one)');
   LookBegin();
   Result := RunFile(path, '');
-  LookEnded();
+  LookEnded(Result);
 end;
 
 { `phosphor serve [options] <file>`, from the word after "serve". }

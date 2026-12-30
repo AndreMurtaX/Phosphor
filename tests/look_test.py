@@ -109,7 +109,72 @@ def front():
 BLUE, RED, BLACK = (0, 0, 255), (255, 0, 0), (0, 0, 0)
 GAME, WINDOW, DRAWN, MODAL = (os.path.join(ROOT, 'tests', 'look', n) for n in ('game.bas', 'window.bas', 'drawn.bas', 'modal.bas'))
 
+class Display:
+    '''On X11, what another program sees and can have while this one is looked at.'''
+    def __enter__(self):
+        self.said, self.stop, self.x = 'not X11', False, None
+        if not sys.platform.startswith('linux') or not os.environ.get('DISPLAY'):
+            return self
+        import ctypes
+        import threading
+        x = self.x = ctypes.CDLL('libX11.so.6')
+        x.XOpenDisplay.restype = x.XDefaultRootWindow.restype = x.XGetImage.restype = ctypes.c_void_p
+        x.XGetPixel.restype = ctypes.c_ulong
+        self.d = ctypes.c_void_p(x.XOpenDisplay(None))
+        self.root = ctypes.c_ulong(x.XDefaultRootWindow(self.d))
+        self.taken = self.looks = 0
+        self.before = self.pixels()
+        self.changed = False
+        self.thread = threading.Thread(target=self.watch)
+        self.thread.start()
+        return self
+
+    def pixels(self):
+        import ctypes
+        i = ctypes.c_void_p(self.x.XGetImage(self.d, self.root, 0, 0, 320, 240, ctypes.c_ulong(0xFFFFFFFF), 2))
+        r = [self.x.XGetPixel(i, a, b) for a in range(0, 320, 8) for b in range(0, 240, 8)]
+        self.x.XDestroyImage(i)
+        return r
+
+    def watch(self):
+        import ctypes
+        while not self.stop:
+            self.changed = self.changed or self.pixels() != self.before
+            self.looks += 1
+            time.sleep(0.01)
+            if self.looks % 30:
+                continue
+            # Seldom: what this one takes, a list cannot, and then it does not open.
+            now = ctypes.c_ulong(0)
+            if self.x.XGrabKeyboard(self.d, self.root, 0, 1, 1, now) != 0:
+                self.taken += 1
+            self.x.XUngrabKeyboard(self.d, now)
+            if self.x.XGrabPointer(self.d, self.root, 0, 0, 1, 1, ctypes.c_ulong(0), ctypes.c_ulong(0), now) != 0:
+                self.taken += 1
+            self.x.XUngrabPointer(self.d, now)
+            self.x.XFlush(self.d)
+
+    def __exit__(self, *what):
+        pass
+
+    def untouched(self):
+        if self.x is None:
+            return True
+        self.stop = True
+        self.thread.join()
+        self.said = '%d looks, %d taken, changed %s' % (self.looks, self.taken, self.changed)
+        return self.looks > 60 and self.taken == 0 and not self.changed
+
+
 def games():
+    seen = []
+    for work in ('', 'for i = 1 to 400000\nk = k + i\nnext\n'):
+        code, said, out, pics, _ = look(made(
+            'g@ = game_open@("Delta", 90, 60)\nx = 0\nwhile game_step?(g@)\n' + work +
+            'x = x + game_delta(g@)\nprintln str$(int(x * 60 + 0.5))\nend while\n'), '--do', 'wait 0.5; wait 0.1')
+        seen.append(out.split()[:20])
+    check('a step is a sixtieth of a second on any machine', code == 0 and seen[0] == seen[1] and
+          seen[0][-1:] == ['20'], (code, said, seen))
     code, said, out, pics, _ = look(GAME, '--do', 'wait 0.5; picture; key right 0.5; picture; click 5 5; picture')
     check('a game: exit 0', code == 0, (code, said))
     check('  three pictures of its size', [(p.w, p.h) for p in pics] == [(160, 120)] * 3, said)
@@ -165,6 +230,41 @@ code, said, out, pics, _ = look(GAME, '--do', 'jump')
 check('a step that is none is refused before anything runs', code == 2 and 'not "jump"' in said and not pics, (code, said))
 code, said, out, pics, _ = look(GAME, '--do', 'key nosuch')
 check('  and so is a key', code == 2, (code, said))
+
+code, said, out, pics, _ = look(GAME, '--do', 'wait nan')
+check('  and what is no number', code == 2, (code, said))
+code, said, out, pics, _ = look('nosuch.bas')
+check('a program that is not there ends with 2', code == 2 and 'file not found' in said, (code, said))
+FORM = 'f@ = form@("x", 200, 100)\nform_show@(f@)\n'
+code, said, out, pics, _ = look(made(FORM + 'while 1 = 1\nend while\n'), '--for', '2')
+check('a window that never answers is said to be one', code == 1 and 'its window did not answer' in said, (code, said))
+code, said, out, pics, _ = look(made(FORM + 'x = 1 / 0\n'))
+check('  and so is one that was there before an error', code == 1 and 'before step 1' in said, (code, said))
+code, said, out, pics, _ = look(made('println "[" + pastetext$() + "]"\nx$ = copytext$("mine")\nprintln pastetext$()\n'
+                                     'println os_name$()\n'))
+check('the clipboard is one of its own', out.startswith('[]\nmine\n'), (code, said, out))
+# X11 by name: GTK takes the session of the person before the display it is given.
+GTK = ("import os\nos.environ['GDK_BACKEND'] = 'x11'\nimport gi\ngi.require_version('Gtk', '3.0')\nfrom gi.repository import Gtk, Gdk\n"
+       "c = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)\n")
+if 'xvfb-run' in os.environ.get('XAUTHORITY', '') and subprocess.run(
+        [sys.executable, '-c', GTK], capture_output=True).returncode == 0:
+    # Only where the clipboard is nobody's.
+    holder = subprocess.Popen([sys.executable, '-c', GTK + "c.set_text('of the person', -1)\nGtk.main()\n"])
+    time.sleep(2)
+    code, said, out, pics, _ = look(made(FORM + 'println "[" + pastetext$() + "]"\nx$ = copytext$("gone")\napp_run()\n'),
+                                    '--do', 'wait 1')
+    check('  what a person copied is not read', out == '[]\n', (code, said, out))
+    left = subprocess.run([sys.executable, '-c', GTK + "print(c.wait_for_text())\n"], capture_output=True, text=True).stdout
+    check('  and stays there', left == 'of the person\n', left)
+    holder.kill()
+COMBO = ('f@ = form@("Combo", 300, 200)\nc@ = combobox@(f@)\ncontrol_bounds@(c@, 10, 10, 200, 40)\n'
+         'for i = 1 to 6\nz@ = combo_add@(c@, "choice " + str$(i))\nnext\n'
+         'combo_onchange@(c@, "chose")\nform_show@(f@)\napp_run()\nend\n'
+         'function chose(sender@)\nprintln "at " + str$(combo_itemindex(c@))\nend function\n')
+with Display() as display:
+    code, said, out, pics, _ = look(made(COMBO), '--do', 'wait 0.5; click 195 %d; wait 1; key down; key down; key enter; wait 0.3; picture' % (top + 15))
+    check('a combo box is chosen from', code == 0 and out == 'at 1\nat 2\n', (code, said, out))
+    check('  and nothing of it is on the screen, nor takes the keyboard', display.untouched(), display.said)
 
 print('%s' % ('all green' if not failed else '%d failed' % failed))
 sys.exit(1 if failed else 0)

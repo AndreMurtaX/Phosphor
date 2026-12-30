@@ -2213,7 +2213,9 @@ begin
   finally
     SdlLeave(traps);
   end;
-  if g.Stepped > 0 then g.Delta := Min((now - g.Stepped) / 1e9, LONGEST_DELTA);
+  { Unseen, every step is a sixtieth of a second, however long this machine took. }
+  if GameUnseen then g.Delta := 1 / 60
+  else if g.Stepped > 0 then g.Delta := Min((now - g.Stepped) / 1e9, LONGEST_DELTA);
   g.Stepped := now;
   if Assigned(GameStepped) then
   begin

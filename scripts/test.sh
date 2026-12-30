@@ -2386,7 +2386,7 @@ fi
 # --- AO: phosphor look ----------------------------------------------------------
 if python3 "$root/tests/look_test.py" "$exe" > "$tmpdir/ao.out" 2>&1; then
   echo 'PASS  AO:phosphor look pictures a game and a window that nobody sees, and ends them'
-  grep '^SKIP' "$tmpdir/ao.out"
+  grep '^SKIP' "$tmpdir/ao.out" || true
 else
   echo 'FAIL  AO:phosphor look'; sed 's/^/        /' "$tmpdir/ao.out"; fail=1
 fi

@@ -503,7 +503,8 @@ def check_runners(files):
 # The pages written for who has only the archive of a release, and every page of the
 # libraries. The others that go along speak of the source, which is not there.
 ARCHIVE_PAGES = ('docs/getting-started.md', 'docs/gallery.md', 'docs/try-it.md',
-                 'docs/game-tutorial.md', 'docs/contact-manager.md', 'docs/libraries/')
+                 'docs/game-tutorial.md', 'docs/contact-manager.md', 'docs/look.md',
+                 'docs/libraries/')
 
 
 def packed(step, files):

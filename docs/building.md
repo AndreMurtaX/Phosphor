@@ -206,7 +206,7 @@ warnings and zero notes -- any warning fails it -- checks that no unit under
 
 ```
 built:  .../Phosphor/bin/phosphor
-verify: Phosphor BASIC 0.1.0
+verify: Phosphor BASIC 0.2.0
 ```
 
 Try it:
@@ -347,9 +347,9 @@ runs them:
 
 and three checks against the sibling checkout: the keyword and built-in tables
 are current for `../Phosphor`, the icons are current, and every citation into
-either repository still points at what it claims. A green run on Phosphor
-0.1.0 reports 992 unit checks, and 163 contract checks on Windows, 164 on
-Linux.
+either repository still points at what it claims. PhosphorIDE 0.2.0 on Phosphor
+0.2.0 reports 1663 unit checks on Windows and 1650 on Linux and macOS, and 268
+contract checks, fewer where the SDL files are not beside `phosphor`.
 
 **Build Phosphor first.** Without `../Phosphor/bin/phosphor` the contract test
 is skipped and says so; with a Phosphor checkout that has moved since

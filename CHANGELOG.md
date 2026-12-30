@@ -1,9 +1,53 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 -- 2026-12-30
 
-How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a game:
-[docs/game-tutorial.md](docs/game-tutorial.md).
+Games, charts, records and macOS. Start with
+[docs/getting-started.md](docs/getting-started.md), and try what is new by hand with
+[docs/try-it.md](docs/try-it.md).
+
+**In short**
+
+- **The language**: records (`type`), `sub`, `for each`, arrays that grow, default values,
+  programs of several files (`include`), and calls that go on over several lines.
+- **2D games**: sprites, tile maps, particles, light, sound, music and game controllers
+  ([docs/game-tutorial.md](docs/game-tutorial.md), [docs/gallery.md](docs/gallery.md)).
+- **Programs with windows**: charts, pictures with transparency, modal forms, a button on the taskbar.
+- **Tools**: `phosphor look`, `phosphor profile`, `phosphor serve`, and `--no-network` and
+  `--no-clipboard` for a program you did not write.
+- **macOS** on Apple silicon, beside Windows and Linux.
+- **3 to 15 times faster**, and one **security** repair of `--sandbox`, below.
+
+**What may need a change in a program written for 0.1.0**
+
+- `const`: a second one for the same name, a name used above its `const`, and one after a
+  routine's first statement are refused.
+- A name twice in the header of a routine is refused.
+- A `type` may not have the name of a built-in function that ends in `@`, such as `sprite`.
+- A `dim@` array takes only numbers, `sdim@` only strings and `pdim@` only handles.
+- A parameter and a result obey their suffix: a number given to `a$` is a type mismatch, and
+  2.5 given to `n%` arrives as 2.
+- `paramcount()` and `paramstr$` read the program's own arguments, and `paramstr$(0)` is the
+  program's path.
+- A word that begins with `-` after the file and is not an option of `phosphor` is refused,
+  unless it comes after `--`.
+
+**Known limits: read these before trusting a script you did not write**
+
+- **The console host sets no time or memory ceiling.** `--sandbox`, `--no-network` and
+  `--no-clipboard` are all that `phosphor` puts on a script; a host that embeds the engine
+  sets the other ceilings itself ([docs/embedding.md](docs/embedding.md)).
+- **The sandbox was reviewed and tested, not attacked systematically.**
+- **Do not load pictures you do not trust in a GUI program**: a JPEG whose frame header is
+  past its first 4096 bytes, or a GIF frame larger than its screen, is decoded in full before
+  the check of its size.
+- **A regular expression that repeats a group is refused on a long text**, about 5 KB for one
+  that reads a line of CSV ([docs/libraries/regex.md](docs/libraries/regex.md)).
+- **No program is signed**: Windows and macOS warn on the first run
+  ([docs/getting-started.md](docs/getting-started.md#on-a-mac)).
+- **Version 0.x:** the language and the embedding API may still change.
+
+### What is new
 
 - **`phosphor look <file> --to <folder>`** runs a program with a window, or a game, that nobody
   sees, does the steps it is given (`--do "key right 0.5; click 60 57; picture"`), saves the
@@ -74,11 +118,11 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
 - **Phosphor has an icon**, and so have its programs, its two kinds of file and the
   editor ([assets/icons](assets/icons/README.md)).
 - **Shorter to write.** A boolean is a condition (`if ready? then`, `while true`); a
-  line break inside `( )` or `[ ]` is a space; and `sub … endsub` is a function that
+  line break inside `( )` or `[ ]` is a space; and `sub … end sub` is a function that
   answers nothing. Every program that compiled before compiles to the same bytecode.
 - **Arrays grow**: `dim@()` starts empty, and `arr_push@`, `arr_insert@`, `arr_remove@`,
   `arr_removeitem@`, `arr_pop` and `arr_clear@` change its length.
-- **Records.** `type enemy … endtype` names the fields, `enemy@()` makes one, and
+- **Records.** `type enemy … end type` names the fields, `enemy@()` makes one, and
   `e@.x += e@.speed` works on it in place, to any depth (`e@.pos@.x`, `e@.shots@[1].x`).
   A misspelled field is found before the program runs. A thousand objects moved and
   checked in one pass cost 0.26 ms, less than the same loop over arrays
@@ -177,6 +221,19 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   without showing them and drives them, and `test-examples` runs it that way on
   both systems (a new `selftest` mode, under `xvfb-run` on Linux). Its tour is
   [docs/contact-manager.md](docs/contact-manager.md).
+
+### Changed
+
+- **A program gets its own command line.** Everything after the file is the
+  program's: `phosphor app.bas a "b c"` gives it `paramcount()` 2,
+  `paramstr$(1)` and `paramstr$(2)`, and `paramstr$(0)` is now **the program's
+  path** -- before, both functions read the interpreter's own command line, and
+  `phosphor` refused any argument after the file. A word starting with `-` that
+  is not one of `phosphor`'s options is refused unless it follows `--`. A packed
+  executable now passes its whole command line to its program instead of
+  ignoring it, and `phosphor debug` passes on what follows the file. An embedding
+  host sets `ProgramPath` and `ProgramArgs`; a host that sets neither gives the
+  script no arguments.
 
 ### Fixed (adversarial round 5, 2026-10-10)
 
@@ -529,19 +586,6 @@ each reviewed adversarially before merge. The MEDIUM and LOW findings are in
   loop with a window on screen. A packed application whose own file name holds
   an unpaired surrogate says so instead of calling its program corrupt.
   `phosphor debug -- ""` says the name is empty, and `debug --` is documented.
-
-### Changed
-
-- **A program gets its own command line.** Everything after the file is the
-  program's: `phosphor app.bas a "b c"` gives it `paramcount()` 2,
-  `paramstr$(1)` and `paramstr$(2)`, and `paramstr$(0)` is now **the program's
-  path** -- before, both functions read the interpreter's own command line, and
-  `phosphor` refused any argument after the file. A word starting with `-` that
-  is not one of `phosphor`'s options is refused unless it follows `--`. A packed
-  executable now passes its whole command line to its program instead of
-  ignoring it, and `phosphor debug` passes on what follows the file. An embedding
-  host sets `ProgramPath` and `ProgramArgs`; a host that sets neither gives the
-  script no arguments.
 
 ## 0.1.0 -- 2026-10-10
 

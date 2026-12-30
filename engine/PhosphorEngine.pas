@@ -32,7 +32,7 @@ uses
   PhosphorRagLib, PhosphorCryptoLib, PhosphorRecordLib;
 
 const
-  PhosphorVersion = '0.1.0';
+  PhosphorVersion = '0.2.0';
 
 type
   EPhosphorInternal = class(Exception);

@@ -302,8 +302,8 @@ with syntax highlighting for this language and a real debugger, breakpoints and
 stepping and a variables pane, driven over a small line-oriented protocol against
 `phosphor debug`. It never links the engine: a script that loops forever or faults
 the interpreter takes its own process down and leaves the editor holding your
-unsaved work. Its getting-started guide expects a checkout of this repository beside it
-(the two side by side, as siblings). (This paragraph said "there is no dedicated IDE" until 2026-09-18,
+unsaved work. It has an assistant that writes Phosphor with you, too, with a key of your
+own. Its version 0.2.0 needs a `phosphor` from 0.2.0 on. (This paragraph said "there is no dedicated IDE" until 2026-09-18,
 which had stopped being true some time before.)
 
 A GUI program is run the same way, `phosphor run <file.bas>`, and builds an LCL

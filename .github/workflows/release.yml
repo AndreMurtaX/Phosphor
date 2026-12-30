@@ -3,6 +3,9 @@
 # packages each with the user documentation and the examples, and publishes a
 # GitHub pre-release with the archives and their SHA-256.
 #
+# Asked by hand (gh workflow run release.yml --ref <branch>) it is a REHEARSAL: the same
+# archives and the same notes, kept as artifacts of the run, and nothing is published.
+#
 # Three refusals, each because a release is the one artefact people run without
 # reading the tree:
 #   - the tagged commit must already have a SUCCESSFUL run of the ci workflow:
@@ -17,6 +20,7 @@ name: release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -35,6 +39,7 @@ jobs:
           tag="${GITHUB_REF_NAME#v}"
           src="$(sed -n "s/^ *PhosphorVersion = '\([^']*\)';.*/\1/p" engine/PhosphorEngine.pas)"
           echo "tag $tag, source $src"
+          [ "$GITHUB_EVENT_NAME" = push ] || tag="$src"   # a rehearsal has no tag
           [ -n "$src" ] && [ "$tag" = "$src" ] || { echo "FAIL  tag v$tag does not name PhosphorVersion $src"; exit 1; }
           echo "version=$src" >> "$GITHUB_OUTPUT"
       - name: the tagged commit already passed ci
@@ -95,7 +100,7 @@ jobs:
           mkdir -p "$d/docs"
           cp bin/phosphor bin/libSDL3.so.0 bin/libSDL3_ttf.so.0 bin/libSDL3_mixer.so.0 LICENSE THIRD-PARTY.md README.md CHANGELOG.md "$d/"
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
-             docs/embedding.md docs/debugging.md docs/try-it.md docs/game-tutorial.md \
+             docs/embedding.md docs/debugging.md docs/try-it.md docs/look.md docs/game-tutorial.md \
              docs/gallery.md docs/building.md docs/contact-manager.md docs/gui-components.md docs/roadmap-net.md "$d/docs/"
           cp -r docs/images "$d/docs/images"
           mkdir -p "$d/assets" && cp -r assets/icons "$d/assets/icons"
@@ -158,7 +163,7 @@ jobs:
           Copy-Item bin\phosphor.exe, LICENSE, THIRD-PARTY.md, README.md, CHANGELOG.md $d
           Copy-Item (Join-Path $env:RUNNER_TEMP 'sqlite\sqlite3.dll') $d
           Copy-Item bin\SDL3.dll, bin\SDL3_ttf.dll, bin\SDL3_mixer.dll $d
-          Copy-Item docs\getting-started.md, docs\language-reference.md, docs\function-reference.md, docs\embedding.md, docs\debugging.md, docs\try-it.md, docs\game-tutorial.md, docs\gallery.md, docs\building.md, docs\contact-manager.md, docs\gui-components.md, docs\roadmap-net.md "$d\docs"
+          Copy-Item docs\getting-started.md, docs\language-reference.md, docs\function-reference.md, docs\embedding.md, docs\debugging.md, docs\try-it.md, docs\look.md, docs\game-tutorial.md, docs\gallery.md, docs\building.md, docs\contact-manager.md, docs\gui-components.md, docs\roadmap-net.md "$d\docs"
           Copy-Item docs\images "$d\docs\images" -Recurse
           New-Item -ItemType Directory -Force "$d\assets" | Out-Null
           Copy-Item assets\icons "$d\assets\icons" -Recurse
@@ -221,7 +226,7 @@ jobs:
           # ditto keeps the links a framework is made of, and its signature.
           for l in SDL3 SDL3_ttf SDL3_mixer; do ditto "bin/$l.framework" "$d/$l.framework"; done
           cp docs/getting-started.md docs/language-reference.md docs/function-reference.md \
-             docs/embedding.md docs/debugging.md docs/try-it.md docs/game-tutorial.md \
+             docs/embedding.md docs/debugging.md docs/try-it.md docs/look.md docs/game-tutorial.md \
              docs/gallery.md docs/building.md docs/contact-manager.md docs/gui-components.md docs/roadmap-net.md "$d/docs/"
           cp -r docs/images "$d/docs/images"
           mkdir -p "$d/assets" && cp -r assets/icons "$d/assets/icons"
@@ -247,9 +252,21 @@ jobs:
         run: |
           set -euo pipefail
           v="${{ needs.gate.outputs.version }}"
-          awk -v v="$v" '$0 ~ "^## "v" " {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > notes.md
+          # Up to the first list of repairs, which is long, with a line that leads to it. A
+          # link of the changelog is relative, and on the page of a release leads nowhere.
+          awk -v v="$v" '$0 ~ "^## "v" " {on=1; next} on && /^(## |### Fixed)/ {exit} on {print}' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "FAIL  CHANGELOG.md has no section for $v"; exit 1; }
+          at="https://github.com/$GITHUB_REPOSITORY/blob/v$v"
+          printf '\nEvery repair of this version is in the [changelog](%s/CHANGELOG.md).\n' "$at" >> notes.md
+          sed -i -E "s#\]\(([A-Za-z][A-Za-z0-9_./-]*(\#[^)]*)?)\)#](${at}/\1)#g" notes.md
+          cat notes.md
+          ! grep -E '\]\((docs|assets|examples)/' notes.md || { echo "FAIL  a link of the notes is relative"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: notes.md
       - name: publish the pre-release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

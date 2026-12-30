@@ -106,10 +106,10 @@ program, not an installer.
 
 **The first run.** The binary is not notarised by Apple, so a copy that a browser
 downloaded is refused with a warning. If you trust where it came from, take the
-mark off it, in the folder it was unpacked to:
+mark off it and off the SDL files beside it, in the folder it was unpacked to:
 
 ```bash
-xattr -d com.apple.quarantine phosphor
+xattr -dr com.apple.quarantine .
 ```
 
 **An application for the Finder.** Give `pack` a name that ends in `.app`:

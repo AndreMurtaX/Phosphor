@@ -380,8 +380,9 @@ Run the line for your system: `pack` makes a program for the system it runs on, 
 
 `--assets` copies a folder beside the program, under its own name, so `"art/ship.png"` is
 found as it is written; it may be given more than once. The program cannot have the very name
-of that folder: packing `art` with `out/art` fails, and the folder is not copied. The files of SDL go too, when the
-program calls anything of this page. On Windows and Linux the folder `out` is then what to
+of that folder: packing `art` with `out/art` fails, and the folder is not copied.
+On macOS `Art` and `art` are one name too, unless the program is an `.app`, which keeps the
+folder inside. The files of SDL go too, when the program calls anything of this page. On Windows and Linux the folder `out` is then what to
 hand over, whole. On macOS everything goes inside `Game.app`, which `pack` signs for that machine;
 [On a Mac](../getting-started.md#on-a-mac) says what another one needs.
 

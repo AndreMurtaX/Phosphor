@@ -245,7 +245,7 @@ if [ -x "$console" ]; then
     fi
     kill "$shown" 2>/dev/null; wait "$shown" 2>/dev/null
     rm -f "$dark/gtkrc" "$dark/sales_chart.png"; rmdir "$dark"
-  else
+  elif [ "$os" != darwin ]; then           # the theme is GTK's: on a Mac there is none to skip
     echo "SKIP  a chart on a dark desktop: only under xvfb-run"
   fi
 

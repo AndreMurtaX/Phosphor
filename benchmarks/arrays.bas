@@ -9,7 +9,7 @@ for i = 2 to n
     while j <= n
       a@[j] = 1
       j = j + i
-    wend
-  endif
+    end while
+  end if
 next
 println c

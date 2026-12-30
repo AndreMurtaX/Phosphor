@@ -1,7 +1,7 @@
 rem A game's frame: 1000 objects moved and tested, 1000 times.
 type obj
   x, y, dx = 1, dy = 0.5
-endtype
+end type
 all@ = pdim@()
 for i = 1 to 1000
   arr_push@(all@, obj@(i, i))

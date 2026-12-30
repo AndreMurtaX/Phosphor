@@ -8,7 +8,7 @@ Everything runs from the top folder of the repository. On Windows the program is
 `bin\phosphor.exe` and on Linux and macOS `bin/phosphor`; it is written `phosphor` below.
 To build it: `powershell -NoProfile -File scripts\build.ps1`, or `bash scripts/build.sh`.
 
-## The language: records, growing arrays, `for each`, `sub`, default values
+## The language: records, arrays of every kind, `for each`, `sub`, default values
 
 ```
 phosphor examples/inventory.bas
@@ -32,6 +32,28 @@ println price(50); " "; price(50, 2)
 
 It prints `60 120`. Add the line `println TAX` at the end and run it again: the compiler says that
 `TAX` is a constant of `price`, and is not known outside it.
+
+And a board of texts beside one of booleans. Save it as `board.bas`:
+
+```basic
+board@ = arr_fill@(sdim@(3, 3), "-")
+taken@ = bdim@(3, 3)
+board@[2, 2] = "X"
+taken@[2, 2] = true
+for row = 1 to 3
+  println board@[row, 1]; board@[row, 2]; board@[row, 3]
+next
+if taken@[2, 2] then println "the middle is taken"
+```
+
+```
+---
+-X-
+---
+the middle is taken
+```
+
+Change `= true` to `= 1` and run it again: *cannot store int into boolean array*, with the line.
 
 Reference: [the header of a routine](language-reference.md#the-header-of-a-routine),
 [CONST](language-reference.md#const-in-detail), [records](language-reference.md#records-type), [arrays](language-reference.md#arrays),

@@ -114,6 +114,9 @@ constants of their own: [the header of a
 routine](docs/language-reference.md#the-header-of-a-routine) and
 [CONST in detail](docs/language-reference.md#const-in-detail).
 
+**[Arrays](docs/language-reference.md#arrays)** hold numbers, integers, strings, booleans or
+handles, in one to three dimensions, and one of a single dimension grows and shrinks.
+
 What it is, precisely: an **engine-as-library** (`engine/`) that does no I/O of its
 own and never names a host or GUI unit — the build fails if it does. Everything a
 program can touch (the console, files, the GUI, the network) arrives through a small

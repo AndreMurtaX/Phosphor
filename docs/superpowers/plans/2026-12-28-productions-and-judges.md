@@ -246,8 +246,8 @@ Five judges, a refuter and a builder; three rounds. No judge found a blocker.
   end between a key and its `:`, which the corrections of round 1 had made possible. Corrected.
 - **Round 3**: one major. `compile --check` said nothing of a wrong count when the library has a
   function of the same name, and two pages said that it did. The check was corrected, and the message
-  at the call with it. **This last correction, and the minors of round 3, were not judged again**: they
-  have tests, which were seen to fail without them.
+  at the call with it. **This last correction, and the sentences changed for the minors of rounds 2
+  and 3, were not judged again.** The correction has tests, which were seen to fail without it.
 
 Old programs: every `.bas` of the repository gives the same bytecode as before, except the tests of what
 is now refused.

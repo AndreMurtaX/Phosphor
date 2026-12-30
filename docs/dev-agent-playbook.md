@@ -1526,10 +1526,11 @@ the sweep above. Verify before fixing, as with everything on this page.
 ## Retrospective log (appended each round)
 
 - **2026-12-30 · default values, the header of a routine, and `const`.** Three rounds of judges: no
-  blocker, 26 majors, and more than half of them sentences of the documentation.
+  blocker, 26 majors counted with their repetitions, and in most of them a page and the compiler
+  did not say the same.
   **A grammar in a page is code, and is tested as code.** One judge wrote a recogniser from the page
-  alone and set it against the compiler on tens of thousands of headers. It found what five readings
-  had not, in both directions: what the page allowed and the compiler refused, and the reverse.
+  alone and set it against the compiler on 39,500 headers. The two disagreed in both directions:
+  what the page allowed and the compiler refused, and the reverse. Its author had read it many times.
   **A correction makes other sentences false.** Letting a line end after a JSON key was right, and a
   paragraph 700 lines above still said that it was refused. After a change of behaviour search every
   page for the OLD behaviour, not only for the name of the new one.

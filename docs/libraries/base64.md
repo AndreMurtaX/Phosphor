@@ -53,7 +53,7 @@ value or hand to another program — and unpack it again, testing the flag right
 after the call that can fail.
 
 ```basic
-rem Write a two-line file, carry it as text, put it back.
+' Write a two-line file, carry it as text, put it back.
 file_writealltext("note.txt", "PHOSPHOR" + chr$(10) + "v1")
 
 token$ = base64_encodefile$("note.txt")
@@ -72,7 +72,7 @@ else
   println "could not write the copy"
 end if
 
-rem The URL-safe pair strips the '=' padding, so a link never carries one.
+' The URL-safe pair strips the '=' padding, so a link never carries one.
 u$ = base64_urlencode$("subject=Sales & Q3?")
 println "link     : /report/" + u$
 println "back     : " + base64_urldecode$(u$)

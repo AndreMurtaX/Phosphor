@@ -208,8 +208,8 @@ through one prepared statement inside a transaction, then read back twice — on
 column by column, once as JSON.
 
 ```basic
-rem Requires the SQLite runtime library; without it every call below is inert,
-rem so ask once and say so rather than printing a page of zeroes.
+' Requires the SQLite runtime library; without it every call below is inert,
+' so ask once and say so rather than printing a page of zeroes.
 if sqlite_available() = 0 then
   println "no SQLite runtime on this machine"
 else
@@ -221,7 +221,7 @@ else
   strings_add(names@, "Bob")
   strings_add(names@, "Cat")
 
-  rem One statement, reset and re-bound per row, all inside one transaction.
+  ' One statement, reset and re-bound per row, all inside one transaction.
   ins@ = sqlite_prepare@(db@, "insert into staff (name, age) values (?, ?)")
   sqlite_begin(db@)
   for i = 1 to strings_count(names@)
@@ -236,20 +236,20 @@ else
   strings_free(names@)
   println "last id " + str$(sqlite_lastid(db@)) + ", " + str$(sqlite_scalar(db@, "select count(*) from staff")) + " rows"
 
-  rem The cursor path: columns by name, one row at a time.
+  ' The cursor path: columns by name, one row at a time.
   cur@ = sqlite_query@(db@, "select name, age from staff order by age desc")
   while sqlite_step(cur@) = 1
     println sqlite_gets$(cur@, "name") + " is " + str$(sqlite_getn(cur@, "age"))
   end while
   sqlite_finalize(cur@)
 
-  rem The JSON path: the same rows in one handle, read with the json library.
+  ' The JSON path: the same rows in one handle, read with the json library.
   all@ = sqlite_fetchall@(sqlite_query@(db@, "select name from staff order by name"))
   for i = 1 to json_len(all@)
     println str$(i) + ": " + json_gets$(json_item@(all@, i), "name")
   next
 
-  sqlite_close(db@)      rem closes the database and any cursor still open on it
+  sqlite_close(db@)      ' closes the database and any cursor still open on it
 end if
 ```
 

@@ -65,9 +65,9 @@ Packing a log file, reporting what that bought, and reading it back. The last
 part is the important half: a bad stream does not stop the program, it answers.
 
 ```basic
-rem Pack a log file, say what that saved, and read it back -- then show
-rem what a failure looks like, because gzip answers failures instead of
-rem raising them.
+' Pack a log file, say what that saved, and read it back -- then show
+' what a failure looks like, because gzip answers failures instead of
+' raising them.
 
 src$ = "app.log"
 gz$  = "app.log.gz"
@@ -91,11 +91,11 @@ println "that is "; round(gzip_ratio(text$, packed$) * 100); "% of the original"
 back$ = gzip_decompress$(packed$)
 if gzip_error() = 0 and back$ = text$ then println "string round trip: identical"
 
-rem A failure is a value: "" and a code, not a trapped error.
+' A failure is a value: "" and a code, not a trapped error.
 junk$ = gzip_decompress$("this was never a gzip stream")
 println "junk decompress: len="; len(junk$); "  gzip_error="; gzip_error()
 
-rem The file on disk is a real .gz -- `gunzip app.log.gz` opens it too.
+' The file on disk is a real .gz -- `gunzip app.log.gz` opens it too.
 if gzip_decompressfile(gz$, "app.log.back") = 1 then
   println "unpacked "; len(file_readalltext$("app.log.back")); " bytes back"
 end if

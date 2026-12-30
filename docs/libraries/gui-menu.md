@@ -80,38 +80,38 @@ reporting whatever was chosen last. Before the window is ever shown, the program
 chooses File > Open itself and prints the result.
 
 ```basic
-rem   phosphor run menus.bas
+'   phosphor run menus.bas
 opened = 0
 
 f@ = form@("Menus", 480, 320)
 
-rem --- the bar, a top-level item, two items under it ---
+' --- the bar, a top-level item, two items under it ---
 mm@    = mainmenu@(f@)
 mfile@ = menuitem@(mm@, "File")
 mopen@ = menuitem@(mfile@, "Open")
 mquit@ = menuitem@(mfile@, "Quit")
-menuitem_caption@(mopen@, "Open...")      rem a caption is writable afterwards
+menuitem_caption@(mopen@, "Open...")      ' a caption is writable afterwards
 menuitem_onclick@(mopen@, "on_open")
 menuitem_onclick@(mquit@, "on_quit")
 
-rem --- the strip at the top: a container for ordinary buttons ---
+' --- the strip at the top: a container for ordinary buttons ---
 tb@     = toolbar@(f@)
 tbopen@ = button@(tb@)
 button_caption@(tbopen@, "Open")
-button_onclick@(tbopen@, "on_open")       rem the very same handler as the menu
+button_onclick@(tbopen@, "on_open")       ' the very same handler as the menu
 
-rem --- the strip at the bottom: one line of text ---
+' --- the strip at the bottom: one line of text ---
 sb@ = statusbar@(f@)
 statusbar_text@(sb@, "Ready")
 
-rem --- a context menu, created ON the control it pops up on ---
+' --- a context menu, created ON the control it pops up on ---
 notes@ = memo@(f@)
 control_bounds@(notes@, 10, 46, 460, 190)
 pm@     = popupmenu@(notes@)
 mclear@ = menuitem@(pm@, "Clear")
 menuitem_onclick@(mclear@, "on_clear")
 
-rem --- self-check: choose it from the program, no window needed ---
+' --- self-check: choose it from the program, no window needed ---
 menuitem_click@(mopen@)
 println "wiring: " + statusbar_text$(sb@) + "   (gui_error " + str$(gui_error()) + ")"
 

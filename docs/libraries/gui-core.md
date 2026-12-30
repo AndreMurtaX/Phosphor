@@ -62,7 +62,7 @@ of the script: `app_run()` blocks there, the handlers run *inside* it, and the
 program carries on at the next line once one of them asks to quit.
 
 ```basic
-rem A counter window. on_click updates a label; on_done leaves the loop.
+' A counter window. on_click updates a label; on_done leaves the loop.
 clicks = 0
 
 f@ = form@("gui-core", 320, 170)
@@ -78,15 +78,15 @@ control_bounds@(q@, 170, 20, 130, 32)
 status@ = label@(f@, "no clicks yet")
 control_move@(status@, 20, 74)
 
-rem Clear, act, ask: the slot is sticky, so it is only meaningful about the
-rem calls made since the clear.
+' Clear, act, ask: the slot is sticky, so it is only meaningful about the
+' calls made since the clear.
 gui_clearerror()
 button_onclick@(b@, "on_click")
 button_onclick@(q@, "on_done")
 if gui_error() <> 0 then println "wiring failed, code " + str$(gui_error())
 
 form_show@(f@)
-app_run()                  rem blocks here until on_done calls app_quit()
+app_run()                  ' blocks here until on_done calls app_quit()
 
 println "closed after " + str$(clicks) + " clicks"
 

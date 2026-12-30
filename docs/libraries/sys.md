@@ -194,10 +194,10 @@ taken away again. It runs identically inside a sandbox, where every path it buil
 lands in the root instead.
 
 ```basic
-rem A scratch working directory under the platform's own temp path: made,
-rem used, and taken away again. Every call below that touches the disk
-rem answers 1 when it happened and 0 when it did not, and ioerror() says
-rem why: 3 for a failure, 5 for a refusal.
+' A scratch working directory under the platform's own temp path: made,
+' used, and taken away again. Every call below that touches the disk
+' answers 1 when it happened and 0 when it did not, and ioerror() says
+' why: 3 for a failure, 5 for a refusal.
 
 println "arguments: " + str$(paramcount()) + ", program " + extractfilename$(paramstr$(0))
 for i = 1 to paramcount()
@@ -216,8 +216,8 @@ else
   println "wrote " + extractfilename$(note$)
   println "exists: " + str$(fileexists(note$, 0)) + ", absent: " + str$(fileexists(path_combine$(logs$, "nope.txt"), 0))
 
-  rem tempfilename$ picks a name; it does not create the file, which is
-  rem why the next line says the file it named is not there.
+  ' tempfilename$ picks a name; it does not create the file, which is
+  ' why the next line says the file it named is not there.
   pick$ = tempfilename$()
   println "temp name " + extractfilename$(pick$) + ", exists: " + str$(fileexists(pick$, 0))
 
@@ -228,8 +228,8 @@ else
   println "directory still there: " + str$(dir_exists(work$))
 end if
 
-rem Colours are a table this library carries itself; the numbers are in
-rem TColor byte order, so Red is 255 and Blue is not.
+' Colours are a table this library carries itself; the numbers are in
+' TColor byte order, so Red is 255 and Blue is not.
 c = color("Teal")
 println "Teal = " + str$(c) + " -> '" + colortostr$(c) + "', opaque " + str$(alphacolor("Teal"))
 println "Blue = " + str$(color("Blue")) + ", a literal $00FF00 = " + str$(color("$00FF00"))

@@ -160,7 +160,7 @@ A settings file, written and read back, then searched two different ways. Every
 index counts from 1, and every "not found" is `0`.
 
 ```basic
-rem Build the settings, save them, read them back into a second list.
+' Build the settings, save them, read them back into a second list.
 p$ = "bin/strlist_demo.ini"
 
 cfg@ = strings@()
@@ -168,7 +168,7 @@ strings_values(cfg@, "user", "andre")
 strings_values(cfg@, "port", "8080")
 strings_values(cfg@, "host", "localhost")
 
-rem The file calls answer the LINE COUNT, not a success flag.
+' The file calls answer the LINE COUNT, not a success flag.
 println "wrote "; strings_savetofile(cfg@, p$, "utf-8"); " lines"
 if file_exists(p$) = 0 then println "  ...but nothing reached the disk"
 
@@ -178,15 +178,15 @@ println "port         = "; strings_values$(back@, "port")
 println "name of 1    = "; strings_names$(back@, 1)
 println "missing name = "; strings_indexofname(back@, "proxy")
 
-rem indexof walks the list and needs no order. find is a binary search
-rem and needs a sorted one -- on this list, saved in the order it was
-rem built, it reports 0 about a line that is right there.
+' indexof walks the list and needs no order. find is a binary search
+' and needs a sorted one -- on this list, saved in the order it was
+' built, it reports 0 about a line that is right there.
 println "unsorted: indexof "; strings_indexof(back@, "host=localhost")
 println "unsorted: find    "; strings_find(back@, "host=localhost")
 strings_sort(back@)
 println "sorted:   find    "; strings_find(back@, "host=localhost")
 
-rem The same three lines rendered as one delimited field list.
+' The same three lines rendered as one delimited field list.
 strings_delimiter(back@, ";")
 println strings_delimitedtext$(back@)
 

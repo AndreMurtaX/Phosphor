@@ -10,11 +10,11 @@ fade in it, and the keyboard, the mouse and game controllers. [SDL3](https://lib
 does the drawing; what a program sees is this:
 
 ```basic
-g@ = game_open@("Hello", 320, 200)          : rem the game is 320 by 200 whatever the window
-ship@ = sprite@(g@, "art/ship.png")         : rem art is beside the program
+g@ = game_open@("Hello", 320, 200)          ' the game is 320 by 200 whatever the window
+ship@ = sprite@(g@, "art/ship.png")         ' art is beside the program
 sprite_move@(ship@, 160, 100)
 
-while game_step?(g@)                        : rem shows a picture, waits for the next one
+while game_step?(g@)                        ' shows a picture, waits for the next one
   if key_down?("left") then sprite_moveby@(ship@, -120 * game_delta(g@), 0)
   if key_down?("right") then sprite_moveby@(ship@, 120 * game_delta(g@), 0)
   if key_hit?("escape") then break
@@ -129,7 +129,7 @@ g@ = game_open@("Night", 320, 200)
 sprite_move@(sprite@(g@, "art/street.png"), 160, 100)
 lamp@ = sprite_blend@(sprite_move@(sprite@(g@, "art/glow.png"), 90, 60), "light")
 while game_step?(g@)
-  sprite_opacity@(lamp@, 200 + rnd(55))        : rem it flickers
+  sprite_opacity@(lamp@, 200 + rnd(55))        ' it flickers
 end while
 game_close@(g@)
 ```
@@ -200,7 +200,7 @@ Columns and rows count from 1.
 g@ = game_open@("Map", 320, 240)
 map@ = tilemap@(g@, "cave/tiles.png", 16, 16, 60, 15)
 tilemap_load@(map@, file_readalltext$(game_folder$() + "cave/map.csv"))
-tilemap_solid@(map@, 3, true)                : rem stone
+tilemap_solid@(map@, 3, true)                ' stone
 hero@ = sprite_move@(sprite_svg@(g@, "cave/hero.svg", 14, 0), 40, 190)
 while game_step?(g@)
   sprite_moveby@(hero@, 60 * game_delta(g@), 0)
@@ -277,7 +277,7 @@ them, all at once or in a flow, and one handle stands for all of them.
 
 ```basic
 g@ = game_open@("Bang", 320, 200)
-boom@ = particles@(g@)                          : rem small white dots, in every direction
+boom@ = particles@(g@)                          ' small white dots, in every direction
 while game_step?(g@)
   if mouse_hit?(1) then particles_burst@(particles_move@(boom@, mouse_x(), mouse_y()), 60)
 end while
@@ -336,9 +336,9 @@ Those of rain are long and thin, so they need a picture. This one is 2 by 10, wh
 ```basic
 g@ = game_open@("Rain", 320, 200)
 rain@ = particles_area@(particles_move@(particles@(g@, "art/drop.png"), 160, -10), 320, 0)
-particles_speed@(particles_angle@(rain@, 90, 0), 300, 400)      : rem straight down
-particles_life@(particles_opacity@(rain@, 120, 120), 0.8, 0.8)  : rem long enough for 200 pixels
-particles_camera@(rain@, 0, 0)                                  : rem it rains in the window
+particles_speed@(particles_angle@(rain@, 90, 0), 300, 400)      ' straight down
+particles_life@(particles_opacity@(rain@, 120, 120), 0.8, 0.8)  ' long enough for 200 pixels
+particles_camera@(rain@, 0, 0)                                  ' it rains in the window
 particles_flow@(rain@, 150)
 while game_step?(g@)
 end while

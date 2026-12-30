@@ -55,7 +55,7 @@ One log line, pulled apart four different ways: named fields by group, every
 number in it, the pieces of its message, and a check for a word that is not there.
 
 ```basic
-rem Pull the fields out of one log line, then look at it a few other ways.
+' Pull the fields out of one log line, then look at it a few other ways.
 log$ = "2026-09-05 14:22:01 WARN disk 91% full; retry in 30s"
 pat$ = "([0-9]{4}-[0-9]{2}-[0-9]{2}) ([0-9]{2}:[0-9]{2}:[0-9]{2}) ([A-Z]+) (.*)"
 
@@ -68,10 +68,10 @@ else
   println "groups, group 0 included: " + str$(regex_groupcount(pat$, log$))
 end if
 
-rem Where the whole match sits, without extracting it.
+' Where the whole match sits, without extracting it.
 println "match at " + str$(regex_findpos(pat$, log$)) + ", " + str$(regex_findlen(pat$, log$)) + " long"
 
-rem Every number the line mentions, in the order they occur.
+' Every number the line mentions, in the order they occur.
 nums@ = regex_findall@("[0-9]+", log$)
 line$ = ""
 for i = 1 to strings_count(nums@)
@@ -80,19 +80,19 @@ next
 println "numbers: " + line$
 strings_free(nums@)
 
-rem The same groups as one list. It is base-1 like every other list here,
-rem so group 0 is entry 1 and group n is entry n + 1.
+' The same groups as one list. It is base-1 like every other list here,
+' so group 0 is entry 1 and group n is entry n + 1.
 g@ = regex_groups@(pat$, log$)
 println "entry 1 is group 0: " + strings_strings$(g@, 1)
 println "entry 4 is group 3: " + strings_strings$(g@, 4)
 strings_free(g@)
 
-rem Splitting on a class rather than one fixed separator.
+' Splitting on a class rather than one fixed separator.
 parts@ = regex_split@("; *", regex_group$(pat$, log$, 4))
 println "pieces: " + str$(strings_count(parts@)) + ", second = " + strings_strings$(parts@, 2)
 strings_free(parts@)
 
-rem A pattern that is simply not there answers the empty string.
+' A pattern that is simply not there answers the empty string.
 println "fatal? [" + regex_find$("FATAL", log$) + "]"
 ```
 
@@ -118,7 +118,7 @@ hits@ = regex_findall@("[unclosed", text$)
 end
 
 bad:
-println errmsg$()   rem  regex error: TRegExpr compile: unmatched [] (pos 9)
+println errmsg$()   '  regex error: TRegExpr compile: unmatched [] (pos 9)
 err_clear()
 ```
 

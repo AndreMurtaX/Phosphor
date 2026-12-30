@@ -98,7 +98,7 @@ control_bounds@(name@, 12, 12, 270, 24)
 ok@ = button@(dlg@)
 button_caption@(ok@, "OK")
 control_bounds@(ok@, 120, 60, 75, 28)
-button_modalresult@(ok@, 1)            rem pressing OK answers 1
+button_modalresult@(ok@, 1)            ' pressing OK answers 1
 cancel@ = button@(dlg@)
 button_caption@(cancel@, "Cancel")
 control_bounds@(cancel@, 205, 60, 75, 28)
@@ -129,19 +129,19 @@ and `form_close@` take the same path, this program's close logic is exercisable 
 a headless test that never opens a window.
 
 ```basic
-rem Save, then close. Closing before saving is refused by the query handler.
+' Save, then close. Closing before saving is refused by the query handler.
 
 dirty? = true
 
 f@ = form@("Notes", 420, 300)
-form_height@(form_width@(f@, 480), 320)     rem a setter answers its form, so it nests
+form_height@(form_width@(f@, 480), 320)     ' a setter answers its form, so it nests
 
 b@ = button@(f@)
 button_caption@(b@, "Save")
 control_bounds@(b@, 20, 20, 120, 32)
 button_onclick@(b@, "on_click")
 
-form_onclosequery@(f@, "on_query?")         rem the '?' is part of the name
+form_onclosequery@(f@, "on_query?")         ' the '?' is part of the name
 form_onclose@(f@, "on_close")
 
 form_show@(f@)
@@ -152,7 +152,7 @@ app_run()
 function on_click(sender@)
   dirty? = false
   form_caption@(f@, "Notes (saved)")
-  form_close@(f@)                           rem ask, exactly as the X asks
+  form_close@(f@)                           ' ask, exactly as the X asks
   return 0
 end function
 

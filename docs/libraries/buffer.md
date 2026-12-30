@@ -106,8 +106,8 @@ the end. Nothing here concatenates a byte string; the buffer is sized once and
 filled in place.
 
 ```basic
-rem A tiny binary record: "PB", a version byte, a big-endian 4-byte name
-rem length, the name's bytes, and an IEEE-754 double at the end.
+' A tiny binary record: "PB", a version byte, a big-endian 4-byte name
+' length, the name's bytes, and an IEEE-754 double at the end.
 
 function pack@(name$, score) local b@, n, x
   n = bytelen(name$)
@@ -131,7 +131,7 @@ n = buffer_getint(back@, 4, 4, true)
 println "name:          "; buffer_slice$(back@, 8, n)
 println "score:         "; buffer_getdbl(back@, 8 + n)
 
-rem one byte changed in place: no rebuild, no re-read
+' one byte changed in place: no rebuild, no re-read
 x = buffer_set(back@, 3, 2)
 println "version now:   "; buffer_get(back@, 3)
 

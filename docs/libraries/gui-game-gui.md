@@ -23,7 +23,7 @@ canvas_brushcolor@(b@, color("$FF00FF"))
 canvas_clear@(b@)
 canvas_brushcolor@(b@, color("$00C8FF"))
 canvas_ellipse@(b@, 2, 2, 30, 30)
-bitmap_transparent@(b@, color("$FF00FF"))     : rem that colour is not seen
+bitmap_transparent@(b@, color("$FF00FF"))     ' that colour is not seen
 
 g@ = game_open@("A ball", 320, 200)
 ball@ = sprite_move@(sprite@(g@, b@), 160, 100)

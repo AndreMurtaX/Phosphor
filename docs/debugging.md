@@ -15,7 +15,7 @@ The session goes to **stderr**. The program's own output goes to **stdout**. So
 Save it as `demo.bas`. The line numbers matter in the examples, so copy it as it is.
 
 ```basic
-rem a small program with a function, to watch the debugger walk
+' a small program with a function, to watch the debugger walk
 total = 0
 
 function dobro(n) local r

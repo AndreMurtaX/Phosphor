@@ -74,7 +74,7 @@ A knowledge base of two documents, written to disk by the program itself, indexe
 and then asked the same question four different ways. Nothing leaves the machine.
 
 ```basic
-rem Build the base: two documents about deliberately different things.
+' Build the base: two documents about deliberately different things.
 kb$ = "bin/kb_demo"
 if dir_exists(kb$) = 0 then dir_create(kb$)
 
@@ -100,34 +100,34 @@ s$ = s$ + "# Sound" + chr$(10)
 s$ = s$ + "A media player holds a track and plays it." + chr$(10)
 file_writealltext(kb$ + "/sounddoc.md", s$)
 
-rem rag@ only remembers the folder. rag_rebuild@ is what reads it.
+' rag@ only remembers the folder. rag_rebuild@ is what reads it.
 kb@ = rag@(kb$)
 rag_rebuild@(kb@)
 println "indexed " + str$(rag_count(kb@)) + " documents, " + str$(rag_funccount(kb@)) + " function names"
 println rag_summary$(kb@)
 
-rem A question, scored by tag, title, function name and id.
+' A question, scored by tag, title, function name and id.
 println rag_retrieve$(kb@, "how do I handle a button click")
 
-rem What it made of that question, before scoring anything.
+' What it made of that question, before scoring anything.
 println rag_analyze$(kb@, "how do I handle a button click")
 
-rem The same index, asked three narrower ways.
+' The same index, asked three narrower ways.
 println rag_tags$(kb@, "audio")
 println rag_functions$(kb@, "button_onclick@")
 println rag_doc$(kb@, "sounddoc")
 
-rem The retrieval a caller feeds to something with a size limit.
+' The retrieval a caller feeds to something with a size limit.
 println rag_retrieve_budget$(kb@, "button click", 40)
 println rag_retrieve_json$(kb@, "button click")
 
-rem A missing id is the one in-band error here: a message, not "".
+' A missing id is the one in-band error here: a message, not "".
 answer$ = rag_doc$(kb@, "nosuchdoc")
 if instr(answer$, "Error:") = 1 then println "no such document"
 
 rag_free(kb@)
 
-rem The handle is gone. The next call refuses it as a VALUE.
+' The handle is gone. The next call refuses it as a VALUE.
 println "count after free: " + str$(rag_count(kb@)) + ", rag_error = " + str$(rag_error())
 dir_delete(kb$, 1)
 ```

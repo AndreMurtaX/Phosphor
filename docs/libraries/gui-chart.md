@@ -40,7 +40,7 @@ A handle that is wrong or was freed records `gui_error()` `1` and the call does 
 ```basic
 f@ = form@("Rain", 600, 400)
 c@ = chart@(f@)
-control_align@(c@, 5)                 : rem fills the window
+control_align@(c@, 5)                 ' fills the window
 chart_title@(c@, "Rain by day")
 s@ = chart_series@(c@, "bar", "mm")
 series_addlabel@(s@, 1, 12, "Mon")

@@ -50,8 +50,8 @@ there is nowhere to put it. The same program runs under the shipped `phosphor` h
 (which takes the fallback path and reports none) — no conditional compilation.
 
 ```basic
-rem Put text on the clipboard if this host has one; otherwise print it
-rem so the user can copy it by hand. Answers what was stored, "" if nothing.
+' Put text on the clipboard if this host has one; otherwise print it
+' so the user can copy it by hand. Answers what was stored, "" if nothing.
 
 function offer$(text$) local stored$
   stored$ = copytext$(text$)
@@ -66,9 +66,9 @@ end function
 
 got$ = offer$("phosphor: host services, five of them")
 
-rem Give a host with an event loop a chance to repaint while we work.
-rem Where there is none, processmessages() is a cheap 0 and this is
-rem simply a loop.
+' Give a host with an event loop a chance to repaint while we work.
+' Where there is none, processmessages() is a cheap 0 and this is
+' simply a loop.
 pumped = 0
 for i = 1 to 3
   pumped = pumped + processmessages()
@@ -80,13 +80,13 @@ else
   println "a host pumped " + str$(pumped) + " times"
 end if
 
-rem handlemessage() is deliberately NOT called here. Where a host really
-rem provides it, it WAITS for one message -- and this program has no
-rem window for a message to arrive at, so the wait would never end. It
-rem belongs inside an event loop, where its 0 ("this host cannot wait")
-rem is the signal to stop looping.
+' handlemessage() is deliberately NOT called here. Where a host really
+' provides it, it WAITS for one message -- and this program has no
+' window for a message to arrive at, so the wait would never end. It
+' belongs inside an event loop, where its 0 ("this host cannot wait")
+' is the signal to stop looping.
 
-rem Reading back: "" is ambiguous, strerror() is what resolves it.
+' Reading back: "" is ambiguous, strerror() is what resolves it.
 back$ = pastetext$()
 if back$ <> "" then
   println "the clipboard holds: " + back$

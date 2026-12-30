@@ -151,9 +151,9 @@ unbinds. The handler is an ordinary function taking the sender handle first, and
 for richer events, the event's data:
 
 ```
-function on_click(sender@)          rem TNotifyEvent
-function on_key(sender@, key%, mods$)   rem TKeyEvent: key code + "S C A" modifier string
-function on_mouse(sender@, button%, x%, y%, mods$)  rem TMouseEvent: button 0/1/2
+function on_click(sender@)          ' TNotifyEvent
+function on_key(sender@, key%, mods$)   ' TKeyEvent: key code + "S C A" modifier string
+function on_mouse(sender@, button%, x%, y%, mods$)  ' TMouseEvent: button 0/1/2
 ```
 
 **All eight are built.** Each of the LCL signatures — `TNotifyEvent`, `TKeyEvent`,

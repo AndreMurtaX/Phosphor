@@ -41,7 +41,7 @@ strength over a colour. Save it as `faded.bas` in the same folder and run it:
 ```basic
 f@ = form@("Faded", 720, 480)
 canvas@ = bitmap@(720, 480)
-canvas_brushcolor@(canvas@, 65535)              : rem yellow
+canvas_brushcolor@(canvas@, 65535)              ' yellow
 canvas_fillrect@(canvas@, 0, 0, 720, 480)
 canvas_draw@(canvas@, bitmap_load@("sales_chart.png"), 60, 40, 600, 400, 128)
 view@ = image@(f@)

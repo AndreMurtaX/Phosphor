@@ -118,7 +118,7 @@ a form beside a live paint box that redraws itself. Run it with
 `phosphor run chart.bas`.
 
 ```basic
-rem A chart drawn on a bitmap, verified headlessly, then displayed.
+' A chart drawn on a bitmap, verified headlessly, then displayed.
 
 const WHITE = 16777215
 const BLACK = 0
@@ -126,7 +126,7 @@ const BLUE  = 16711680
 
 bm@ = bitmap@(320, 200)
 canvas_brushcolor@(bm@, WHITE)
-canvas_clear@(bm@)                  rem clear paints with the BRUSH colour
+canvas_clear@(bm@)                  ' clear paints with the BRUSH colour
 canvas_pencolor@(bm@, BLACK)
 canvas_fontsize@(bm@, 9)
 canvas_fontcolor@(bm@, BLACK)
@@ -140,10 +140,10 @@ for i = 1 to 5
   canvas_textout@(bm@, x, 174, str$(h))
 next
 
-canvas_moveto@(bm@, 10, 170)        rem the baseline
+canvas_moveto@(bm@, 10, 170)        ' the baseline
 canvas_lineto@(bm@, 310, 170)
 
-rem No window has been opened, and the drawing is already checkable.
+' No window has been opened, and the drawing is already checkable.
 gui_clearerror()
 if bitmap_pixel(bm@, 30, 160) = BLUE then
   println "the first bar is really blue -- "; bitmap_width(bm@); "x"; bitmap_height(bm@)
@@ -152,7 +152,7 @@ end if
 f@ = form@("Rainfall", 360, 330)
 pic@ = image@(f@)
 control_bounds@(pic@, 10, 10, 320, 200)
-image_setbitmap@(pic@, bm@)         rem a COPY: later drawing on bm@ will not show
+image_setbitmap@(pic@, bm@)         ' a COPY: later drawing on bm@ will not show
 
 pb@ = paintbox@(f@)
 control_bounds@(pb@, 10, 220, 320, 60)
@@ -162,7 +162,7 @@ form_show@(f@)
 app_run()
 
 function paint_legend(sender@)
-  rem sender@ is the paint box, and the same canvas_* calls reach it
+  ' sender@ is the paint box, and the same canvas_* calls reach it
   canvas_brushcolor@(sender@, WHITE)
   canvas_clear@(sender@)
   canvas_brushcolor@(sender@, BLUE)

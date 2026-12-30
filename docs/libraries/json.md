@@ -187,27 +187,27 @@ carries every field, and is summarised into a fresh document. Note that a quote
 inside a Phosphor string literal is written doubled.
 
 ```basic
-rem Parse a registry, then build a report out of it.
+' Parse a registry, then build a report out of it.
 doc$ = "{""services"":["
 doc$ = doc$ + "{""name"":""orders"",""port"":8080,""tags"":[""prod"",""eu""]},"
 doc$ = doc$ + "{""name"":""billing"",""tags"":[""dev""]}"
 doc$ = doc$ + "]}"
 
 root@ = json_parse@(doc$)
-list@ = json_get@(root@, "services")     rem borrowed: root@ still owns it
+list@ = json_get@(root@, "services")     ' borrowed: root@ still owns it
 
 report@ = json_array@()
 for i = 1 to json_len(list@)
   svc@ = json_item@(list@, i)
   row@ = json_object@()
   json_sets@(row@, "name", json_gets$(svc@, "name", "?"))
-  json_setn@(row@, "port", json_getn(svc@, "port", 80))   rem billing has none
+  json_setn@(row@, "port", json_getn(svc@, "port", 80))   ' billing has none
   json_setb@(row@, "prod", 0)
   tags@ = json_get@(svc@, "tags")
   for t = 1 to json_len(tags@)
     if json_items$(tags@, t) = "prod" then json_setb@(row@, "prod", 1)
   next
-  json_push@(report@, row@)               rem a clone of row@ goes in
+  json_push@(report@, row@)               ' a clone of row@ goes in
 next
 
 println json_stringify$(report@)

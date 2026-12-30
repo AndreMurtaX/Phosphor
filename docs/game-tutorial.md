@@ -206,11 +206,11 @@ camera's way is its own.
 
 ```basic
 g@ = game_open@("A wide sky", 320, 240)
-stars(0.2, 60)                                : rem far away
-stars(0.5, 25)                                : rem nearer
+stars(0.2, 60)                                ' far away
+stars(0.5, 25)                                ' nearer
 ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 120)
-life@ = sprite_camera@(sprite_move@(sprite_copy@(ship@), 300, 14), 0, 0)   : rem stays in the corner
-lamp@ = sprite_blend@(sprite_scale@(sprite_copy@(ship@), 2), "light")      : rem a glow about the ship
+life@ = sprite_camera@(sprite_move@(sprite_copy@(ship@), 300, 14), 0, 0)   ' stays in the corner
+lamp@ = sprite_blend@(sprite_scale@(sprite_copy@(ship@), 2), "light")      ' a glow about the ship
 
 while game_step?(g@)
   dt = game_delta(g@)
@@ -219,14 +219,14 @@ while game_step?(g@)
   sprite_opacity@(sprite_move@(lamp@, sprite_x(ship@), sprite_y(ship@)), 40 + rnd(30))
   game_camera@(g@, sprite_x(ship@) - 160, 0)
   draw_opacity@(g@, 120)
-  draw_fillrect@(g@, 0, 0, 320, 26, 4194304)             : rem one sees the stars through it
+  draw_fillrect@(g@, 0, 0, 320, 26, 4194304)             ' one sees the stars through it
   draw_opacity@(g@, 255)
   draw_text@(g@, 6, 9, "ARROWS FLY", 16777215)
 end while
 game_close@(g@)
 end
 
-rem A map of 40 by 20 places that never ends, with so many stars in it.
+' A map of 40 by 20 places that never ends, with so many stars in it.
 sub stars(share, many) local m@, i
   m@ = tilemap@(g@, "stars/star.png", 12, 12, 40, 20)
   for i = 1 to many
@@ -249,11 +249,11 @@ them all. Here the arrows fly, a flame comes out of the tail, and SPACE throws s
 ```basic
 g@ = game_open@("Fire", 320, 240)
 flame@ = particles_blend@(particles@(g@), "light")
-particles_angle@(flame@, 90, 30)                          : rem down, and 30 degrees wide
+particles_angle@(flame@, 90, 30)                          ' down, and 30 degrees wide
 particles_speed@(particles_life@(flame@, 0.2, 0.5), 40, 90)
-particles_scale@(particles_tint@(flame@, 65535, 255), 1, 0.2)   : rem yellow and large, then red and small
-particles_flow@(flame@, 80)                               : rem so many a second
-sparks@ = particles_scale@(particles_pull@(particles@(g@), 0, 150), 0.4, 0.1)   : rem they fall
+particles_scale@(particles_tint@(flame@, 65535, 255), 1, 0.2)   ' yellow and large, then red and small
+particles_flow@(flame@, 80)                               ' so many a second
+sparks@ = particles_scale@(particles_pull@(particles@(g@), 0, 150), 0.4, 0.1)   ' they fall
 ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 120)
 
 while game_step?(g@)

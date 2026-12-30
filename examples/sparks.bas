@@ -1,20 +1,20 @@
-rem ===============================================================
-rem  SPARKS -- four small scenes made of particles, with no picture
-rem            from a file
-rem
-rem    phosphor examples/sparks.bas
-rem
-rem  1 fireworks, 2 a fire, 3 snow, 4 a fountain; SPACE, or the lower
-rem  button of a pad, goes to the next. Hold the mouse button on the
-rem  fireworks to send up your own, and on the fire to carry it.
-rem  ESC leaves.
-rem
-rem  Each scene is a part of its own, between two lines of dashes. Copy
-rem  the part into a game of yours: it needs nothing else from here, only
-rem  that your game is called g@. What to write in your game is said at
-rem  the top of the part. Every scene keeps the list of its sources, and
-rem  put_out frees them. docs/libraries/game.md describes every function.
-rem ===============================================================
+' ===============================================================
+'  SPARKS -- four small scenes made of particles, with no picture
+'            from a file
+'
+'    phosphor examples/sparks.bas
+'
+'  1 fireworks, 2 a fire, 3 snow, 4 a fountain; SPACE, or the lower
+'  button of a pad, goes to the next. Hold the mouse button on the
+'  fireworks to send up your own, and on the fire to carry it.
+'  ESC leaves.
+'
+'  Each scene is a part of its own, between two lines of dashes. Copy
+'  the part into a game of yours: it needs nothing else from here, only
+'  that your game is called g@. What to write in your game is said at
+'  the top of the part. Every scene keeps the list of its sources, and
+'  put_out frees them. docs/libraries/game.md describes every function.
+' ===============================================================
 
 const WIDE = 320
 const HIGH = 200
@@ -46,7 +46,7 @@ while game_step?(g@)
   if scene = 1 then fly_rocket(works@, game_delta(g@))
   if scene = 2 and mouse_down?(1) then
     firex = mouse_x()
-    firey = min(mouse_y(), 158)                 : rem lower, the ground would hide it
+    firey = min(mouse_y(), 158)                 ' lower, the ground would hide it
     carry_fire@(sources@, firex, firey)
   end if
   show()
@@ -67,7 +67,7 @@ sub begin_scene()
   if scene = 4 then sources@ = make_fountain@(WIDE / 2, 160)
 end sub
 
-rem What is drawn stands in front of every particle.
+' What is drawn stands in front of every particle.
 sub show()
   if scene = 2 then
     draw_fillrect@(g@, 0, 170, WIDE, HIGH - 170, EARTH)
@@ -82,8 +82,8 @@ sub show()
   draw_text@(g@, 6, HIGH - 11, str$(scene) + " " + word$(names$, scene, " "), 8421504)
 end sub
 
-rem The glow is behind the ground, so its light on the ground is drawn:
-rem lines that are shorter and weaker the nearer they come.
+' The glow is behind the ground, so its light on the ground is drawn:
+' lines that are shorter and weaker the nearer they come.
 sub light_ground(x, y, strong) local row, part, half
   if strong <= 0 then return
   for row = 0 to 21
@@ -96,22 +96,22 @@ sub light_ground(x, y, strong) local row, part, half
   draw_opacity@(g@, 255)
 end sub
 
-rem --- fireworks ----------------------------------------------------
-rem Before the loop:   works@ = make_fireworks@()
-rem At every step:     fly_rocket(works@, game_delta(g@))
-rem A rocket is only a place that rises: its tail is what is seen of it.
-rem To end it:         put_out(works@.sources@), and fly_rocket no more
-rem With the mouse button held, the rockets go up where the mouse is.
-rem They fly in the window, wherever a camera is.
+' --- fireworks ----------------------------------------------------
+' Before the loop:   works@ = make_fireworks@()
+' At every step:     fly_rocket(works@, game_delta(g@))
+' A rocket is only a place that rises: its tail is what is seen of it.
+' To end it:         put_out(works@.sources@), and fly_rocket no more
+' With the mouse button held, the rockets go up where the mouse is.
+' They fly in the window, wherever a camera is.
 type fireworks
-  sources@                                     : rem the tail and the burst
-  x, y, top, rest, rising?                     : rem the rocket, and how long until the next
+  sources@                                     ' the tail and the burst
+  x, y, top, rest, rising?                     ' the rocket, and how long until the next
 end type
 
 function make_fireworks@() local tail@, bang@
   tail@ = particles_blend@(particles_camera@(particles@(g@), 0, 0), "light")
   particles_speed@(particles_life@(tail@, 0.3, 0.6), 0, 12)
-  particles_scale@(particles_tint@(tail@, 5296383, 1052880), 0.5, 0.1)   : rem gold, then red
+  particles_scale@(particles_tint@(tail@, 5296383, 1052880), 0.5, 0.1)   ' gold, then red
   bang@ = particles_blend@(particles_camera@(particles@(g@), 0, 0), "light")
   particles_scale@(particles_life@(bang@, 0.8, 1.8), 0.65, 0.25)
   particles_pull@(bang@, 0, 40)
@@ -129,7 +129,7 @@ sub fly_rocket(works@, dt) local tail@, bang@, tint
       works@.rest = 0.2 + rnd() * 0.6
       particles_flow@(tail@, 0)
       particles_move@(bang@, works@.x, works@.y)
-      rem A colour of its own for each, and a white heart: the white ones are slow.
+      ' A colour of its own for each, and a white heart: the white ones are slow.
       tint = val(word$("5296383 16754752 8453888 16744640 8388863", 1 + rnd(5), " "))
       particles_speed@(particles_tint@(bang@, tint, tint), 20, 120)
       particles_burst@(bang@, 110)
@@ -151,23 +151,23 @@ sub fly_rocket(works@, dt) local tail@, bang@, tint
   particles_flow@(particles_move@(tail@, works@.x, works@.y), 120)
 end sub
 
-rem --- a fire -------------------------------------------------------
-rem Before the loop:   fire@ = make_fire@(x, y)
-rem At every step:     draw_fire(x, y), for the logs
-rem To carry it:       carry_fire@(fire@, x, y)
-rem Where game_camera@(g@, cx, cy) was said:  draw_fire(x - cx, y - cy)
-rem for the fire is in the world, and what is drawn is in the window.
-rem Smoke behind, then a glow around it, flames, and embers.
+' --- a fire -------------------------------------------------------
+' Before the loop:   fire@ = make_fire@(x, y)
+' At every step:     draw_fire(x, y), for the logs
+' To carry it:       carry_fire@(fire@, x, y)
+' Where game_camera@(g@, cx, cy) was said:  draw_fire(x - cx, y - cy)
+' for the fire is in the world, and what is drawn is in the window.
+' Smoke behind, then a glow around it, flames, and embers.
 function make_fire@(x, y) local smoke@, glow@, flame@, ember@, fire@
   smoke@ = particles@(g@)
   particles_speed@(particles_life@(smoke@, 1.8, 3), 14, 26)
   particles_pull@(particles_angle@(smoke@, -90, 40), 6, -8)
-  particles_scale@(particles_tint@(smoke@, 5263440, 3158064), 1, 5)      : rem greys
+  particles_scale@(particles_tint@(smoke@, 5263440, 3158064), 1, 5)      ' greys
   particles_flow@(particles_opacity@(smoke@, 120, 0), 14)
 
   glow@ = particles_blend@(particles@(g@), "light")
   particles_speed@(particles_life@(glow@, 0.3, 0.6), 0, 6)
-  particles_scale@(particles_tint@(glow@, 33023, 1052880), 16, 20)       : rem orange, then red
+  particles_scale@(particles_tint@(glow@, 33023, 1052880), 16, 20)       ' orange, then red
   particles_flow@(particles_opacity@(glow@, 26, 0), 12)
 
   flame@ = particles_blend@(particles@(g@), "light")
@@ -201,10 +201,10 @@ sub draw_fire(x, y) local i
   next
 end sub
 
-rem --- snow ---------------------------------------------------------
-rem Before the loop:   snow@ = make_snow@()
-rem It snows in the window, wherever a camera is.
-rem Far flakes are small and slow. To begin with, some are everywhere at once.
+' --- snow ---------------------------------------------------------
+' Before the loop:   snow@ = make_snow@()
+' It snows in the window, wherever a camera is.
+' Far flakes are small and slow. To begin with, some are everywhere at once.
 function make_snow@()
   return arr_push@(arr_push@(pdim@(), flakes@(26, 0.25, 130)), flakes@(48, 0.5, 200))
 end function
@@ -216,26 +216,26 @@ function flakes@(speed, size, light) local p@, life, across, down
   p@ = particles_camera@(particles@(g@), 0, 0)
   particles_speed@(particles_life@(p@, life, life), speed, speed)
   particles_scale@(particles_opacity@(p@, light, light), size, size)
-  particles_angle@(p@, 80, 20)                    : rem a little wind from the left
+  particles_angle@(p@, 80, 20)                    ' a little wind from the left
   particles_area@(particles_move@(p@, across / 2 - 15, down / 2), across + 60, down)
   particles_burst@(p@, 90)
   particles_area@(particles_move@(p@, across / 2 - 15, -4), across + 60, 0)
   return particles_flow@(p@, 180 / life)
 end function
 
-rem --- a fountain ---------------------------------------------------
-rem Before the loop:   fountain@ = make_fountain@(x, y)
-rem At every step:     draw_fountain(fountain@, x, y), for the basin
-rem Where game_camera@(g@, cx, cy) was said:  draw_fountain(fountain@, x - cx, y - cy)
-rem for the water is in the world, and what is drawn is in the window.
+' --- a fountain ---------------------------------------------------
+' Before the loop:   fountain@ = make_fountain@(x, y)
+' At every step:     draw_fountain(fountain@, x, y), for the basin
+' Where game_camera@(g@, cx, cy) was said:  draw_fountain(fountain@, x - cx, y - cy)
+' for the water is in the world, and what is drawn is in the window.
 function make_fountain@(x, y) local jet@, spray@
   jet@ = particles_move@(particles@(g@), x, y - 24)
-  rem With this speed and this pull a drop is back at the basin after 1.4 seconds.
+  ' With this speed and this pull a drop is back at the basin after 1.4 seconds.
   particles_speed@(particles_life@(jet@, 1.38, 1.42), 126, 134)
   particles_pull@(particles_angle@(jet@, -90, 24), 0, 200)
-  particles_scale@(particles_tint@(jet@, 16777215, 16754752), 0.4, 0.7)  : rem white, then blue
+  particles_scale@(particles_tint@(jet@, 16777215, 16754752), 0.4, 0.7)  ' white, then blue
   particles_flow@(particles_opacity@(jet@, 230, 120), 260)
-  rem What the water throws up where it falls.
+  ' What the water throws up where it falls.
   spray@ = particles_area@(particles_move@(particles@(g@), x, y - 6), 90, 2)
   particles_speed@(particles_life@(spray@, 0.2, 0.5), 10, 35)
   particles_pull@(particles_angle@(spray@, -90, 100), 0, 120)
@@ -244,14 +244,14 @@ function make_fountain@(x, y) local jet@, spray@
 end function
 
 sub draw_fountain(fountain@, x, y)
-  rem 260 drops a second for 1.35 seconds: the first are back, and it splashes.
+  ' 260 drops a second for 1.35 seconds: the first are back, and it splashes.
   if particles_count(fountain@[1]) > 350 then particles_flow@(fountain@[2], 160)
   draw_fillrect@(g@, x - 3, y - 24, 6, 26, 6312010)
   draw_fillrect@(g@, x - 62, y - 2, 124, 8, 6312010)
 end sub
 
-rem --- any of them, to end it ---------------------------------------
-rem What is written at every step is then not said any more.
+' --- any of them, to end it ---------------------------------------
+' What is written at every step is then not said any more.
 sub put_out(all@) local p@
   for each p@ in all@
     particles_free@(p@)

@@ -1,104 +1,104 @@
-rem ===============================================================
-rem Phosphor BASIC -- Contact Manager: suppliers, customers and the
-rem people you talk to there, kept in SQLite.
-rem
-rem THIS PROGRAM DOES NOT RETURN when it is run normally: app_run()
-rem below is a message loop that waits for a person. Run it by hand,
-rem from a desktop:
-rem
-rem   phosphor examples/contact_manager.bas
-rem
-rem The database is phosphor-contacts.db in your Documents folder (in your
-rem home folder when there is no Documents folder), or the file named on
-rem the command line (phosphor contact_manager.bas my.db), or the one
-rem PHOSPHOR_CONTACTS_DB names; File > Open database... picks another one.
-rem When that file cannot be opened it says why and offers to pick another
-rem file or to end. The first run asks for an administrator account and
-rem offers to load sample data. PHOSPHOR_CONTACTS_DEMO=1 skips all of that:
-rem a throw-away database with the samples, signed in as "demo".
-rem
-rem With PHOSPHOR_SELFTEST=1 in the environment it does something else:
-rem it builds every window WITHOUT showing one, drives them the way a
-rem person would -- typing into fields, clicking buttons, picking grid
-rem rows -- against a throw-away database, checks what landed in
-rem SQLite, prints "passed: N / failed: M" and returns. That is how
-rem scripts/test-examples runs it on Windows and Linux.
-rem
-rem What it shows off:
-rem   - SQLite: a schema with foreign keys (ON DELETE CASCADE / SET
-rem     NULL), a partial unique index, a many-to-many link table,
-rem     transactions, and every statement prepared with bound
-rem     parameters -- no user text is ever pasted into SQL.
-rem   - crypto: passwords are kept as salted PBKDF2 records
-rem     (password_hash$ / password_verify?), never as text.
-rem   - GUI: forms, a main menu, a status bar, page controls with tab
-rem     sheets, string grids used as record lists (stringgrid_onselect@),
-rem     double click, edits (one masked for passwords), a masked edit,
-rem     memos, combo boxes, a check list box, check boxes, a calendar,
-rem     group boxes and panels, and the message, confirm, open and save
-rem     dialogs.
-rem ===============================================================
+' ===============================================================
+' Phosphor BASIC -- Contact Manager: suppliers, customers and the
+' people you talk to there, kept in SQLite.
+'
+' THIS PROGRAM DOES NOT RETURN when it is run normally: app_run()
+' below is a message loop that waits for a person. Run it by hand,
+' from a desktop:
+'
+'   phosphor examples/contact_manager.bas
+'
+' The database is phosphor-contacts.db in your Documents folder (in your
+' home folder when there is no Documents folder), or the file named on
+' the command line (phosphor contact_manager.bas my.db), or the one
+' PHOSPHOR_CONTACTS_DB names; File > Open database... picks another one.
+' When that file cannot be opened it says why and offers to pick another
+' file or to end. The first run asks for an administrator account and
+' offers to load sample data. PHOSPHOR_CONTACTS_DEMO=1 skips all of that:
+' a throw-away database with the samples, signed in as "demo".
+'
+' With PHOSPHOR_SELFTEST=1 in the environment it does something else:
+' it builds every window WITHOUT showing one, drives them the way a
+' person would -- typing into fields, clicking buttons, picking grid
+' rows -- against a throw-away database, checks what landed in
+' SQLite, prints "passed: N / failed: M" and returns. That is how
+' scripts/test-examples runs it on Windows and Linux.
+'
+' What it shows off:
+'   - SQLite: a schema with foreign keys (ON DELETE CASCADE / SET
+'     NULL), a partial unique index, a many-to-many link table,
+'     transactions, and every statement prepared with bound
+'     parameters -- no user text is ever pasted into SQL.
+'   - crypto: passwords are kept as salted PBKDF2 records
+'     (password_hash$ / password_verify?), never as text.
+'   - GUI: forms, a main menu, a status bar, page controls with tab
+'     sheets, string grids used as record lists (stringgrid_onselect@),
+'     double click, edits (one masked for passwords), a masked edit,
+'     memos, combo boxes, a check list box, check boxes, a calendar,
+'     group boxes and panels, and the message, confirm, open and save
+'     dialogs.
+' ===============================================================
 
 const APP$ = "Contact Manager"
 const KINDS$ = "supplier,customer"
 
-rem --- the columns each record has, in form order -------------------------
+' --- the columns each record has, in form order -------------------------
 const COMPANY_COLS$ = "name,trade_name,tax_id,category,phone,email,website,extra,payment_terms,postal_code,address,number,complement,district,city,state,country,notes"
 const CONTACT_COLS$ = "name,job_title,department,email,phone,mobile,whatsapp,linkedin,instagram,other_social,birthday,notes"
 const INTERACTION_KINDS$ = "Call,Meeting,E-mail,WhatsApp,Visit,Other"
 
-rem The schema's version, kept in the database as PRAGMA user_version (see
-rem create_schema): 1 was the first, 2 added the normalized keys, 3 made
-rem them case FOLDED (fold$) and marked the file as this program's.
+' The schema's version, kept in the database as PRAGMA user_version (see
+' create_schema): 1 was the first, 2 added the normalized keys, 3 made
+' them case FOLDED (fold$) and marked the file as this program's.
 const SCHEMA_VERSION = 3
-rem What PRAGMA application_id holds in a file this program made: "PhCM" as
-rem a 32-bit number. Versions 1 and 2 set none; see db_owner$.
+' What PRAGMA application_id holds in a file this program made: "PhCM" as
+' a 32-bit number. Versions 1 and 2 set none; see db_owner$.
 const APP_ID = 1349010253
-rem Why no database -- opened, or written as a backup -- goes under a name
-rem SQLite keeps beside a database.
+' Why no database -- opened, or written as a backup -- goes under a name
+' SQLite keeps beside a database.
 const JOURNAL_NAME_MSG$ = "A name ending in -journal, -wal or -shm is where SQLite keeps a database's unfinished work: a database there would be cut short by the one it sits beside, or taken for that one's unfinished work and deleted. Use another name."
 
 selftest? = false
 if environ$("PHOSPHOR_SELFTEST") = "1" then selftest? = true
 
-rem --- state shared by the handlers (an undeclared name inside a function
-rem     is a GLOBAL in Phosphor, which is exactly what these are) ---------------
+' --- state shared by the handlers (an undeclared name inside a function
+'     is a GLOBAL in Phosphor, which is exactly what these are) ---------------
 db@ = sqlite_open@()
 sqlite_close(db@)
 dbpath$ = ""
-read_only? = false         rem the open database refused the sign-in's write
-schema_msg$ = ""           rem why create_schema failed, in words
-widgets@ = pdict@()        rem every control worth finding again, by name
-rowids@ = dict@()          rem per grid: its row <-> id maps, its column widths
-current@ = dict@()         rem "s.company", "c.contact", "s.history", "user", "line" -> id
-busy = 0                   rem > 0 while the program itself is filling controls
+read_only? = false         ' the open database refused the sign-in's write
+schema_msg$ = ""           ' why create_schema failed, in words
+widgets@ = pdict@()        ' every control worth finding again, by name
+rowids@ = dict@()          ' per grid: its row <-> id maps, its column widths
+current@ = dict@()         ' "s.company", "c.contact", "s.history", "user", "line" -> id
+busy = 0                   ' > 0 while the program itself is filling controls
 user_id = 0
 user_name$ = ""
 user_role$ = ""
 signing_out? = false
 first_run? = false
-pw_cost = 600000           rem PBKDF2 rounds: password_hash$'s own default
-last_msg$ = ""             rem what the last message box said (self-test)
-answer? = true             rem what a confirmation answers (self-test)
-save_as$ = ""              rem what a save dialog answers (self-test)
-open_as$ = ""              rem what an open dialog answers, once (self-test)
-short_write = 0            rem > 0: the export writes only so many bytes (self-test)
-step_err$ = ""             rem what the last step_ok failed with
-probe_err$ = ""            rem why is_open_db could not tell (backup)
-hdr_version = 0            rem what file_header$ read: user_version,
-hdr_app = 0                rem   application_id,
-hdr_err$ = ""              rem   and why it could not read the file
-name_err$ = ""             rem why sqlite_name$ could not answer
-canon$ = ""                rem the one name name_refusal$ found a path leads to
-name_safe? = false         rem this SQLite names a file without reading it
-fold_map@ = sdict@()       rem fold$'s table: character -> its case folding
-fold_probe@ = sdict@()     rem what fold$ looks for before walking a string
+pw_cost = 600000           ' PBKDF2 rounds: password_hash$'s own default
+last_msg$ = ""             ' what the last message box said (self-test)
+answer? = true             ' what a confirmation answers (self-test)
+save_as$ = ""              ' what a save dialog answers (self-test)
+open_as$ = ""              ' what an open dialog answers, once (self-test)
+short_write = 0            ' > 0: the export writes only so many bytes (self-test)
+step_err$ = ""             ' what the last step_ok failed with
+probe_err$ = ""            ' why is_open_db could not tell (backup)
+hdr_version = 0            ' what file_header$ read: user_version,
+hdr_app = 0                '   application_id,
+hdr_err$ = ""              '   and why it could not read the file
+name_err$ = ""             ' why sqlite_name$ could not answer
+canon$ = ""                ' the one name name_refusal$ found a path leads to
+name_safe? = false         ' this SQLite names a file without reading it
+fold_map@ = sdict@()       ' fold$'s table: character -> its case folding
+fold_probe@ = sdict@()     ' what fold$ looks for before walking a string
 passed = 0
 failed = 0
 
-rem SQLite is a runtime library the interpreter loads when it is there
-rem (sqlite3.dll on Windows, libsqlite3 on Linux); without it there is
-rem nothing to keep the contacts in.
+' SQLite is a runtime library the interpreter loads when it is there
+' (sqlite3.dll on Windows, libsqlite3 on Linux); without it there is
+' nothing to keep the contacts in.
 if sqlite_available() = 0 then
   if selftest? = true then
     println "SKIP: the SQLite runtime library is not installed"
@@ -107,11 +107,11 @@ if sqlite_available() = 0 then
   end if
   end
 end if
-rem Before 3.39.0, PRAGMA database_list -- how sqlite_name$ asks SQLite
-rem for a file's name -- reads the file to answer, and reading it is what
-rem rolls a hot journal back into it (SQLite's tool/mkpragmatab.tcl gives
-rem the pragma the NeedSchema flag up to 3.38.x and not from 3.39.0). An
-rem older library is still used, without that question: see may_open_db.
+' Before 3.39.0, PRAGMA database_list -- how sqlite_name$ asks SQLite
+' for a file's name -- reads the file to answer, and reading it is what
+' rolls a hot journal back into it (SQLite's tool/mkpragmatab.tcl gives
+' the pragma the NeedSchema flag up to 3.38.x and not from 3.39.0). An
+' older library is still used, without that question: see may_open_db.
 name_safe? = version_at_least?(sqlite_version$(), "3.39.0")
 
 fold_init()
@@ -136,19 +136,19 @@ elseif environ$("PHOSPHOR_CONTACTS_DB") <> "" then
 else
   opened = open_database(default_db_path$())
 end if
-rem app_run() with no window showing would never return: nothing on screen
-rem could close it. So a database that would not open is either replaced by
-rem one the person picks, or the program ends here.
+' app_run() with no window showing would never return: nothing on screen
+' could close it. So a database that would not open is either replaced by
+' one the person picks, or the program ends here.
 if opened <> 1 then opened = open_another()
 if opened <> 1 then end
 app_run()
 end
 
-rem ===============================================================
-rem  Small helpers
-rem ===============================================================
+' ===============================================================
+'  Small helpers
+' ===============================================================
 
-rem The n-th item of a comma list (base-1), "" past the end.
+' The n-th item of a comma list (base-1), "" past the end.
 function nth$(list$, n) local i, p, rest$
   rest$ = list$
   for i = 1 to n - 1
@@ -161,7 +161,7 @@ function nth$(list$, n) local i, p, rest$
   return left$(rest$, p - 1)
 end function
 
-rem How many items a comma list holds.
+' How many items a comma list holds.
 function count_items(list$) local n, i
   if list$ = "" then return 0
   n = 1
@@ -175,13 +175,13 @@ function kind$(k)
   return nth$(KINDS$, k)
 end function
 
-rem 1 or 0 from a condition, for the setters that take a number.
+' 1 or 0 from a condition, for the setters that take a number.
 function flag(ok?)
   if ok? = true then return 1
   return 0
 end function
 
-rem "s" for suppliers, "c" for customers: the prefix of their widget names.
+' "s" for suppliers, "c" for customers: the prefix of their widget names.
 function pre$(k)
   return left$(kind$(k), 1)
 end function
@@ -204,7 +204,7 @@ function set_cur(key$, id)
   return id
 end function
 
-rem --- dialogs, routed through one place so the self-test can answer them ---
+' --- dialogs, routed through one place so the self-test can answer them ---
 function say(msg$)
   last_msg$ = msg$
   if selftest? = false then msgbox(msg$, APP$)
@@ -217,8 +217,8 @@ function ask?(msg$)
   return msgbox_confirm(msg$) = 1
 end function
 
-rem An open dialog -- or, in the self-test, the path it was told to use,
-rem answered once: a loop that asks again gets "" (cancel) the second time.
+' An open dialog -- or, in the self-test, the path it was told to use,
+' answered once: a loop that asks again gets "" (cancel) the second time.
 function choose_file$(filter$) local p$
   if selftest? = false then return openfile$(filter$)
   p$ = open_as$
@@ -241,15 +241,15 @@ function status(msg$)
   return 0
 end function
 
-rem --- building blocks for the forms ------------------------------------------
+' --- building blocks for the forms ------------------------------------------
 function lbl@(parent@, x, y, text$) local l@
   l@ = label@(parent@, text$)
   control_move@(l@, x, y)
   return l@
 end function
 
-rem A label with an edit under it, both kept: the edit as key$, the label
-rem as key$ + ".label".
+' A label with an edit under it, both kept: the edit as key$, the label
+' as key$ + ".label".
 function field@(key$, parent@, x, y, wd, caption$) local e@
   keep@(key$ + ".label", lbl@(parent@, x, y, caption$))
   e@ = edit@(parent@)
@@ -286,9 +286,9 @@ function pick_list@(key$, parent@, x, y, wd, caption$, items$) local c@, i
   return keep@(key$, c@)
 end function
 
-rem A string grid used as a record list: whole-row selection, one header
-rem row, no fixed column, the column titles given as a comma list, and
-rem the columns sharing px pixels by the proportions in widths$.
+' A string grid used as a record list: whole-row selection, one header
+' row, no fixed column, the column titles given as a comma list, and
+' the columns sharing px pixels by the proportions in widths$.
 function record_grid@(key$, parent@, titles$, widths$, px, handler$, tag) local g@, i
   g@ = stringgrid@(parent@)
   control_set@(g@, "FixedCols", 0)
@@ -308,8 +308,8 @@ function record_grid@(key$, parent@, titles$, widths$, px, handler$, tag) local 
   return keep@(key$, g@)
 end function
 
-rem Share the grid's width out between its columns by the proportions
-rem given as "w,w,w" when it was built.
+' Share the grid's width out between its columns by the proportions
+' given as "w,w,w" when it was built.
 function size_grid_columns(key$) local g@, total, i, n, ws$, sum
   g@ = w@(key$)
   ws$ = sdict_get$(rowids@, key$ + ".widths")
@@ -325,14 +325,14 @@ function size_grid_columns(key$) local g@, total, i, n, ws$, sum
   return 0
 end function
 
-rem Which record each row of a list shows, and which row shows a record:
-rem two dictionaries per list, "key.byrow" (row -> id) and "key.byid"
-rem (id -> row), so both questions cost the same at ten rows or ten
-rem thousand. They were one "id,id,id" string walked with nth$ until
-rem 2026-10-10 -- a walk per row looked up, which made a refresh of 2,000
-rem companies take seconds, on every keystroke in Search. A refresh frees
-rem both and starts again (rows_begin), then numbers its rows as it lists
-rem them (rows_add). Row 1 is the first DATA row, under the header.
+' Which record each row of a list shows, and which row shows a record:
+' two dictionaries per list, "key.byrow" (row -> id) and "key.byid"
+' (id -> row), so both questions cost the same at ten rows or ten
+' thousand. They were one "id,id,id" string walked with nth$ until
+' 2026-10-10 -- a walk per row looked up, which made a refresh of 2,000
+' companies take seconds, on every keystroke in Search. A refresh frees
+' both and starts again (rows_begin), then numbers its rows as it lists
+' them (rows_add). Row 1 is the first DATA row, under the header.
 function rows_begin(key$)
   if dict_haskey(rowids@, key$ + ".byrow") = 1 then
     dict_free(dict_get@(rowids@, key$ + ".byrow"))
@@ -349,20 +349,20 @@ function rows_add(key$, row, id)
   return row
 end function
 
-rem The id on data row `row`; 0 when there is no such row.
+' The id on data row `row`; 0 when there is no such row.
 function row_id(key$, row)
   return dict_getdef(dict_get@(rowids@, key$ + ".byrow"), str$(row), 0)
 end function
 
-rem The id of the record shown on the grid's current row; 0 when none.
+' The id of the record shown on the grid's current row; 0 when none.
 function grid_id(key$) local row
   row = stringgrid_row(w@(key$)) - 1
   if row < 1 then return 0
   return row_id(key$, row)
 end function
 
-rem Put the cursor on the row showing record id (no event while busy);
-rem 0 when the list does not show it.
+' Put the cursor on the row showing record id (no event while busy);
+' 0 when the list does not show it.
 function grid_select(key$, id) local row
   row = dict_getdef(dict_get@(rowids@, key$ + ".byid"), str$(id), 0)
   if row = 0 then return 0
@@ -370,14 +370,14 @@ function grid_select(key$, id) local row
   return 1
 end function
 
-rem ===============================================================
-rem  Database
-rem ===============================================================
+' ===============================================================
+'  Database
+' ===============================================================
 
-rem phosphor-contacts.db in the Documents folder -- or, where there is no
-rem such folder (a Linux without ~/Documents), in the home folder, and
-rem failing that in the current one. path_combine$ adds a separator only
-rem when the folder does not already end in one: documentspath$() does.
+' phosphor-contacts.db in the Documents folder -- or, where there is no
+' such folder (a Linux without ~/Documents), in the home folder, and
+' failing that in the current one. path_combine$ adds a separator only
+' when the folder does not already end in one: documentspath$() does.
 function default_db_path$()
   return db_path_in$(documentspath$())
 end function
@@ -389,18 +389,18 @@ function db_path_in$(docs$) local d$
   return path_combine$(d$, "phosphor-contacts.db")
 end function
 
-rem Open path$ and make it this session's database, then show the login.
-rem The new file is opened and prepared BEFORE the old connection is let
-rem go: a file that is not a usable database leaves whatever was open --
-rem and whoever was signed in -- exactly as it was, and answers 0.
+' Open path$ and make it this session's database, then show the login.
+' The new file is opened and prepared BEFORE the old connection is let
+' go: a file that is not a usable database leaves whatever was open --
+' and whoever was signed in -- exactly as it was, and answers 0.
 function open_database(path$) local new@, why$
   if may_open_db(path$) <> 1 then
     say("The database " + path$ + " could not be prepared: " + schema_msg$)
     return 0
   end if
-  rem The name the checks judged, and not path$: through a Windows link
-  rem SQLite would name the journal after the LINK and never roll back the
-  rem one beside the file (round 10), so it is handed the file's own name.
+  ' The name the checks judged, and not path$: through a Windows link
+  ' SQLite would name the journal after the LINK and never roll back the
+  ' one beside the file (round 10), so it is handed the file's own name.
   new@ = sqlite_open@(canon$)
   if sqlite_isopen(new@) <> 1 then
     say("Could not open the database " + path$ + ": " + sqlite_errormsg$())
@@ -422,19 +422,19 @@ function open_database(path$) local new@, why$
   return 1
 end function
 
-rem --- whose file it is, asked of its bytes and not of SQLite ---------------
-rem SQLite does more than read a file it is asked to read. A program killed
-rem in the middle of a transaction leaves a "hot journal" beside its file
-rem (name-journal), and the first query of whoever opens the file next --
-rem even PRAGMA user_version, even on a query_only connection -- rolls that
-rem journal back INTO the file and deletes it. So whether a file may be
-rem opened through SQLite at all is decided before, from its 100-byte
-rem header read as a plain file (sqlite.org/fileformat.html, section 1.3):
-rem "SQLite format 3" and a zero byte, then user_version as a big-endian
-rem 32-bit number at offset 60 and application_id at offset 68.
-rem file_header$ answers what it found -- "missing", "empty", "notdb", or
-rem "db" with hdr_version and hdr_app set -- or "unread", with hdr_err$
-rem saying why.
+' --- whose file it is, asked of its bytes and not of SQLite ---------------
+' SQLite does more than read a file it is asked to read. A program killed
+' in the middle of a transaction leaves a "hot journal" beside its file
+' (name-journal), and the first query of whoever opens the file next --
+' even PRAGMA user_version, even on a query_only connection -- rolls that
+' journal back INTO the file and deletes it. So whether a file may be
+' opened through SQLite at all is decided before, from its 100-byte
+' header read as a plain file (sqlite.org/fileformat.html, section 1.3):
+' "SQLite format 3" and a zero byte, then user_version as a big-endian
+' 32-bit number at offset 60 and application_id at offset 68.
+' file_header$ answers what it found -- "missing", "empty", "notdb", or
+' "db" with hdr_version and hdr_app set -- or "unread", with hdr_err$
+' saying why.
 function file_header$(p$) local h$, i
   hdr_version = 0
   hdr_app = 0
@@ -443,28 +443,28 @@ function file_header$(p$) local h$, i
   h$ = head$(p$, 100)
   if hdr_err$ <> "" then return "unread"
   if bytelen(h$) = 0 then return "empty"
-  rem (two tests: `or` evaluates every operand, and byteat of a byte past
-  rem the end of a short file is an error, not a no)
+  ' (two tests: `or` evaluates every operand, and byteat of a byte past
+  ' the end of a short file is an error, not a no)
   if bytelen(h$) < 100 then return "notdb"
   if bytemid$(h$, 1, 15) <> "SQLite format 3" or byteat(h$, 16) <> 0 then return "notdb"
   for i = 0 to 3
     hdr_version = hdr_version * 256 + byteat(h$, 61 + i)
     hdr_app = hdr_app * 256 + byteat(h$, 69 + i)
   next
-  rem both are SIGNED 32-bit numbers, as the PRAGMAs answer them
+  ' both are SIGNED 32-bit numbers, as the PRAGMAs answer them
   if hdr_version >= 2147483648 then hdr_version = hdr_version - 4294967296
   if hdr_app >= 2147483648 then hdr_app = hdr_app - 4294967296
   return "db"
 end function
 
-rem The first n bytes of the file p$, read as a plain file -- "" when it
-rem has none -- or "" with hdr_err$ saying why it could not be read. (A
-rem channel closed on Linux drops the POSIX locks this process holds on
-rem that file; a file is read only between statements, when the open
-rem connection holds none.) Only a FILE is opened: opening a FIFO on Linux
-rem or the console device CON on Windows waits for input that may never
-rem come, and no execution limit reaches a program blocked in the system
-rem call (round 10) -- so what is there is asked first (file_kind$).
+' The first n bytes of the file p$, read as a plain file -- "" when it
+' has none -- or "" with hdr_err$ saying why it could not be read. (A
+' channel closed on Linux drops the POSIX locks this process holds on
+' that file; a file is read only between statements, when the open
+' connection holds none.) Only a FILE is opened: opening a FIFO on Linux
+' or the console device CON on Windows waits for input that may never
+' come, and no execution limit reaches a program blocked in the system
+' call (round 10) -- so what is there is asked first (file_kind$).
 function head$(p$, n) local h$, m, k$
   hdr_err$ = ""
   h$ = ""
@@ -491,33 +491,33 @@ function head$(p$, n) local h$, m, k$
   return h$
 end function
 
-rem head$'s error handler: what went wrong is its answer, and the reading
-rem goes on past the statement that failed (0 = resume next).
+' head$'s error handler: what went wrong is its answer, and the reading
+' goes on past the statement that failed (0 = resume next).
 function header_fault(code, msg$)
   if hdr_err$ = "" then hdr_err$ = msg$
   return 0
 end function
 
-rem The name SQLite itself gives the file p$: the full path it opens, and
-rem the one it builds the names of the files it keeps beside it from
-rem (NAME-journal, NAME-wal) -- asked of PRAGMA database_list, on a
-rem connection that has run no query, so nothing beside the file has been
-rem read or acted on yet. It is not always p$ made absolute: on Linux
-rem SQLite follows a symbolic link to its target (os_unix.c,
-rem unixFullPathname), so the journal it rolls back into a file reached
-rem through a link is the one beside the TARGET; and on Windows it drops a
-rem trailing dot or space (GetFullPathNameW), so "x.db." is x.db, with
-rem x.db-journal. (Windows does NOT follow a link here: its full name of a
-rem link is the link's own -- which is why every name is made canonical
-rem first, name_refusal$, and SQLite is only ever handed that one.)
-rem Opening CREATES a file that is
-rem not there -- through a link that points at nothing, at the link's
-rem target -- so this is asked only of a file that exists, or of one about
-rem to be created anyway. And only a SQLite of 3.39.0 or later is asked
-rem about a file that exists: an older one READS the file to answer
-rem (name_safe?), which is the very thing this is asked to come before.
-rem "" when it cannot be asked, or SQLite cannot open it, with name_err$
-rem saying why.
+' The name SQLite itself gives the file p$: the full path it opens, and
+' the one it builds the names of the files it keeps beside it from
+' (NAME-journal, NAME-wal) -- asked of PRAGMA database_list, on a
+' connection that has run no query, so nothing beside the file has been
+' read or acted on yet. It is not always p$ made absolute: on Linux
+' SQLite follows a symbolic link to its target (os_unix.c,
+' unixFullPathname), so the journal it rolls back into a file reached
+' through a link is the one beside the TARGET; and on Windows it drops a
+' trailing dot or space (GetFullPathNameW), so "x.db." is x.db, with
+' x.db-journal. (Windows does NOT follow a link here: its full name of a
+' link is the link's own -- which is why every name is made canonical
+' first, name_refusal$, and SQLite is only ever handed that one.)
+' Opening CREATES a file that is
+' not there -- through a link that points at nothing, at the link's
+' target -- so this is asked only of a file that exists, or of one about
+' to be created anyway. And only a SQLite of 3.39.0 or later is asked
+' about a file that exists: an older one READS the file to answer
+' (name_safe?), which is the very thing this is asked to come before.
+' "" when it cannot be asked, or SQLite cannot open it, with name_err$
+' saying why.
 function sqlite_name$(p$) local d@, s@, f$
   f$ = ""
   name_err$ = ""
@@ -540,9 +540,9 @@ function sqlite_name$(p$) local d@, s@, f$
   return f$
 end function
 
-rem Whether the version v$ ("3.45.3") is min$ or later, compared part by
-rem part as numbers: "3.9.2" is older than "3.39.0", which a comparison of
-rem the two strings would answer the other way round.
+' Whether the version v$ ("3.45.3") is min$ or later, compared part by
+' part as numbers: "3.9.2" is older than "3.39.0", which a comparison of
+' the two strings would answer the other way round.
 function version_at_least?(v$, min$) local i, a, b
   for i = 1 to 3
     a = val(word$(v$, i, "."))
@@ -552,34 +552,34 @@ function version_at_least?(v$, min$) local i, a, b
   return true
 end function
 
-rem Why the name p$ must not be handed to SQLite as a database's at all;
-rem "" when it may be -- and then canon$ holds the name everything after is
-rem done with: the one the OS gives the file (path_canonical$).
-rem A FILE IS JUDGED BY WHAT IT IS, NOT BY HOW IT IS SPELLED (round 10).
-rem Until then this read the name, and the OS has more spellings of a file
-rem than any list: on Windows the 8.3 alias of a journal (TRUNCV~1.DB- for
-rem truncvictim.db-journal) and of a link that leads to one (LONGLI~1.DAT),
-rem a stream inside a journal (other.db-journal:bk, deleted with it at that
-rem database's next commit), the main stream spelled out (x.db-wal::$DATA
-rem IS x.db-wal), the console (CON, which blocks whoever reads it); on
-rem Linux a FIFO (whose open blocks). Each reached a database or a backup
-rem past every check. So the OS is asked what the name IS (file_kind$) and
-rem what its one name is (path_canonical$), and the name rules are asked
-rem of that. Refused:
-rem  - one SQLite does not read as a path: "" and ":memory:" are databases
-rem    with no file, and one beginning "file:" is a URI wherever the library
-rem    was built to read URIs (Ubuntu's libsqlite3 is; the sqlite.org DLL
-rem    is not). SQLite would open the file the URI names, which nothing
-rem    here has looked at -- and roll a journal beside it back at the first
-rem    query. Refused on every system, so the two do not differ -- and
-rem    compared EXACTLY, as SQLite compares them (sqlite3ParseUri's memcmp
-rem    of "file:", strcmp of ":memory:"): "FILE:x.db" is a file on Linux;
-rem  - a stream (Windows: any name:stream, name::$DATA too), a device or a
-rem    pipe, a folder, or a link that leads to no file -- which has no
-rem    canonical name, and SQLite would create the file it leads to,
-rem    wherever that is;
-rem  - one SQLite keeps beside a database (journal_name?), as spelled or as
-rem    the OS names it.
+' Why the name p$ must not be handed to SQLite as a database's at all;
+' "" when it may be -- and then canon$ holds the name everything after is
+' done with: the one the OS gives the file (path_canonical$).
+' A FILE IS JUDGED BY WHAT IT IS, NOT BY HOW IT IS SPELLED (round 10).
+' Until then this read the name, and the OS has more spellings of a file
+' than any list: on Windows the 8.3 alias of a journal (TRUNCV~1.DB- for
+' truncvictim.db-journal) and of a link that leads to one (LONGLI~1.DAT),
+' a stream inside a journal (other.db-journal:bk, deleted with it at that
+' database's next commit), the main stream spelled out (x.db-wal::$DATA
+' IS x.db-wal), the console (CON, which blocks whoever reads it); on
+' Linux a FIFO (whose open blocks). Each reached a database or a backup
+' past every check. So the OS is asked what the name IS (file_kind$) and
+' what its one name is (path_canonical$), and the name rules are asked
+' of that. Refused:
+'  - one SQLite does not read as a path: "" and ":memory:" are databases
+'    with no file, and one beginning "file:" is a URI wherever the library
+'    was built to read URIs (Ubuntu's libsqlite3 is; the sqlite.org DLL
+'    is not). SQLite would open the file the URI names, which nothing
+'    here has looked at -- and roll a journal beside it back at the first
+'    query. Refused on every system, so the two do not differ -- and
+'    compared EXACTLY, as SQLite compares them (sqlite3ParseUri's memcmp
+'    of "file:", strcmp of ":memory:"): "FILE:x.db" is a file on Linux;
+'  - a stream (Windows: any name:stream, name::$DATA too), a device or a
+'    pipe, a folder, or a link that leads to no file -- which has no
+'    canonical name, and SQLite would create the file it leads to,
+'    wherever that is;
+'  - one SQLite keeps beside a database (journal_name?), as spelled or as
+'    the OS names it.
 function name_refusal$(p$) local k$, c$
   canon$ = ""
   if p$ = "" or p$ = ":memory:" or left$(p$, 5) = "file:" then return "SQLite does not read that as the name of a file -- a name beginning with file: is a URI, and :memory: or no name at all is a database with no file. Give the file's path."
@@ -597,29 +597,29 @@ function name_refusal$(p$) local k$, c$
   return ""
 end function
 
-rem The name of a file beside p$ -- p$ as SQLite names it, sqlite_name$ --
-rem that SQLite would act on once p$ is opened; "" when there is none.
-rem What it acts on is decided as SQLite decides it (pager.c,
-rem hasHotJournal; sqlite.org/atomiccommit.html, 4.2):
-rem  - NAME-journal holding anything, beside a file of no pages (empty, or
-rem    not there): SQLite deletes it;
-rem  - NAME-journal beside a file with pages, when its first byte is not
-rem    zero: SQLite takes it for a hot journal and rolls it back -- or,
-rem    when it does not begin the way a journal does, just deletes it. A
-rem    journal whose first byte IS zero is not hot: it is one a program
-rem    finished with in PERSIST mode, which commits by zeroing the header
-rem    (sqlite.org/fileformat.html, 3.0), and SQLite leaves it alone;
-rem  - NAME-wal holding anything: SQLite reads it as part of the file.
-rem A journal that cannot be read is counted as one SQLite would act on.
-rem ONE PART OF SQLite's DECISION IS NOT MADE HERE: hasHotJournal first
-rem asks whether another connection holds a RESERVED lock on the file, and
-rem a journal whose writer is still at work is not hot -- SQLite leaves it.
-rem That lock cannot be asked from here without SQLite reading the file
-rem (and reading it rolls the journal back when there is no such writer),
-rem so a journal found here belongs either to a program changing the file
-rem right now or to one that stopped in the middle, and judge_copy says so
-rem in those words. (A log, likewise: NAME-wal is there while any program
-rem has the file open, and after one that stopped.)
+' The name of a file beside p$ -- p$ as SQLite names it, sqlite_name$ --
+' that SQLite would act on once p$ is opened; "" when there is none.
+' What it acts on is decided as SQLite decides it (pager.c,
+' hasHotJournal; sqlite.org/atomiccommit.html, 4.2):
+'  - NAME-journal holding anything, beside a file of no pages (empty, or
+'    not there): SQLite deletes it;
+'  - NAME-journal beside a file with pages, when its first byte is not
+'    zero: SQLite takes it for a hot journal and rolls it back -- or,
+'    when it does not begin the way a journal does, just deletes it. A
+'    journal whose first byte IS zero is not hot: it is one a program
+'    finished with in PERSIST mode, which commits by zeroing the header
+'    (sqlite.org/fileformat.html, 3.0), and SQLite leaves it alone;
+'  - NAME-wal holding anything: SQLite reads it as part of the file.
+' A journal that cannot be read is counted as one SQLite would act on.
+' ONE PART OF SQLite's DECISION IS NOT MADE HERE: hasHotJournal first
+' asks whether another connection holds a RESERVED lock on the file, and
+' a journal whose writer is still at work is not hot -- SQLite leaves it.
+' That lock cannot be asked from here without SQLite reading the file
+' (and reading it rolls the journal back when there is no such writer),
+' so a journal found here belongs either to a program changing the file
+' right now or to one that stopped in the middle, and judge_copy says so
+' in those words. (A log, likewise: NAME-wal is there while any program
+' has the file open, and after one that stopped.)
 function unfinished$(p$) local j$, h$
   j$ = p$ + "-journal"
   if file_getsize(j$) > 0 then
@@ -632,8 +632,8 @@ function unfinished$(p$) local j$, h$
   return ""
 end function
 
-rem Whether the file j$ begins the way a rollback journal does: the eight
-rem bytes d9 d5 05 f9 20 a1 63 d7 (sqlite.org/fileformat.html, 3.0).
+' Whether the file j$ begins the way a rollback journal does: the eight
+' bytes d9 d5 05 f9 20 a1 63 d7 (sqlite.org/fileformat.html, 3.0).
 function journal_magic?(j$) local h$, i
   h$ = head$(j$, 8)
   if bytelen(h$) < 8 then return false
@@ -643,49 +643,49 @@ function journal_magic?(j$) local h$, i
   return true
 end function
 
-rem Whether p$ may be opened through SQLite: 1 when its header carries this
-rem program's application id, or when it is not there yet or empty or not
-rem marked by any program -- then db_owner$ looks at its tables, which only
-rem reads. Else 0, schema_msg$ says why, and the file has not been opened.
-rem An unmarked file with unfinished work beside it is the one case where
-rem looking is not only reading: SQLite acts on that work at the first
-rem query. And it is THIS program's most likely crash: an upgrade marks the
-rem file only as its last statement, so a version-1 or -2 file killed in
-rem mid-upgrade (11 s for 50,000 companies) is unmarked, with a hot journal
-rem -- and so is a first run killed before its first commit, an empty file
-rem beside a journal. So the work is judged on a COPY (judge_copy): SQLite
-rem does to the copy exactly what it would do to the file, and the copy's
-rem owner is the file's. Only a file that would be this program's, or new,
-rem once SQLite has done that, is opened; another program's is left, with
-rem its journal, byte for byte as it was.
-rem The work looked for is the work SQLite will find: beside the file as
-rem SQLite names it (sqlite_name$), which through a symbolic link on Linux
-rem or a trailing dot on Windows is another name than p$ -- judged by p$,
-rem the journal SQLite rolls back was never looked at. A name that is not
-rem there is asked too, though asking creates the file: opening it would
-rem create it the next moment anyway, and through a link that points at
-rem nothing the file created is the link's TARGET -- a journal's name, it
-rem may be, which is refused and the empty file taken away again. (SQLite
-rem deletes whatever lies beside a file of no pages, and the judge, which
-rem would find it new, has nothing to refuse.) And a header that is not a
-rem database's does not decide alone while such work lies beside it: a
-rem page 1 torn by a power cut is what a rollback journal exists to put
-rem back (atomiccommit.html), so that file too is judged on a copy.
-rem WITH A SQLite OLDER THAN 3.39.0 (name_safe?) the name of a file that
-rem is there cannot be asked without SQLite reading the file, and so
-rem acting on the work beside it. Then the work looked for is the work
-rem beside p$ as given, and a marked-by-nobody file with none there is
-rem judged on a copy of its own bytes all the same: whatever SQLite might
-rem find beside it under another name, the file is opened only once its
-rem contents are this program's. What an older library loses is the name
-rem of a journal found elsewhere in the refusal, and a torn page 1 put back
-rem through a link (it is refused as no database).
+' Whether p$ may be opened through SQLite: 1 when its header carries this
+' program's application id, or when it is not there yet or empty or not
+' marked by any program -- then db_owner$ looks at its tables, which only
+' reads. Else 0, schema_msg$ says why, and the file has not been opened.
+' An unmarked file with unfinished work beside it is the one case where
+' looking is not only reading: SQLite acts on that work at the first
+' query. And it is THIS program's most likely crash: an upgrade marks the
+' file only as its last statement, so a version-1 or -2 file killed in
+' mid-upgrade (11 s for 50,000 companies) is unmarked, with a hot journal
+' -- and so is a first run killed before its first commit, an empty file
+' beside a journal. So the work is judged on a COPY (judge_copy): SQLite
+' does to the copy exactly what it would do to the file, and the copy's
+' owner is the file's. Only a file that would be this program's, or new,
+' once SQLite has done that, is opened; another program's is left, with
+' its journal, byte for byte as it was.
+' The work looked for is the work SQLite will find: beside the file as
+' SQLite names it (sqlite_name$), which through a symbolic link on Linux
+' or a trailing dot on Windows is another name than p$ -- judged by p$,
+' the journal SQLite rolls back was never looked at. A name that is not
+' there is asked too, though asking creates the file: opening it would
+' create it the next moment anyway, and through a link that points at
+' nothing the file created is the link's TARGET -- a journal's name, it
+' may be, which is refused and the empty file taken away again. (SQLite
+' deletes whatever lies beside a file of no pages, and the judge, which
+' would find it new, has nothing to refuse.) And a header that is not a
+' database's does not decide alone while such work lies beside it: a
+' page 1 torn by a power cut is what a rollback journal exists to put
+' back (atomiccommit.html), so that file too is judged on a copy.
+' WITH A SQLite OLDER THAN 3.39.0 (name_safe?) the name of a file that
+' is there cannot be asked without SQLite reading the file, and so
+' acting on the work beside it. Then the work looked for is the work
+' beside p$ as given, and a marked-by-nobody file with none there is
+' judged on a copy of its own bytes all the same: whatever SQLite might
+' find beside it under another name, the file is opened only once its
+' contents are this program's. What an older library loses is the name
+' of a journal found elsewhere in the refusal, and a torn page 1 put back
+' through a link (it is refused as no database).
 function may_open_db(p$) local h$, j$, q$, c$
   schema_msg$ = name_refusal$(p$)
   if schema_msg$ <> "" then return 0
-  rem From here on every question is asked of the name the OS gives the
-  rem file (name_refusal$ found it): an 8.3 alias, a trailing dot or a link
-  rem is another spelling of it, and the work SQLite finds lies beside it.
+  ' From here on every question is asked of the name the OS gives the
+  ' file (name_refusal$ found it): an 8.3 alias, a trailing dot or a link
+  ' is another spelling of it, and the work SQLite finds lies beside it.
   c$ = canon$
   h$ = file_header$(c$)
   if h$ = "unread" then
@@ -724,10 +724,10 @@ function may_open_db(p$) local h$, j$, q$, c$
   return judge_copy(q$, j$)
 end function
 
-rem The scratch copy judge_copy works on, and the names SQLite keeps beside
-rem it; each is removed by name (never a folder) before and after. The name
-rem is this run's own (a GUID, made once): two copies of the program started
-rem at the same moment would otherwise judge, and delete, each other's copy.
+' The scratch copy judge_copy works on, and the names SQLite keeps beside
+' it; each is removed by name (never a folder) before and after. The name
+' is this run's own (a GUID, made once): two copies of the program started
+' at the same moment would otherwise judge, and delete, each other's copy.
 function check_copy$()
   if check_tag$ = "" then check_tag$ = guidfilename$(0)
   return temppath$() + "phosphor-contacts-check-" + check_tag$ + ".db"
@@ -742,21 +742,21 @@ function drop_check_copy() local c$
   return flag(file_exists(c$) = 0 and file_exists(c$ + "-journal") = 0 and file_exists(c$ + "-wal") = 0)
 end function
 
-rem p$ -- named as SQLite names it -- is unmarked, or not a database by
-rem its header, and j$ beside it is work SQLite would act on (unfinished$):
-rem copy the file and what lies beside it, let SQLite open the COPY and do
-rem what it does (roll a hot journal back, apply a log, drop a journal
-rem beside an empty file, or one that does not begin as a journal does),
-rem and ask db_owner$ whose file the result is. 1 when it is this
-rem program's or new; else 0 with schema_msg$ saying why -- and speaking
-rem of a change in the middle only when j$ shows one: a log, or a journal
-rem that begins as a journal does, beside a file with pages. Even then it
-rem does not say the program STOPPED: the program may be at work on the
-rem file right now (unfinished$ cannot ask its lock), and a person told
-rem it crashed might "recover" a live journal.
-rem With j$ "" -- an older SQLite, whose name for the file could not be
-rem asked (may_open_db) -- the file's own bytes alone are judged on the
-rem copy, and the refusal is the owner check's.
+' p$ -- named as SQLite names it -- is unmarked, or not a database by
+' its header, and j$ beside it is work SQLite would act on (unfinished$):
+' copy the file and what lies beside it, let SQLite open the COPY and do
+' what it does (roll a hot journal back, apply a log, drop a journal
+' beside an empty file, or one that does not begin as a journal does),
+' and ask db_owner$ whose file the result is. 1 when it is this
+' program's or new; else 0 with schema_msg$ saying why -- and speaking
+' of a change in the middle only when j$ shows one: a log, or a journal
+' that begins as a journal does, beside a file with pages. Even then it
+' does not say the program STOPPED: the program may be at work on the
+' file right now (unfinished$ cannot ask its lock), and a person told
+' it crashed might "recover" a live journal.
+' With j$ "" -- an older SQLite, whose name for the file could not be
+' asked (may_open_db) -- the file's own bytes alone are judged on the
+' copy, and the refusal is the owner check's.
 function judge_copy(p$, j$) local c$, c@, v, app, ok, why$, pre$, own$
   c$ = check_copy$()
   if j$ = "" then
@@ -778,11 +778,11 @@ function judge_copy(p$, j$) local c$, c@, v, app, ok, why$, pre$, own$
     notice("Checking a database before it is opened...")
     ok = 1
     if file_exists(p$) = 1 then ok = file_copy(p$, c$)
-    rem A journal or a log is copied only when it holds bytes: SQLite acts
-    rem on no empty one, and a FIFO under a journal's name -- which blocks
-    rem whoever opens it, forever -- has no size: file_getsize answering it
-    rem from the file system (round 9) never opens it, and so neither does
-    rem this, nor unfinished$, which reads a journal only when it has bytes.
+    ' A journal or a log is copied only when it holds bytes: SQLite acts
+    ' on no empty one, and a FIFO under a journal's name -- which blocks
+    ' whoever opens it, forever -- has no size: file_getsize answering it
+    ' from the file system (round 9) never opens it, and so neither does
+    ' this, nor unfinished$, which reads a journal only when it has bytes.
     if j$ <> "" then
       if ok = 1 and file_getsize(p$ + "-journal") > 0 then ok = file_copy(p$ + "-journal", c$ + "-journal")
       if ok = 1 and file_getsize(p$ + "-wal") > 0 then ok = file_copy(p$ + "-wal", c$ + "-wal")
@@ -822,8 +822,8 @@ function judge_copy(p$, j$) local c$, c@, v, app, ok, why$, pre$, own$
   return 0
 end function
 
-rem The start-up could not open its database: offer to pick another file,
-rem as often as the person likes, or end. 1 once one is open and showing.
+' The start-up could not open its database: offer to pick another file,
+' as often as the person likes, or end. 1 once one is open and showing.
 function open_another() local p$
   while ask?("Open another database file instead? No ends the program.") = true
     p$ = choose_file$("SQLite database (*.db)|*.db|All files|*.*")
@@ -833,11 +833,11 @@ function open_another() local p$
   return 0
 end function
 
-rem A small window that says what a long step is doing -- an upgrade of a
-rem large database runs at start-up, before any other window shows, and
-rem without it the program looks hung. notice("") puts it away. While it
-rem shows, the main window takes no clicks: an upgrade is one transaction,
-rem and nothing else may run in the middle of it.
+' A small window that says what a long step is doing -- an upgrade of a
+' large database runs at start-up, before any other window shows, and
+' without it the program looks hung. notice("") puts it away. While it
+' shows, the main window takes no clicks: an upgrade is one transaction,
+' and nothing else may run in the middle of it.
 function build_notice_form() local f@
   f@ = keep@("notice", form@(APP$, 420, 90))
   control_set@(f@, "Position", "poScreenCenter")
@@ -860,23 +860,23 @@ function notice(msg$)
   return 0
 end function
 
-rem Called every few thousand rows of an upgrade: lets the notice repaint,
-rem so the system does not mark the program "not responding".
+' Called every few thousand rows of an upgrade: lets the notice repaint,
+' so the system does not mark the program "not responding".
 function upgrade_progress()
   if selftest? = false then app_processmessages()
   return 0
 end function
 
-rem Bring the database d@ to SCHEMA_VERSION; 1 when it is there. The version
-rem lives in PRAGMA user_version, and a database already at it is NOT
-rem WRITTEN TO: PRAGMA foreign_keys is a setting of the connection, not of
-rem the file, so a read-only database with the schema opens for reading.
-rem Nothing is written either before db_owner$ has said the file is this
-rem program's, or empty: another program's database is refused, not given
-rem our tables. An older one of ours is upgraded step by step inside ONE
-rem transaction that also sets the new version -- so an upgrade either
-rem happened completely or not at all, and running it again on the same
-rem file finds nothing to do. On failure schema_msg$ says why.
+' Bring the database d@ to SCHEMA_VERSION; 1 when it is there. The version
+' lives in PRAGMA user_version, and a database already at it is NOT
+' WRITTEN TO: PRAGMA foreign_keys is a setting of the connection, not of
+' the file, so a read-only database with the schema opens for reading.
+' Nothing is written either before db_owner$ has said the file is this
+' program's, or empty: another program's database is refused, not given
+' our tables. An older one of ours is upgraded step by step inside ONE
+' transaction that also sets the new version -- so an upgrade either
+' happened completely or not at all, and running it again on the same
+' file finds nothing to do. On failure schema_msg$ says why.
 function create_schema(d@) local v, ok, app
   schema_msg$ = ""
   step_err$ = ""
@@ -897,7 +897,7 @@ function create_schema(d@) local v, ok, app
     schema_msg$ = "it was made by a newer version of this program (its schema is version " + str$(v) + ")."
     return 0
   end if
-  rem An upgrade reads and rewrites every row: say so while it runs.
+  ' An upgrade reads and rewrites every row: say so while it runs.
   if v >= 1 then notice("Upgrading the database to this version of the program...")
   ok = sqlite_begin(d@)
   if ok = 1 then ok = upgrade(d@, v)
@@ -907,10 +907,10 @@ function create_schema(d@) local v, ok, app
     if schema_msg$ = "" then schema_msg$ = step_err$
     if schema_msg$ = "" then schema_msg$ = sqlite_errormsg$()
     sqlite_rollback(d@)
-    rem A file of an older version is opened by upgrading it, and an upgrade
-    rem writes. The program reads keys computed by the CURRENT rule, so it
-    rem cannot look at the old file as it is -- it would answer some
-    rem sign-ins and searches wrongly -- and says what would work instead.
+    ' A file of an older version is opened by upgrading it, and an upgrade
+    ' writes. The program reads keys computed by the CURRENT rule, so it
+    ' cannot look at the old file as it is -- it would answer some
+    ' sign-ins and searches wrongly -- and says what would work instead.
     if v >= 1 and instr(schema_msg$, "readonly") > 0 then
       schema_msg$ = "it was made by an earlier version of this program (schema version " + str$(v) + "), and opening it means upgrading it, which writes to it -- but the file is read-only. Open a writable copy of it instead: the copy is upgraded, and this file is left as it is."
     end if
@@ -919,23 +919,23 @@ function create_schema(d@) local v, ok, app
   return ok
 end function
 
-rem Whose file this is, before anything is written into it: "ours" or
-rem "new" (no table at all, no version, no owner -- what sqlite_open@
-rem makes of a name that was not there), else "" with schema_msg$ saying
-rem why. (open_database has already asked the file's header the same,
-rem without SQLite: may_open_db.) Version 3 marks its files with PRAGMA
-rem application_id; versions 1 and 2 set none, so a file of theirs is known
-rem by its version AND by having everything version 1 built. A marked file
-rem is not trusted on its mark alone either: it must have everything its
-rem version has -- every table and column, or the first query of the
-rem program fails on a table that is not there, and every index and foreign
-rem key (schema_rules@), because the rules the program keeps live there and
-rem nowhere else: without ux_users_username_key, josé and JOSÉ are two
-rem users again, and nothing else in the program says no. All of it is read
-rem from a schema built in memory the way this program builds one --
-rem version 1's, or the whole upgrade's for the current version -- not from
-rem a list kept by hand. A file of a NEWER version is left to create_schema
-rem to refuse.
+' Whose file this is, before anything is written into it: "ours" or
+' "new" (no table at all, no version, no owner -- what sqlite_open@
+' makes of a name that was not there), else "" with schema_msg$ saying
+' why. (open_database has already asked the file's header the same,
+' without SQLite: may_open_db.) Version 3 marks its files with PRAGMA
+' application_id; versions 1 and 2 set none, so a file of theirs is known
+' by its version AND by having everything version 1 built. A marked file
+' is not trusted on its mark alone either: it must have everything its
+' version has -- every table and column, or the first query of the
+' program fails on a table that is not there, and every index and foreign
+' key (schema_rules@), because the rules the program keeps live there and
+' nowhere else: without ux_users_username_key, josé and JOSÉ are two
+' users again, and nothing else in the program says no. All of it is read
+' from a schema built in memory the way this program builds one --
+' version 1's, or the whole upgrade's for the current version -- not from
+' a list kept by hand. A file of a NEWER version is left to create_schema
+' to refuse.
 function db_owner$(d@, v, app) local m@, s@, missing$, n, whole, intact
   if app <> 0 and app <> APP_ID then
     schema_msg$ = "it belongs to another program (its application id is " + str$(app) + "), not to " + APP$ + "."
@@ -956,8 +956,8 @@ function db_owner$(d@, v, app) local m@, s@, missing$, n, whole, intact
       schema_v1(m@)
     end if
     s@ = sqlite_prepare@(m@, "SELECT m.name AS t, p.name AS c, (p.cid = 0) AS first FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY m.rowid, p.cid")
-    rem (whole counts the tables the file has column for column; intact is 1
-    rem while the table being read has had every column so far)
+    ' (whole counts the tables the file has column for column; intact is 1
+    ' while the table being read has had every column so far)
     while sqlite_step(s@) = 1
       if sqlite_getn(s@, "first") = 1 then
         whole = whole + intact
@@ -986,13 +986,13 @@ function db_owner$(d@, v, app) local m@, s@, missing$, n, whole, intact
     end if
     return ""
   end if
-  rem Unmarked, at version 1 or 2, with at least one table of that version
-  rem column for column: an earlier version's file that has lost a part --
-  rem a column, an index, whole tables -- or another program's made to look
-  rem like one. The tables it has are this program's own, so the message
-  rem names what is missing, not "other tables". Only a file with none of
-  rem them whole -- a users table of another program's, say -- is said to
-  rem hold other tables.
+  ' Unmarked, at version 1 or 2, with at least one table of that version
+  ' column for column: an earlier version's file that has lost a part --
+  ' a column, an index, whole tables -- or another program's made to look
+  ' like one. The tables it has are this program's own, so the message
+  ' names what is missing, not "other tables". Only a file with none of
+  ' them whole -- a users table of another program's, say -- is said to
+  ' hold other tables.
   if missing$ <> "?" and whole > 0 then
     schema_msg$ = "it holds tables of a database an earlier version of " + APP$ + " made (schema version " + str$(v) + "), but " + missing$ + ": it is a damaged copy of one, or another program's file, and this program does not write into it. Open a backup of it instead."
     return ""
@@ -1001,18 +1001,18 @@ function db_owner$(d@, v, app) local m@, s@, missing$, n, whole, intact
   return ""
 end function
 
-rem Every index and foreign key of a database's tables, as a dictionary:
-rem "the index NAME" or "the foreign key TABLE.COLUMN" -> what it is (its
-rem table, whether it is unique and partial, its columns with their
-rem collation and order; the table and column it points at, and what a
-rem delete does there). Read from SQLite's own pragmas, so an index the
-rem column constraints made (sqlite_autoindex_users_1, for username UNIQUE)
-rem is one too. (A partial index's WHERE is not compared, only that it has
-rem one.) Names are written as SQLite compares them, ignoring the case of
-rem A-Z: an index, a table or a column is the same one whatever case it was
-rem spelled in, and so is a collation -- nocase is NOCASE (SQLite looks
-rem both up with sqlite3StrICmp) -- so every name is lower-cased and every
-rem collation upper-cased, the way SQLite reports its built-in ones.
+' Every index and foreign key of a database's tables, as a dictionary:
+' "the index NAME" or "the foreign key TABLE.COLUMN" -> what it is (its
+' table, whether it is unique and partial, its columns with their
+' collation and order; the table and column it points at, and what a
+' delete does there). Read from SQLite's own pragmas, so an index the
+' column constraints made (sqlite_autoindex_users_1, for username UNIQUE)
+' is one too. (A partial index's WHERE is not compared, only that it has
+' one.) Names are written as SQLite compares them, ignoring the case of
+' A-Z: an index, a table or a column is the same one whatever case it was
+' spelled in, and so is a collation -- nocase is NOCASE (SQLite looks
+' both up with sqlite3StrICmp) -- so every name is lower-cased and every
+' collation upper-cased, the way SQLite reports its built-in ones.
 function schema_rules@(x@) local r@, s@, q$
   q$ = "SELECT 'the index ' || lower(il.name) AS k, lower(m.name) || (CASE il." + chr$(34) + "unique" + chr$(34) + " WHEN 1 THEN ' unique' ELSE '' END) || (CASE il.partial WHEN 1 THEN ' partial' ELSE '' END) || ' (' ||"
   q$ = q$ + " (SELECT group_concat(c, ', ') FROM (SELECT coalesce(lower(x.name), '?') || ' ' || upper(x.coll) || (CASE x." + chr$(34) + "desc" + chr$(34) + " WHEN 1 THEN ' desc' ELSE '' END) AS c FROM pragma_index_xinfo(il.name) x WHERE x.key = 1 ORDER BY x.seqno)) || ')' AS s"
@@ -1028,15 +1028,15 @@ function schema_rules@(x@) local r@, s@, q$
   return r@
 end function
 
-rem The first index or foreign key of the reference schema m@ that the file
-rem d@ does not have as m@ has it -- "the index X is missing", "... is not
-rem the one this program builds" -- or "". A file of version v below the
-rem current one is upgraded before it is used, and the upgrade builds some
-rem of these itself (the unique keys' indexes) and drops one (version 1's
-rem ux_companies_tax_id): only what the current version ALSO has, and the
-rem upgrade does not build, must be in it already -- else the upgrade would
-rem mark a file that the next start refuses as damaged. (For the current
-rem version m@ IS the current schema, and everything in it is asked.)
+' The first index or foreign key of the reference schema m@ that the file
+' d@ does not have as m@ has it -- "the index X is missing", "... is not
+' the one this program builds" -- or "". A file of version v below the
+' current one is upgraded before it is used, and the upgrade builds some
+' of these itself (the unique keys' indexes) and drops one (version 1's
+' ux_companies_tax_id): only what the current version ALSO has, and the
+' upgrade does not build, must be in it already -- else the upgrade would
+' mark a file that the next start refuses as damaged. (For the current
+' version m@ IS the current schema, and everything in it is asked.)
 function rules_missing$(d@, m@, v) local ref@, now@, got@, c@, i, k$, sig$, out$
   ref@ = schema_rules@(m@)
   got@ = schema_rules@(d@)
@@ -1064,9 +1064,9 @@ function rules_missing$(d@, m@, v) local ref@, now@, got@, c@, i, k$, sig$, out$
   return out$
 end function
 
-rem 1 when table$ has a column col$ -- or, with col$ "", any column at all:
-rem whether there is such a table. Both names in any case of A-Z, as SQLite
-rem resolves them (NOCASE folds exactly those).
+' 1 when table$ has a column col$ -- or, with col$ "", any column at all:
+' whether there is such a table. Both names in any case of A-Z, as SQLite
+' resolves them (NOCASE folds exactly those).
 function has_column(d@, table$, col$) local s@, n
   s@ = sqlite_prepare@(d@, "SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2 COLLATE NOCASE OR ?2 = ''")
   sqlite_bindstr(s@, 1, table$)
@@ -1077,8 +1077,8 @@ function has_column(d@, table$, col$) local s@, n
   return flag(n > 0)
 end function
 
-rem The steps from version v to SCHEMA_VERSION, inside the caller's
-rem transaction; then the keys, computed ONCE for whichever steps ran.
+' The steps from version v to SCHEMA_VERSION, inside the caller's
+' transaction; then the keys, computed ONCE for whichever steps ran.
 function upgrade(d@, v) local ok
   ok = 1
   if v < 1 then ok = schema_v1(d@)
@@ -1088,9 +1088,9 @@ function upgrade(d@, v) local ok
   return ok
 end function
 
-rem Version 1, the first schema. A new database is built as version 1 and
-rem then upgraded like any other, so there is one way to reach the current
-rem schema, and the upgrade is exercised by every first run.
+' Version 1, the first schema. A new database is built as version 1 and
+' then upgraded like any other, so there is one way to reach the current
+' schema, and the upgrade is exercised by every first run.
 function schema_v1(d@) local s$
   s$ = "CREATE TABLE IF NOT EXISTS users ("
   s$ = s$ + " id INTEGER PRIMARY KEY,"
@@ -1119,8 +1119,8 @@ function schema_v1(d@) local s$
   s$ = s$ + " created_at TEXT NOT NULL DEFAULT (datetime('now')),"
   s$ = s$ + " updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,"
   s$ = s$ + " updated_at TEXT);"
-  rem One tax id per kind -- but many companies may leave it blank. (Version
-  rem 2 replaces this index: it compared the text as typed.)
+  ' One tax id per kind -- but many companies may leave it blank. (Version
+  ' 2 replaces this index: it compared the text as typed.)
   s$ = s$ + "CREATE UNIQUE INDEX IF NOT EXISTS ux_companies_tax_id"
   s$ = s$ + " ON companies(kind, tax_id) WHERE tax_id <> '';"
   s$ = s$ + "CREATE INDEX IF NOT EXISTS ix_companies_name ON companies(kind, name COLLATE NOCASE);"
@@ -1144,7 +1144,7 @@ function schema_v1(d@) local s$
   s$ = s$ + " id INTEGER PRIMARY KEY,"
   s$ = s$ + " name TEXT NOT NULL UNIQUE COLLATE NOCASE,"
   s$ = s$ + " description TEXT NOT NULL DEFAULT '');"
-  rem Which product lines a contact serves: many to many.
+  ' Which product lines a contact serves: many to many.
   s$ = s$ + "CREATE TABLE IF NOT EXISTS contact_lines ("
   s$ = s$ + " contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,"
   s$ = s$ + " line_id INTEGER NOT NULL REFERENCES product_lines(id) ON DELETE CASCADE,"
@@ -1160,19 +1160,19 @@ function schema_v1(d@) local s$
   return sqlite_exec(d@, s$)
 end function
 
-rem Version 2: the rules that compare text compare a KEY, computed in BASIC
-rem and stored beside the text, because SQLite cannot compute it:
-rem   - COLLATE NOCASE and LIKE fold the 26 ASCII letters only, so "josé"
-rem     and "JOSÉ" were two users and a search for "AÇO" missed "Aço". A key
-rem     case-folded with fold$ (all of Unicode) is what user names, product
-rem     lines and the search now compare: username_key, name_key, search_key.
-rem   - the unique tax id compared the text as typed, so 99.999.999/0001-91
-rem     and 99999999000191 were two companies. tax_key is the id upper-cased
-rem     with only its letters and digits kept (tax_key$), and the partial
-rem     unique index is on (kind, tax_key).
-rem This step only adds the columns (when missing) and drops the old index;
-rem the keys and their unique indexes come after the last step
-rem (rekey_and_check), once, whichever version the file started at.
+' Version 2: the rules that compare text compare a KEY, computed in BASIC
+' and stored beside the text, because SQLite cannot compute it:
+'   - COLLATE NOCASE and LIKE fold the 26 ASCII letters only, so "josé"
+'     and "JOSÉ" were two users and a search for "AÇO" missed "Aço". A key
+'     case-folded with fold$ (all of Unicode) is what user names, product
+'     lines and the search now compare: username_key, name_key, search_key.
+'   - the unique tax id compared the text as typed, so 99.999.999/0001-91
+'     and 99999999000191 were two companies. tax_key is the id upper-cased
+'     with only its letters and digits kept (tax_key$), and the partial
+'     unique index is on (kind, tax_key).
+' This step only adds the columns (when missing) and drops the old index;
+' the keys and their unique indexes come after the last step
+' (rekey_and_check), once, whichever version the file started at.
 function migrate_v2(d@)
   if add_column(d@, "users", "username_key") <> 1 then return 0
   if add_column(d@, "product_lines", "name_key") <> 1 then return 0
@@ -1182,31 +1182,31 @@ function migrate_v2(d@)
   return sqlite_exec(d@, "DROP INDEX IF EXISTS ux_companies_tax_id")
 end function
 
-rem Version 3: version 2 computed its keys with alcase$, which LOWER-cases
-rem and does not FOLD -- so ΣΩΚΡΑΤΗΣ and σωκρατης (a final sigma), STRASSE
-rem and straße were two names. The keys are recomputed with fold$ (by
-rem rekey_and_check, like every upgrade), which may now find two rows the
-rem same that were not. And the file gets the table where a backup leaves
-rem its identity mark (is_open_db).
+' Version 3: version 2 computed its keys with alcase$, which LOWER-cases
+' and does not FOLD -- so ΣΩΚΡΑΤΗΣ and σωκρατης (a final sigma), STRASSE
+' and straße were two names. The keys are recomputed with fold$ (by
+' rekey_and_check, like every upgrade), which may now find two rows the
+' same that were not. And the file gets the table where a backup leaves
+' its identity mark (is_open_db).
 function migrate_v3(d@)
   return sqlite_exec(d@, "CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 end function
 
-rem Compute every key again, then check the rows against the unique rules
-rem and put the unique indexes back. The indexes are dropped first, so two
-rem rows the new keys make equal are refused BY NAME -- instead of by a
-rem constraint error halfway through, or by guessing which to keep. Each
-rem check is one grouped pass (GROUP BY ... HAVING), never a count per row:
-rem the per-row form made the upgrade of 16,000 companies take 47 s.
+' Compute every key again, then check the rows against the unique rules
+' and put the unique indexes back. The indexes are dropped first, so two
+' rows the new keys make equal are refused BY NAME -- instead of by a
+' constraint error halfway through, or by guessing which to keep. Each
+' check is one grouped pass (GROUP BY ... HAVING), never a count per row:
+' the per-row form made the upgrade of 16,000 companies take 47 s.
 function rekey_and_check(d@) local s$, dup$
   s$ = "DROP INDEX IF EXISTS ux_users_username_key;"
   s$ = s$ + "DROP INDEX IF EXISTS ux_product_lines_name_key;"
   s$ = s$ + "DROP INDEX IF EXISTS ux_companies_tax_key;"
   if sqlite_exec(d@, s$) <> 1 then return 0
   if rekey_all(d@) <> 1 then return 0
-  rem (an error stays standing until cleared, so one test after the three
-  rem queries sees a failure in any of them -- a check that did not run is
-  rem not a check that found nothing)
+  ' (an error stays standing until cleared, so one test after the three
+  ' queries sees a failure in any of them -- a check that did not run is
+  ' not a check that found nothing)
   sqlite_clearerror()
   dup$ = sqlite_scalar$(d@, "SELECT group_concat(name, ' / ') FROM (SELECT username AS name FROM users WHERE username_key IN (SELECT username_key FROM users GROUP BY username_key HAVING count(*) > 1) ORDER BY username_key, id)")
   if dup$ <> "" then
@@ -1233,21 +1233,21 @@ function rekey_and_check(d@) local s$, dup$
   return sqlite_exec(d@, s$)
 end function
 
-rem Add a text column (default '') unless the table already has it.
+' Add a text column (default '') unless the table already has it.
 function add_column(d@, table$, col$)
   if has_column(d@, table$, col$) = 1 then return 1
   return sqlite_exec(d@, "ALTER TABLE " + table$ + " ADD COLUMN " + col$ + " TEXT NOT NULL DEFAULT ''")
 end function
 
-rem Compute every stored key from the text beside it: an upgrade does it for
-rem the rows it finds, and the sample data, which is plain SQL, needs it
-rem too. 1 on success; on failure step_err$ says why. Each table is read
-rem whole first and written after, so no row is updated under a statement
-rem still reading the table -- and every statement is checked as it is
-rem PREPARED: a SELECT that did not compile steps as no rows at all, and an
-rem upgrade once reported success over a table that was not ours that way.
-rem The cost is linear: one SELECT and one UPDATE prepared per table, the
-rem UPDATE re-run for each row (sqlite_reset).
+' Compute every stored key from the text beside it: an upgrade does it for
+' the rows it finds, and the sample data, which is plain SQL, needs it
+' too. 1 on success; on failure step_err$ says why. Each table is read
+' whole first and written after, so no row is updated under a statement
+' still reading the table -- and every statement is checked as it is
+' PREPARED: a SELECT that did not compile steps as no rows at all, and an
+' upgrade once reported success over a table that was not ours that way.
+' The cost is linear: one SELECT and one UPDATE prepared per table, the
+' UPDATE re-run for each row (sqlite_reset).
 function rekey_all(d@) local ok
   ok = rekey_names(d@, "SELECT id, username AS k FROM users", "UPDATE users SET username_key = ?2 WHERE id = ?1")
   if ok = 1 then ok = rekey_names(d@, "SELECT id, name AS k FROM product_lines", "UPDATE product_lines SET name_key = ?2 WHERE id = ?1")
@@ -1256,8 +1256,8 @@ function rekey_all(d@) local ok
   return ok
 end function
 
-rem One name, one key: id and k from select$, fold$(k) written by update$
-rem (?1 the id, ?2 the key).
+' One name, one key: id and k from select$, fold$(k) written by update$
+' (?1 the id, ?2 the key).
 function rekey_names(d@, select$, update$) local s@, ids@, keys@, i, n, u@, ok
   sqlite_clearerror()
   s@ = sqlite_prepare@(d@, select$)
@@ -1290,7 +1290,7 @@ function rekey_names(d@, select$, update$) local s@, ids@, keys@, i, n, u@, ok
   return ok
 end function
 
-rem Companies have two keys each: the tax id's and the search's.
+' Companies have two keys each: the tax id's and the search's.
 function rekey_companies(d@) local s@, ids@, tax@, sk@, i, n, u@, ok
   sqlite_clearerror()
   s@ = sqlite_prepare@(d@, "SELECT id, name, trade_name, tax_id, city FROM companies")
@@ -1327,16 +1327,16 @@ function rekey_companies(d@) local s@, ids@, tax@, sk@, i, n, u@, ok
   return ok
 end function
 
-rem Asked right after a sqlite_prepare@ that followed sqlite_clearerror():
-rem whether the statement did NOT compile, with step_err$ saying why.
+' Asked right after a sqlite_prepare@ that followed sqlite_clearerror():
+' whether the statement did NOT compile, with step_err$ saying why.
 function prepare_failed?()
   if sqlite_error() = 0 then return false
   step_err$ = sqlite_errormsg$()
   return true
 end function
 
-rem Step a statement that changes rows and rewind it for the next row: 1 on
-rem success, else 0 with step_err$ saying why. The statement stays alive.
+' Step a statement that changes rows and rewind it for the next row: 1 on
+' success, else 0 with step_err$ saying why. The statement stays alive.
 function step_reset_ok(s@) local ok
   sqlite_clearerror()
   sqlite_step(s@)
@@ -1349,9 +1349,9 @@ function step_reset_ok(s@) local ok
   return ok
 end function
 
-rem Step a statement that changes rows and finalize it: 1 on success. No
-rem message -- the caller decides what a failure means; step_err$ holds it,
-rem read before the finalize can say anything else.
+' Step a statement that changes rows and finalize it: 1 on success. No
+' message -- the caller decides what a failure means; step_err$ holds it,
+' read before the finalize can say anything else.
 function step_ok(s@) local ok
   sqlite_clearerror()
   sqlite_step(s@)
@@ -1365,7 +1365,7 @@ function step_ok(s@) local ok
   return ok
 end function
 
-rem One number out of a query with one text parameter.
+' One number out of a query with one text parameter.
 function scalar_s(sql$, p$) local s@, v
   s@ = sqlite_prepare@(db@, sql$)
   sqlite_bindstr(s@, 1, p$)
@@ -1375,7 +1375,7 @@ function scalar_s(sql$, p$) local s@, v
   return v
 end function
 
-rem One number out of a query with one numeric parameter.
+' One number out of a query with one numeric parameter.
 function scalar_n(sql$, p) local s@, v
   s@ = sqlite_prepare@(db@, sql$)
   sqlite_bindnum(s@, 1, p)
@@ -1385,8 +1385,8 @@ function scalar_n(sql$, p) local s@, v
   return v
 end function
 
-rem Run a prepared statement that changes rows; 1 on success, else the
-rem error is shown and 0 comes back. The statement is finalized here.
+' Run a prepared statement that changes rows; 1 on success, else the
+' error is shown and 0 comes back. The statement is finalized here.
 function finish(s@, what$) local ok
   sqlite_clearerror()
   sqlite_step(s@)
@@ -1397,8 +1397,8 @@ function finish(s@, what$) local ok
   return ok
 end function
 
-rem The version-1 column constraints (COLLATE NOCASE) are still in the
-rem tables, so a name can be refused by either the column or its key.
+' The version-1 column constraints (COLLATE NOCASE) are still in the
+' tables, so a name can be refused by either the column or its key.
 function friendly_error$(msg$)
   if instr(msg$, "UNIQUE constraint failed: companies.kind, companies.tax_key") > 0 then return "another company of this kind already has that tax id."
   if instr(msg$, "UNIQUE constraint failed: users.username") > 0 then return "that user name is taken."
@@ -1407,9 +1407,9 @@ function friendly_error$(msg$)
   return msg$
 end function
 
-rem ===============================================================
-rem  Validation
-rem ===============================================================
+' ===============================================================
+'  Validation
+' ===============================================================
 
 function digits$(s$) local i, c$, out$
   out$ = ""
@@ -1424,10 +1424,10 @@ function is_digit?(c$)
   return c$ >= "0" and c$ <= "9"
 end function
 
-rem A tax id as the uniqueness rule compares it: upper-cased, with only its
-rem ASCII letters and digits kept -- "99.999.999/0001-91", "99999999000191"
-rem and "99 999 999 0001 91" are one id. (Tax ids are written in ASCII; a
-rem character outside it is dropped like punctuation.)
+' A tax id as the uniqueness rule compares it: upper-cased, with only its
+' ASCII letters and digits kept -- "99.999.999/0001-91", "99999999000191"
+' and "99 999 999 0001 91" are one id. (Tax ids are written in ASCII; a
+' character outside it is dropped like punctuation.)
 function tax_key$(s$) local i, c$, u$, out$
   u$ = ucase$(s$)
   out$ = ""
@@ -1438,39 +1438,39 @@ function tax_key$(s$) local i, c$, u$, out$
   return out$
 end function
 
-rem What the Search box is compared with: the company's name, trade name,
-rem tax id (as typed and as its key) and city, case-folded with fold$ --
-rem all of Unicode, where SQLite's LIKE folds only ASCII -- one per line,
-rem so a search cannot match across two of them.
+' What the Search box is compared with: the company's name, trade name,
+' tax id (as typed and as its key) and city, case-folded with fold$ --
+' all of Unicode, where SQLite's LIKE folds only ASCII -- one per line,
+' so a search cannot match across two of them.
 function search_key$(name$, trade$, tax$, city$) local nl$
   nl$ = chr$(10)
   return fold$(name$ + nl$ + trade$ + nl$ + tax$ + nl$ + tax_key$(tax$) + nl$ + city$)
 end function
 
-rem Case FOLDING, the comparison Unicode defines for "the same except for
-rem case" (CaseFolding.txt, full folding: statuses C and F). alcase$ is
-rem simple lower-casing, one character for one, and that is not the same
-rem thing: it leaves a final sigma alone, so ΣΩΚΡΑΤΗΣ and σωκρατης were two
-rem names, and ß, where folding answers "ss", so STRASSE and straße were two.
-rem fold$ is alcase$ and then a table of the characters where the two part,
-rem derived from Unicode 15's casefold over every code point -- Python's
-rem str.casefold was the oracle, and fold$ was checked against it for all
-rem 1,112,062 characters. One differs, and it is chosen (the noncharacters
-rem U+FFFE and U+FFFF differed too, until alcase$ stopped turning them into
-rem "?" on 2026-10-10): U+0130, the dotted capital I of Turkish, folds to a plain "i" here,
-rem where full folding answers "i" + U+0307 (a combining dot). Folding is
-rem for MATCHING, and a match should drop the dot the way Unicode's
-rem caseless identifier matching drops marks -- with the dot kept, İLKER
-rem could not sign in typing ilker or ILKER, and istanbul did not find
-rem İSTANBUL. (Version 2's keys, from alcase$, already said "i".) It is
-rem replaced before alcase$, which would answer the same "i" on its own
-rem today; this way the rule is written here and not left to alcase$. The
-rem keys depend on alcase$ all the same: it leaves a byte that is not valid
-rem UTF-8 as it is, and a change to that would change the keys of such text.
-rem A string alcase$ answers in ASCII has nothing in the table, and
-rem neither has one without any of the table's probes (fold_init): those
-rem cost an alcase$ and a few instr calls. Only a string that may hold a
-rem character of the table is walked a character at a time.
+' Case FOLDING, the comparison Unicode defines for "the same except for
+' case" (CaseFolding.txt, full folding: statuses C and F). alcase$ is
+' simple lower-casing, one character for one, and that is not the same
+' thing: it leaves a final sigma alone, so ΣΩΚΡΑΤΗΣ and σωκρατης were two
+' names, and ß, where folding answers "ss", so STRASSE and straße were two.
+' fold$ is alcase$ and then a table of the characters where the two part,
+' derived from Unicode 15's casefold over every code point -- Python's
+' str.casefold was the oracle, and fold$ was checked against it for all
+' 1,112,062 characters. One differs, and it is chosen (the noncharacters
+' U+FFFE and U+FFFF differed too, until alcase$ stopped turning them into
+' "?" on 2026-10-10): U+0130, the dotted capital I of Turkish, folds to a plain "i" here,
+' where full folding answers "i" + U+0307 (a combining dot). Folding is
+' for MATCHING, and a match should drop the dot the way Unicode's
+' caseless identifier matching drops marks -- with the dot kept, İLKER
+' could not sign in typing ilker or ILKER, and istanbul did not find
+' İSTANBUL. (Version 2's keys, from alcase$, already said "i".) It is
+' replaced before alcase$, which would answer the same "i" on its own
+' today; this way the rule is written here and not left to alcase$. The
+' keys depend on alcase$ all the same: it leaves a byte that is not valid
+' UTF-8 as it is, and a change to that would change the keys of such text.
+' A string alcase$ answers in ASCII has nothing in the table, and
+' neither has one without any of the table's probes (fold_init): those
+' cost an alcase$ and a few instr calls. Only a string that may hold a
+' character of the table is walked a character at a time.
 function fold$(s$) local t$, out$, i, j, n, b, w, start, c$, hit
   t$ = alcase$(replacestr$(s$, chr$(304), "i"))
   n = bytelen(t$)
@@ -1490,13 +1490,13 @@ function fold$(s$) local t$, out$, i, j, n, b, w, start, c$, hit
     if b < 128 then
       i = i + 1
     else
-      rem the length of a UTF-8 character, from its first byte -- when that
-      rem byte can begin one (C2-F4) AND that many continuation bytes
-      rem (80-BF) follow it. Anything else is not a character: one byte,
-      rem stepped over alone, as alcase$ steps it, so a stray byte cannot
-      rem swallow the character after it. (An overlong or surrogate form
-      rem that passes this is in no entry of the table, so it is not
-      rem folded either.)
+      ' the length of a UTF-8 character, from its first byte -- when that
+      ' byte can begin one (C2-F4) AND that many continuation bytes
+      ' (80-BF) follow it. Anything else is not a character: one byte,
+      ' stepped over alone, as alcase$ steps it, so a stray byte cannot
+      ' swallow the character after it. (An overlong or surrogate form
+      ' that passes this is in no entry of the table, so it is not
+      ' folded either.)
       w = 1
       if b >= 194 and b <= 223 then
         w = 2
@@ -1522,13 +1522,13 @@ function fold$(s$) local t$, out$, i, j, n, b, w, start, c$, hit
   return out$ + bytemid$(t$, start, n - start + 1)
 end function
 
-rem fold$'s table, as code points in hex: "DF:73.73" folds U+00DF to "ss",
-rem and "AB70-ABBF:13A0" folds a run of consecutive characters onto the run
-rem that starts at U+13A0. Built once, at start-up, into fold_map@. Most of
-rem it is letters newer than the Unicode tables alcase$ was built from
-rem (Georgian Mtavruli, Cherokee small letters, Osage, Adlam...); the rest
-rem is where full folding expands a letter: ß, the ligatures, Greek with
-rem ypogegrammeni.
+' fold$'s table, as code points in hex: "DF:73.73" folds U+00DF to "ss",
+' and "AB70-ABBF:13A0" folds a run of consecutive characters onto the run
+' that starts at U+13A0. Built once, at start-up, into fold_map@. Most of
+' it is letters newer than the Unicode tables alcase$ was built from
+' (Georgian Mtavruli, Cherokee small letters, Osage, Adlam...); the rest
+' is where full folding expands a letter: ß, the ligatures, Greek with
+' ypogegrammeni.
 function fold_init() local t$, n, i, e$, src$, dst$, a, z, d, j, r$, p
   t$ = "B5:3BC DF:73.73 149:2BC.6E 17F:73 1F0:6A.30C 345:3B9 "
   t$ = t$ + "390:3B9.308.301 3B0:3C5.308.301 3C2:3C3 3D0:3B2 3D1:3B8 3D5:3C6 "
@@ -1579,11 +1579,11 @@ function fold_init() local t$, n, i, e$, src$, dst$, a, z, d, j, r$, p
       sdict_set@(fold_map@, chr$(hexval(src$)), r$)
     end if
   next
-  rem The probes fold$ looks for before walking a string: each character of
-  rem the table is found by its FIRST BYTE in UTF-8 -- except under the
-  rem first bytes C2 and C3, which every accented Latin letter (ç, ã, é)
-  rem starts with too, where the table's two characters (µ, ß) are their
-  rem own probes. A string with none of them holds nothing to fold.
+  ' The probes fold$ looks for before walking a string: each character of
+  ' the table is found by its FIRST BYTE in UTF-8 -- except under the
+  ' first bytes C2 and C3, which every accented Latin letter (ç, ã, é)
+  ' starts with too, where the table's two characters (µ, ß) are their
+  ' own probes. A string with none of them holds nothing to fold.
   for i = 1 to dict_count(fold_map@)
     e$ = dict_key$(fold_map@, i)
     if byteat(e$, 1) = 194 or byteat(e$, 1) = 195 then
@@ -1595,7 +1595,7 @@ function fold_init() local t$, n, i, e$, src$, dst$, a, z, d, j, r$, p
   return dict_count(fold_map@)
 end function
 
-rem A hexadecimal number written with upper-case digits.
+' A hexadecimal number written with upper-case digits.
 function hexval(h$) local i, v
   v = 0
   for i = 1 to len(h$)
@@ -1604,9 +1604,9 @@ function hexval(h$) local i, v
   return v
 end function
 
-rem A LIKE pattern finding s$ anywhere, with s$ taken LITERALLY: "%" and "_"
-rem are LIKE's wildcards, so they -- and "\", the escape character the
-rem query names with ESCAPE '\' -- are escaped first.
+' A LIKE pattern finding s$ anywhere, with s$ taken LITERALLY: "%" and "_"
+' are LIKE's wildcards, so they -- and "\", the escape character the
+' query names with ESCAPE '\' -- are escaped first.
 function like_pattern$(s$) local t$
   t$ = replacestr$(s$, "\\", "\\\\")
   t$ = replacestr$(t$, "%", "\\%")
@@ -1614,13 +1614,13 @@ function like_pattern$(s$) local t$
   return "%" + t$ + "%"
 end function
 
-rem Brazil's CNPJ (14 characters) and CPF (11 digits) both end in two check
-rem digits, each a weighted sum mod 11. Since July 2026 a CNPJ may also be
-rem ALPHANUMERIC (Receita Federal, IN RFB 2.229/2024): its first 12
-rem characters are letters A-Z or digits, its last two still digits, and a
-rem character counts as its ASCII code minus 48 -- so a digit counts as
-rem itself and "A" as 17 -- under the same weights as before. Other
-rem countries' ids are not judged.
+' Brazil's CNPJ (14 characters) and CPF (11 digits) both end in two check
+' digits, each a weighted sum mod 11. Since July 2026 a CNPJ may also be
+' ALPHANUMERIC (Receita Federal, IN RFB 2.229/2024): its first 12
+' characters are letters A-Z or digits, its last two still digits, and a
+' character counts as its ASCII code minus 48 -- so a digit counts as
+' itself and "A" as 17 -- under the same weights as before. Other
+' countries' ids are not judged.
 function check_digit(d$, weights$) local i, sum, r
   sum = 0
   for i = 1 to count_items(weights$)
@@ -1631,9 +1631,9 @@ function check_digit(d$, weights$) local i, sum, r
   return 11 - r
 end function
 
-rem A Brazilian id may be typed with the dots, slash, hyphen and spaces of
-rem its printed form, and nothing else: "CNPJ 99.999.999/0001-91" or a
-rem stray "x" is not an id, even when the check digits inside it hold.
+' A Brazilian id may be typed with the dots, slash, hyphen and spaces of
+' its printed form, and nothing else: "CNPJ 99.999.999/0001-91" or a
+' stray "x" is not an id, even when the check digits inside it hold.
 function brazil_id_ok?(s$) local i, c$, k$
   for i = 1 to len(s$)
     c$ = mid$(s$, i, 1)
@@ -1657,8 +1657,8 @@ function brazil_id_ok?(s$) local i, c$, k$
   return false
 end function
 
-rem A birthday is a day and a month, "dd/mm", that some year has (29/02
-rem included) -- or nothing at all.
+' A birthday is a day and a month, "dd/mm", that some year has (29/02
+' included) -- or nothing at all.
 function birthday_ok?(v$) local d, m
   if regex_findpos("^[0-9][0-9]/[0-9][0-9]$", v$) <> 1 then return false
   d = val(left$(v$, 2))
@@ -1672,9 +1672,9 @@ function email_ok?(s$)
   return regex_findpos("^[^@ ]+@[^@ ]+[.][^@ ]+$", s$) = 1
 end function
 
-rem ===============================================================
-rem  Login
-rem ===============================================================
+' ===============================================================
+'  Login
+' ===============================================================
 
 function build_login_form() local f@, p@, t@
   f@ = keep@("login", form@(APP$ + " - sign in", 380, 300))
@@ -1697,8 +1697,8 @@ function build_login_form() local f@, p@, t@
   return 0
 end function
 
-rem Sign-in mode, or -- when the database has no user yet -- the form
-rem that creates the first administrator.
+' Sign-in mode, or -- when the database has no user yet -- the form
+' that creates the first administrator.
 function prepare_login() local n
   n = sqlite_scalar(db@, "SELECT count(*) FROM users")
   first_run? = (n = 0)
@@ -1742,8 +1742,8 @@ function on_login(sender@) local u$, p$, s@, rec$, id, ok?
     if finish(s@, "create the administrator") <> 1 then return 0
     if ask?("Load a few sample suppliers, customers and contacts to look around?") = true then seed_sample_data()
   end if
-  rem Look the user up by the name's key -- "José" finds "josé" -- then let
-  rem the stored record decide, and call the user by the STORED name.
+  ' Look the user up by the name's key -- "José" finds "josé" -- then let
+  ' the stored record decide, and call the user by the STORED name.
   s@ = sqlite_prepare@(db@, "SELECT id, username, password, role, active, full_name FROM users WHERE username_key = ?1")
   sqlite_bindstr(s@, 1, fold$(u$))
   id = 0
@@ -1759,16 +1759,16 @@ function on_login(sender@) local u$, p$, s@, rec$, id, ok?
   end if
   sqlite_finalize(s@)
   if ok? = false then
-    rem The same words for an unknown name and a wrong password: the form
-    rem does not tell a stranger which user names exist.
+    ' The same words for an unknown name and a wrong password: the form
+    ' does not tell a stranger which user names exist.
     label_caption@(w@("login.msg"), "User name or password is wrong.")
     edit_text@(w@("login.pass"), "")
     return 0
   end if
   user_id = id
-  rem Recording the sign-in is the first write of a session, so it is where
-  rem a read-only database shows itself: say so once, and let the person
-  rem look around -- every later change is refused with the same words.
+  ' Recording the sign-in is the first write of a session, so it is where
+  ' a read-only database shows itself: say so once, and let the person
+  ' look around -- every later change is refused with the same words.
   s@ = sqlite_prepare@(db@, "UPDATE users SET last_login = datetime('now') WHERE id = ?1")
   sqlite_bindnum(s@, 1, id)
   if step_ok(s@) <> 1 then
@@ -1788,9 +1788,9 @@ function on_login_close(sender@)
   return 0
 end function
 
-rem ===============================================================
-rem  Main window
-rem ===============================================================
+' ===============================================================
+'  Main window
+' ===============================================================
 
 function build_main_form() local f@, mm@, m@, pc@, k
   f@ = keep@("main", form@(APP$, 1100, 720))
@@ -1840,9 +1840,9 @@ function enter_main()
   return 0
 end function
 
-rem The Users page is for administrators: shown at sign-in, and again the
-rem moment an administrator's own role changes. A page that is hidden while
-rem it is the one showing would leave it on screen, so step off it first.
+' The Users page is for administrators: shown at sign-in, and again the
+' moment an administrator's own role changes. A page that is hidden while
+' it is the one showing would leave it on screen, so step off it first.
 function show_users_page()
   if user_role$ <> "admin" and pagecontrol_pageindex(w@("pages")) = 4 then pagecontrol_pageindex@(w@("pages"), 1)
   control_set@(w@("users.page"), "TabVisible", (user_role$ = "admin"))
@@ -1893,9 +1893,9 @@ function on_about(sender@)
   return 0
 end function
 
-rem Switch to another database. open_database touches nothing until the new
-rem file has proved usable, so a refusal leaves this session where it was;
-rem only a switch ends the session, at the new file's login.
+' Switch to another database. open_database touches nothing until the new
+' file has proved usable, so a refusal leaves this session where it was;
+' only a switch ends the session, at the new file's login.
 function on_open_db(sender@) local p$
   p$ = choose_file$("SQLite database (*.db)|*.db|All files|*.*")
   if p$ = "" then return 0
@@ -1907,13 +1907,13 @@ function on_open_db(sender@) local p$
   return 0
 end function
 
-rem Whether two paths name one file as the OS reads them: each made
-rem canonical (path_canonical$ -- links followed, an 8.3 alias, a trailing
-rem dot and the case on Windows all resolved), or, where that cannot be
-rem answered, made absolute; compared ignoring case on Windows. This can
-rem still only say YES -- a hard link, or another case on a Linux mount that
-rem ignores case, is the same file under a name of its own. is_open_db is
-rem what tells a file apart from the open one.
+' Whether two paths name one file as the OS reads them: each made
+' canonical (path_canonical$ -- links followed, an 8.3 alias, a trailing
+' dot and the case on Windows all resolved), or, where that cannot be
+' answered, made absolute; compared ignoring case on Windows. This can
+' still only say YES -- a hard link, or another case on a Linux mount that
+' ignores case, is the same file under a name of its own. is_open_db is
+' what tells a file apart from the open one.
 function same_spelling?(a$, b$) local x$, y$
   x$ = path_canonical$(a$)
   y$ = path_canonical$(b$)
@@ -1928,22 +1928,22 @@ function same_spelling?(a$, b$) local x$, y$
   return x$ = y$
 end function
 
-rem Whether the file at p$ IS the open database, asked of the files and not
-rem of their names: a mark no other file can carry -- a random token -- is
-rem committed into the open database, p$ is opened as a SECOND connection
-rem that can only read (query_only), and the mark is looked for there. Then
-rem it is taken out again. 1 when p$ shows the mark (the same file), 0 when
-rem it is proven another file -- it has no such table, it is not a database
-rem at all, or it holds no such mark -- and -1 when it cannot be told, with
-rem probe_err$ saying why: a read-only session cannot leave a mark, and a
-rem file that could not be READ (locked, say) proves nothing.
-rem Before any of that, the file's header is read as bytes (file_header$):
-rem the open database carries this program's application id -- every file
-rem open_database accepts is at the current version, which sets it -- so a
-rem file without it is another file, proven without opening it through
-rem SQLite. That matters: SQLite would roll a hot journal left beside
-rem another program's file back into it, and the person may yet answer No
-rem to replacing it.
+' Whether the file at p$ IS the open database, asked of the files and not
+' of their names: a mark no other file can carry -- a random token -- is
+' committed into the open database, p$ is opened as a SECOND connection
+' that can only read (query_only), and the mark is looked for there. Then
+' it is taken out again. 1 when p$ shows the mark (the same file), 0 when
+' it is proven another file -- it has no such table, it is not a database
+' at all, or it holds no such mark -- and -1 when it cannot be told, with
+' probe_err$ saying why: a read-only session cannot leave a mark, and a
+' file that could not be READ (locked, say) proves nothing.
+' Before any of that, the file's header is read as bytes (file_header$):
+' the open database carries this program's application id -- every file
+' open_database accepts is at the current version, which sets it -- so a
+' file without it is another file, proven without opening it through
+' SQLite. That matters: SQLite would roll a hot journal left beside
+' another program's file back into it, and the person may yet answer No
+' to replacing it.
 function is_open_db(p$) local token$, s@, t@, seen$, code, why$, ans, h$
   probe_err$ = ""
   h$ = file_header$(p$)
@@ -1980,8 +1980,8 @@ function is_open_db(p$) local token$, s@, t@, seen$, code, why$, ans, h$
   end if
   s@ = sqlite_prepare@(db@, "DELETE FROM app_meta WHERE key = 'identity_probe'")
   step_ok(s@)
-  rem SQLITE_NOTADB (26) and "no such table" are answers: the open database
-  rem is a database and has the table. Anything else is a failure to look.
+  ' SQLITE_NOTADB (26) and "no such table" are answers: the open database
+  ' is a database and has the table. Anything else is a failure to look.
   ans = -1
   if code = 0 then
     ans = flag(seen$ = token$)
@@ -1993,13 +1993,13 @@ function is_open_db(p$) local token$, s@, t@, seen$, code, why$, ans, h$
   return ans
 end function
 
-rem A backup counts as done when the copy opens as a database that passes
-rem SQLite's own check and holds what the open one does -- the same users
-rem and companies -- and the open database still answers. 1 when so; else 0
-rem with probe_err$ saying what was wrong.
+' A backup counts as done when the copy opens as a database that passes
+' SQLite's own check and holds what the open one does -- the same users
+' and companies -- and the open database still answers. 1 when so; else 0
+' with probe_err$ saying what was wrong.
 function backup_landed(p$) local t@, ok, users, companies
   probe_err$ = ""
-  rem (a call that succeeds leaves an older error standing: clear it first)
+  ' (a call that succeeds leaves an older error standing: clear it first)
   sqlite_clearerror()
   users = sqlite_scalar(db@, "SELECT count(*) FROM users")
   companies = sqlite_scalar(db@, "SELECT count(*) FROM companies")
@@ -2026,26 +2026,26 @@ function backup_landed(p$) local t@, ok, users, companies
   return ok
 end function
 
-rem A backup is written by SQLite into a NEW file, so a file already at the
-rem target is deleted first, once the person agrees. Never the open database
-rem itself: Linux would unlink the live file -- the backup "succeeds" into
-rem an empty copy and every row is gone -- and Windows would refuse the
-rem delete. A name that is not there names no file at all, so it cannot be
-rem the open one; a name that IS there is deleted only once is_open_db has
-rem PROVEN it another file -- a name spelled like the open database is
-rem refused before that, and "cannot tell" is refused too. A delete that
-rem fails is said, not ignored, and "Backed up" is said only once the copy
-rem has been read back (backup_landed). Before all of it, a name SQLite
-rem must not be handed is refused (name_refusal$: a URI, a stream, a device
-rem or a pipe, something there that is no file, a name SQLite keeps beside
-rem a database under any of its spellings) -- and so, before the backup is
-rem written, is a name SQLite resolves to a journal's. Everything after
-rem that is done to the name the OS gives the file (canon$): the file a
-rem link leads to is the one replaced, and the one written.
-rem A file replaced
-rem with a journal of its own still beside it is safe: SQLite deletes a
-rem journal it finds beside an EMPTY database, which is what the backup
-rem starts from.
+' A backup is written by SQLite into a NEW file, so a file already at the
+' target is deleted first, once the person agrees. Never the open database
+' itself: Linux would unlink the live file -- the backup "succeeds" into
+' an empty copy and every row is gone -- and Windows would refuse the
+' delete. A name that is not there names no file at all, so it cannot be
+' the open one; a name that IS there is deleted only once is_open_db has
+' PROVEN it another file -- a name spelled like the open database is
+' refused before that, and "cannot tell" is refused too. A delete that
+' fails is said, not ignored, and "Backed up" is said only once the copy
+' has been read back (backup_landed). Before all of it, a name SQLite
+' must not be handed is refused (name_refusal$: a URI, a stream, a device
+' or a pipe, something there that is no file, a name SQLite keeps beside
+' a database under any of its spellings) -- and so, before the backup is
+' written, is a name SQLite resolves to a journal's. Everything after
+' that is done to the name the OS gives the file (canon$): the file a
+' link leads to is the one replaced, and the one written.
+' A file replaced
+' with a journal of its own still beside it is safe: SQLite deletes a
+' journal it finds beside an EMPTY database, which is what the backup
+' starts from.
 function on_backup(sender@) local p$, q$, same, why$, c$
   p$ = save_path$("phosphor-contacts-backup.db", "SQLite database (*.db)|*.db")
   if p$ = "" then return 0
@@ -2075,19 +2075,19 @@ function on_backup(sender@) local p$, q$, same, why$, c$
       return 0
     end if
   end if
-  rem A link that leads to no file has no canonical name, and name_refusal$
-  rem refused it above, on both systems. The name the backup will be
-  rem WRITTEN under is still asked of SQLite, which creates the empty file
-  rem the backup is about to fill: a journal's name is refused, and that
-  rem empty file taken away again.
+  ' A link that leads to no file has no canonical name, and name_refusal$
+  ' refused it above, on both systems. The name the backup will be
+  ' WRITTEN under is still asked of SQLite, which creates the empty file
+  ' the backup is about to fill: a journal's name is refused, and that
+  ' empty file taken away again.
   q$ = sqlite_name$(c$)
   if q$ <> "" and journal_name?(q$) = true then
     if file_getsize(q$) = 0 then file_delete(q$)
     say("That name leads to " + q$ + ". " + JOURNAL_NAME_MSG$)
     return 0
   end if
-  rem Newer SQLite writes a backup only where there is no file at all, not
-  rem even the empty one the question above has just made.
+  ' Newer SQLite writes a backup only where there is no file at all, not
+  ' even the empty one the question above has just made.
   if file_exists(c$) = 1 then
     if file_getsize(c$) = 0 then file_delete(c$)
   end if
@@ -2103,14 +2103,14 @@ function on_backup(sender@) local p$, q$, same, why$, c$
   return 0
 end function
 
-rem Whether p$ is named the way SQLite names the files it keeps beside a
-rem database -- name-journal, name-wal, name-shm. The open database's own
-rem are among them (its journal is truncated at its next transaction), and
-rem any other is read by SQLite as the unfinished work of the file it sits
-rem beside. Asked of the name in any case and without trailing dots and
-rem spaces, which Windows drops. It judges a SPELLING, and a file has
-rem others -- an 8.3 alias, a link, a stream suffix -- so name_refusal$
-rem asks it of the name the OS gives the file (path_canonical$) as well.
+' Whether p$ is named the way SQLite names the files it keeps beside a
+' database -- name-journal, name-wal, name-shm. The open database's own
+' are among them (its journal is truncated at its next transaction), and
+' any other is read by SQLite as the unfinished work of the file it sits
+' beside. Asked of the name in any case and without trailing dots and
+' spaces, which Windows drops. It judges a SPELLING, and a file has
+' others -- an 8.3 alias, a link, a stream suffix -- so name_refusal$
+' asks it of the name the OS gives the file (path_canonical$) as well.
 function journal_name?(p$) local n$
   n$ = alcase$(p$)
   while right$(n$, 1) = "." or right$(n$, 1) = " "
@@ -2119,7 +2119,7 @@ function journal_name?(p$) local n$
   return right$(n$, 8) = "-journal" or right$(n$, 4) = "-wal" or right$(n$, 4) = "-shm"
 end function
 
-rem A save dialog -- or, in the self-test, the path it was told to use.
+' A save dialog -- or, in the self-test, the path it was told to use.
 function save_path$(name$, filter$) local d@, p$
   if selftest? = true then return save_as$
   d@ = savedialog@()
@@ -2132,14 +2132,14 @@ function save_path$(name$, filter$) local d@, p$
   return p$
 end function
 
-rem ===============================================================
-rem  Suppliers and customers: one page builder for both kinds
-rem ===============================================================
+' ===============================================================
+'  Suppliers and customers: one page builder for both kinds
+' ===============================================================
 
 function build_company_page(k, page@) local p$, top@, left@, g@, dp@, t@, x, extra$, cat$
   p$ = pre$(k)
 
-  rem --- the search bar ---
+  ' --- the search bar ---
   top@ = panel@(page@)
   control_align@(top@, 1)
   control_height@(top@, 52)
@@ -2156,7 +2156,7 @@ function build_company_page(k, page@) local p$, top@, left@, g@, dp@, t@, x, ext
   button_at@(p$ + ".new", top@, 580, 20, 110, "New " + kind$(k), "on_company_new", k)
   button_at@(p$ + ".export", top@, 700, 20, 110, "Export CSV...", "on_export_button", k)
 
-  rem --- the list ---
+  ' --- the list ---
   left@ = panel@(page@)
   control_align@(left@, 3)
   control_width@(left@, 430)
@@ -2165,7 +2165,7 @@ function build_company_page(k, page@) local p$, top@, left@, g@, dp@, t@, x, ext
   control_align@(g@, 5)
   control_ondblclick@(g@, "on_company_dblclick")
 
-  rem --- the record: details, contacts, history ---
+  ' --- the record: details, contacts, history ---
   dp@ = keep@(p$ + ".detail", pagecontrol@(page@))
   control_align@(dp@, 5)
 
@@ -2219,13 +2219,13 @@ function company_field@(k, col$)
   return w@(pre$(k) + ".f." + col$)
 end function
 
-rem A list is sized ONCE per refresh, from a count taken before it is
-rem filled. Growing it a row at a time made the grid re-measure every row
-rem it already had at each step -- 7.5 s to list 20,000 companies, on every
-rem keystroke in Search. grid_size sets the rows under the header; while
-rem filling, grid_room makes room when the fill finds more rows than were
-rem counted (another program may add some in between) by doubling, and the
-rem refresh ends with the exact count.
+' A list is sized ONCE per refresh, from a count taken before it is
+' filled. Growing it a row at a time made the grid re-measure every row
+' it already had at each step -- 7.5 s to list 20,000 companies, on every
+' keystroke in Search. grid_size sets the rows under the header; while
+' filling, grid_room makes room when the fill finds more rows than were
+' counted (another program may add some in between) by doubling, and the
+' refresh ends with the exact count.
 function grid_size(g@, n)
   stringgrid_rowcount@(g@, n + 1)
   return n
@@ -2240,8 +2240,8 @@ function refresh_companies(k) local p$, g@, s@, sql$, where$, q$, st, line, n, c
   p$ = pre$(k)
   g@ = w@(p$ + ".grid")
   keep = cur(p$ + ".company")
-  rem The search compares case-folded keys (search_key$), taking what was
-  rem typed literally (like_pattern$).
+  ' The search compares case-folded keys (search_key$), taking what was
+  ' typed literally (like_pattern$).
   q$ = fold$(trim$(edit_text$(w@(p$ + ".search"))))
   if q$ <> "" then q$ = like_pattern$(q$)
   st = combo_itemindex(w@(p$ + ".state"))
@@ -2282,9 +2282,9 @@ function refresh_companies(k) local p$, g@, s@, sql$, where$, q$, st, line, n, c
   if n <> cap then grid_size(g@, n)
   size_grid_columns(p$ + ".grid")
   busy = busy - 1
-  rem Keep showing the record that was open, if the filter still lists it.
-  rem (BASIC's "and" evaluates both sides, so the "if keep" is its own test:
-  rem with nothing to keep there is nothing to look for.)
+  ' Keep showing the record that was open, if the filter still lists it.
+  ' (BASIC's "and" evaluates both sides, so the "if keep" is its own test:
+  ' with nothing to keep there is nothing to look for.)
   busy = busy + 1
   found = 0
   if keep <> 0 then found = grid_select(p$ + ".grid", keep)
@@ -2302,8 +2302,8 @@ function refresh_companies(k) local p$, g@, s@, sql$, where$, q$, st, line, n, c
   return n
 end function
 
-rem The company list's four parameters, bound the same way for its count
-rem and for its rows.
+' The company list's four parameters, bound the same way for its count
+' and for its rows.
 function bind_company_filter(s@, k, q$, st, line)
   sqlite_bindstr(s@, 1, kind$(k))
   sqlite_bindstr(s@, 2, q$)
@@ -2326,7 +2326,7 @@ function on_company_select(sender@) local k, id
   return 0
 end function
 
-rem A double click on a company opens its contacts.
+' A double click on a company opens its contacts.
 function on_company_dblclick(sender@) local k
   k = control_tag(sender@)
   if cur(pre$(k) + ".company") <> 0 then pagecontrol_pageindex@(w@(pre$(k) + ".detail"), 2)
@@ -2405,8 +2405,8 @@ function on_company_save(sender@) local k, p$, id, s@, i, col$, v$, sql$, cols, 
       return 0
     end if
   end if
-  rem The columns of the form, then active, then the two keys computed from
-  rem them (tax_key$, search_key$): ?3.. for the form, then cols+3.. .
+  ' The columns of the form, then active, then the two keys computed from
+  ' them (tax_key$, search_key$): ?3.. for the form, then cols+3.. .
   cols = count_items(COMPANY_COLS$)
   if id = 0 then
     sql$ = "INSERT INTO companies(kind, created_by, " + COMPANY_COLS$ + ", active, tax_key, search_key) VALUES (?1, ?2"
@@ -2454,8 +2454,8 @@ function on_company_delete(sender@) local k, p$, id, n, name$, s@
   name$ = trim$(edit_text$(company_field@(k, "name")))
   n = scalar_n("SELECT count(*) FROM contacts WHERE company_id = ?1", id)
   if ask?("Delete " + name$ + " and its " + str$(n) + " contact(s), with their history? This cannot be undone.") = false then return 0
-  rem ON DELETE CASCADE takes the contacts, their product lines and their
-  rem history with the company -- one statement.
+  ' ON DELETE CASCADE takes the contacts, their product lines and their
+  ' history with the company -- one statement.
   s@ = sqlite_prepare@(db@, "DELETE FROM companies WHERE id = ?1")
   sqlite_bindnum(s@, 1, id)
   if finish(s@, "delete " + name$) <> 1 then return 0
@@ -2466,9 +2466,9 @@ function on_company_delete(sender@) local k, p$, id, n, name$, s@
   return 0
 end function
 
-rem ===============================================================
-rem  Contacts of a company
-rem ===============================================================
+' ===============================================================
+'  Contacts of a company
+' ===============================================================
 
 function build_contact_panel(k, t@) local p$, g@, gb@
   p$ = pre$(k)
@@ -2486,9 +2486,9 @@ function build_contact_panel(k, t@) local p$, g@, gb@
   field@(p$ + ".k.other_social", t@, 438, 258, 210, "Other social media")
   lbl@(t@, 8, 304, "Birthday (dd/mm)")
   keep@(p$ + ".k.birthday", maskedit@(t@))
-  rem A bare "/" in a mask is the system's DATE SEPARATOR, not a slash: it is
-  rem "-" on a Linux in the C locale and "." in German. "\/" is a literal
-  rem slash (written "\\/" because a BASIC string escapes the backslash).
+  ' A bare "/" in a mask is the system's DATE SEPARATOR, not a slash: it is
+  ' "-" on a Linux in the C locale and "." in German. "\/" is a literal
+  ' slash (written "\\/" because a BASIC string escapes the backslash).
   maskedit_mask@(w@(p$ + ".k.birthday"), "00\\/00;1;_")
   control_bounds@(w@(p$ + ".k.birthday"), 8, 321, 70, 24)
   keep@(p$ + ".k.primary", checkbox@(t@))
@@ -2602,7 +2602,7 @@ function load_contact(k, id) local p$, s@, i, col$, cl@, lines$
     end while
     sqlite_finalize(s@)
   end if
-  rem Tick the product lines this contact serves.
+  ' Tick the product lines this contact serves.
   cl@ = w@(p$ + ".k.lines")
   for i = 1 to checklist_count(cl@)
     checklist_checked@(cl@, i, flag(instr(lines$, "," + str$(row_id("lines", i)) + ",") > 0))
@@ -2637,9 +2637,9 @@ function on_contact_save(sender@) local k, p$, id, company, s@, i, col$, v$, sql
     say("That e-mail address does not look right.")
     return 0
   end if
-  rem The mask makes the field read "  /  " when nothing is typed, and keeps
-  rem a half-typed "1 /  " as it is: empty is empty, anything else must be a
-  rem whole day of a month.
+  ' The mask makes the field read "  /  " when nothing is typed, and keeps
+  ' a half-typed "1 /  " as it is: empty is empty, anything else must be a
+  ' whole day of a month.
   bday$ = maskedit_text$(contact_field@(k, "birthday"))
   if trim$(replacestr$(replacestr$(bday$, "/", ""), "_", "")) = "" then
     bday$ = ""
@@ -2648,8 +2648,8 @@ function on_contact_save(sender@) local k, p$, id, company, s@, i, col$, v$, sql
     return 0
   end if
   cols = count_items(CONTACT_COLS$)
-  rem The contact, its product lines and the one-primary rule change
-  rem together or not at all. The name's key follows the form's columns.
+  ' The contact, its product lines and the one-primary rule change
+  ' together or not at all. The name's key follows the form's columns.
   sqlite_begin(db@)
   if id = 0 then
     sql$ = "INSERT INTO contacts(company_id, created_by, " + CONTACT_COLS$ + ", is_primary, name_key) VALUES (?1, ?2"
@@ -2733,9 +2733,9 @@ function on_contact_delete(sender@) local k, p$, id, s@, name$
   return 0
 end function
 
-rem ===============================================================
-rem  History: what was said to whom, and when
-rem ===============================================================
+' ===============================================================
+'  History: what was said to whom, and when
+' ===============================================================
 
 function build_history_panel(k, t@) local p$, g@
   p$ = pre$(k)
@@ -2754,11 +2754,11 @@ function build_history_panel(k, t@) local p$, g@
   return 0
 end function
 
-rem The list's cursor lands on its first row by itself, while the form under
-rem it is cleared for a new entry -- so the cursor is not a choice anybody
-rem made. Delete acts only on the entry a person PICKED since the list was
-rem last filled: cur(p$ + ".history"), set by on_history_select and
-rem forgotten here.
+' The list's cursor lands on its first row by itself, while the form under
+' it is cleared for a new entry -- so the cursor is not a choice anybody
+' made. Delete acts only on the entry a person PICKED since the list was
+' last filled: cur(p$ + ".history"), set by on_history_select and
+' forgotten here.
 function refresh_history(k) local p$, g@, s@, n, contact, cap
   p$ = pre$(k)
   set_cur(p$ + ".history", 0)
@@ -2843,7 +2843,7 @@ function on_history_delete(sender@) local k, s@, id, what$
     say("Pick the entry to delete in the list first.")
     return 0
   end if
-  rem Name the entry in the question: its date and its subject.
+  ' Name the entry in the question: its date and its subject.
   what$ = ""
   s@ = sqlite_prepare@(db@, "SELECT happened_on, subject FROM interactions WHERE id = ?1")
   sqlite_bindnum(s@, 1, id)
@@ -2858,9 +2858,9 @@ function on_history_delete(sender@) local k, s@, id, what$
   return 0
 end function
 
-rem ===============================================================
-rem  Product lines
-rem ===============================================================
+' ===============================================================
+'  Product lines
+' ===============================================================
 
 function build_lines_page(t@) local g@
   g@ = record_grid@("lgrid", t@, "Product line,Description,Contacts", "30,56,14", 520, "on_line_select", 0)
@@ -2979,11 +2979,11 @@ function on_line_delete(sender@) local id, n, s@
   return 0
 end function
 
-rem The product lines appear in three more places: each kind's filter and
-rem each kind's contact check list, all in one order -- so item i of any of
-rem them is row i of the "lines" map (row_id("lines", i)), and the filter's
-rem item i + 1, under its "(any)". A check list has no clear, so it is
-rem freed and built again inside its group box.
+' The product lines appear in three more places: each kind's filter and
+' each kind's contact check list, all in one order -- so item i of any of
+' them is row i of the "lines" map (row_id("lines", i)), and the filter's
+' item i + 1, under its "(any)". A check list has no clear, so it is
+' freed and built again inside its group box.
 function rebuild_line_lists() local s@, k, p$, cl@, c@, n, name$
   rows_begin("lines")
   s@ = sqlite_prepare@(db@, "SELECT id, name FROM product_lines ORDER BY name_key")
@@ -2996,7 +2996,7 @@ function rebuild_line_lists() local s@, k, p$, cl@, c@, n, name$
     if dict_haskey(widgets@, p$ + ".k.lines") = 1 then control_free(w@(p$ + ".k.lines"))
     cl@ = checklistbox@(w@(p$ + ".k.linebox"))
     control_align@(cl@, 5)
-    rem The same statement, run again from the top for each kind.
+    ' The same statement, run again from the top for each kind.
     sqlite_reset(s@)
     n = 0
     while sqlite_step(s@) = 1
@@ -3011,16 +3011,16 @@ function rebuild_line_lists() local s@, k, p$, cl@, c@, n, name$
   next
   sqlite_finalize(s@)
   busy = busy - 1
-  rem Put the ticks back for the contacts on screen.
+  ' Put the ticks back for the contacts on screen.
   for k = 1 to 2
     if cur(pre$(k) + ".company") <> 0 then load_contact(k, cur(pre$(k) + ".contact"))
   next
   return n
 end function
 
-rem ===============================================================
-rem  Users (administrators only)
-rem ===============================================================
+' ===============================================================
+'  Users (administrators only)
+' ===============================================================
 
 function build_users_page(t@) local g@
   g@ = record_grid@("ugrid", t@, "User name,Full name,Role,Active,Last sign-in", "18,30,14,10,28", 560, "on_user_select", 0)
@@ -3123,9 +3123,9 @@ function on_user_new(sender@)
   return 0
 end function
 
-rem How many active administrators there would be if user id had this
-rem role and this active flag -- the one rule users cannot break: someone
-rem must still be able to manage users.
+' How many active administrators there would be if user id had this
+' role and this active flag -- the one rule users cannot break: someone
+' must still be able to manage users.
 function admins_after(id, role$, active) local n
   n = scalar_n("SELECT count(*) FROM users WHERE role = 'admin' AND active = 1 AND id <> ?1", id)
   if role$ = "admin" and active = 1 then n = n + 1
@@ -3180,9 +3180,9 @@ function on_user_save(sender@) local id, s@, u$, p$, role$, active
   sqlite_bindstr(s@, 7, fold$(u$))
   if finish(s@, "save the user") <> 1 then return 0
   if id = 0 then set_cur("user", sqlite_lastid(db@))
-  rem A change to your OWN account takes effect now, not at the next
-  rem sign-in: deactivated, you are signed out; demoted, the session is an
-  rem operator's from here on and the Users page goes away.
+  ' A change to your OWN account takes effect now, not at the next
+  ' sign-in: deactivated, you are signed out; demoted, the session is an
+  ' operator's from here on and the Users page goes away.
   if id = user_id then
     if active = 0 then
       on_sign_out(sender@)
@@ -3197,10 +3197,10 @@ function on_user_save(sender@) local id, s@, u$, p$, role$, active
   return 0
 end function
 
-rem Delete a user. The last-administrator guard is not a formality: this
-rem session's own administrator may have been demoted or deactivated by
-rem ANOTHER program on the same database file, and then the user being
-rem deleted can be the last active administrator left.
+' Delete a user. The last-administrator guard is not a formality: this
+' session's own administrator may have been demoted or deactivated by
+' ANOTHER program on the same database file, and then the user being
+' deleted can be the last active administrator left.
 function on_user_delete(sender@) local id, s@
   if user_role$ <> "admin" then return 0
   id = cur("user")
@@ -3218,11 +3218,11 @@ function on_user_delete(sender@) local id, s@
   return 0
 end function
 
-rem ===============================================================
-rem  Change my password: a modal dialog. form_showmodal waits until
-rem  the dialog is answered -- Change answers 1 when the new password
-rem  was saved, Cancel (a button_modalresult@ of 2) or [X] answers 2.
-rem ===============================================================
+' ===============================================================
+'  Change my password: a modal dialog. form_showmodal waits until
+'  the dialog is answered -- Change answers 1 when the new password
+'  was saved, Cancel (a button_modalresult@ of 2) or [X] answers 2.
+' ===============================================================
 
 function build_password_form() local f@
   f@ = keep@("pw", form@(APP$ + " - change password", 340, 260))
@@ -3250,8 +3250,8 @@ function on_change_password(sender@)
   edit_text@(w@("pw.confirm"), "")
   label_caption@(w@("pw.msg"), "")
   form_modalresult@(w@("pw"), 0)
-  rem The self-test drives the dialog's buttons itself, and form_showmodal
-  rem would wait for a person, so only a real run shows it.
+  ' The self-test drives the dialog's buttons itself, and form_showmodal
+  ' would wait for a person, so only a real run shows it.
   if selftest? = false then
     if form_showmodal(w@("pw")) = 1 then status("Your password was changed.")
   end if
@@ -3282,19 +3282,19 @@ function on_password_ok(sender@) local s@, rec$, n$
   sqlite_bindnum(s@, 2, user_id)
   if finish(s@, "change the password") <> 1 then return 0
   label_caption@(w@("pw.msg"), "")
-  rem Answering the dialog with 1 ends its form_showmodal.
+  ' Answering the dialog with 1 ends its form_showmodal.
   form_modalresult@(w@("pw"), 1)
   return 0
 end function
 
 function on_password_cancel(sender@)
-  rem The button's modal result (2) answers the dialog; nothing else to do.
+  ' The button's modal result (2) answers the dialog; nothing else to do.
   return 0
 end function
 
-rem ===============================================================
-rem  CSV export: one row per contact, with its company's columns
-rem ===============================================================
+' ===============================================================
+'  CSV export: one row per contact, with its company's columns
+' ===============================================================
 
 function csv$(v$)
   return chr$(34) + replacestr$(v$, chr$(34), chr$(34) + chr$(34)) + chr$(34)
@@ -3315,18 +3315,18 @@ function on_export_button(sender@)
   return 0
 end function
 
-rem The export replaces a file only once the person agrees, and never a
-rem database (round 11: on Linux a CSV written over the open database
-rem destroyed every row and said "Exported"). The name is judged as the
-rem backup judges it (name_refusal$: what the OS says is there, and the one
-rem name it gives the file -- so a journal, a log, a device, a link that
-rem leads nowhere are refused under any spelling), and a file that is there
-rem by its BYTES (file_header$): a SQLite database -- the open one under
-rem any name, a backup of it, another program's -- is refused, and so is a
-rem file that cannot be read to tell. The CSV is written beside the target
-rem under a free name and put in its place only once it is all there; the
-rem old file is moved aside first and moved back if that fails, so a
-rem failure leaves the file that was there as it was.
+' The export replaces a file only once the person agrees, and never a
+' database (round 11: on Linux a CSV written over the open database
+' destroyed every row and said "Exported"). The name is judged as the
+' backup judges it (name_refusal$: what the OS says is there, and the one
+' name it gives the file -- so a journal, a log, a device, a link that
+' leads nowhere are refused under any spelling), and a file that is there
+' by its BYTES (file_header$): a SQLite database -- the open one under
+' any name, a backup of it, another program's -- is refused, and so is a
+' file that cannot be read to tell. The CSV is written beside the target
+' under a free name and put in its place only once it is all there; the
+' old file is moved aside first and moved back if that fails, so a
+' failure leaves the file that was there as it was.
 function export_csv(k) local p$, s@, out$, nl$, i, n, sql$, cols$, lines$, why$, c$, h$, t$, o$
   p$ = save_path$(kind$(k) + "s.csv", "CSV file (*.csv)|*.csv")
   if p$ = "" then return 0
@@ -3375,7 +3375,7 @@ function export_csv(k) local p$, s@, out$, nl$, i, n, sql$, cols$, lines$, why$,
     say("Could not write " + p$ + ": no free name beside it for the file being written.")
     return 0
   end if
-  rem (short_write cuts the write short, as a full disk would: self-test)
+  ' (short_write cuts the write short, as a full disk would: self-test)
   if short_write > 0 then
     file_writealltext(t$, bytemid$(out$, 1, short_write))
   else
@@ -3414,8 +3414,8 @@ function export_csv(k) local p$, s@, out$, nl$, i, n, sql$, cols$, lines$, why$,
   return n
 end function
 
-rem p$, or p$ followed by 2, 3, ... -- the first name nothing is at; ""
-rem when none of a hundred is free.
+' p$, or p$ followed by 2, 3, ... -- the first name nothing is at; ""
+' when none of a hundred is free.
 function free_name$(p$) local i, t$
   for i = 1 to 100
     t$ = p$
@@ -3425,18 +3425,18 @@ function free_name$(p$) local i, t$
   return ""
 end function
 
-rem ===============================================================
-rem  Sample data
-rem ===============================================================
+' ===============================================================
+'  Sample data
+' ===============================================================
 
-rem Nobody here exists, and nothing here may lead to somebody who does: every
-rem name says Demo, addresses and profiles end in .example (RFC 2606), the
-rem American numbers are the 555-01xx kept for fiction and the Swedish ones
-rem those the regulator keeps for it, no Brazilian number begins with 0, the
-rem CNPJ spells DEMO (with check digits that hold) and no EIN begins with 00.
+' Nobody here exists, and nothing here may lead to somebody who does: every
+' name says Demo, addresses and profiles end in .example (RFC 2606), the
+' American numbers are the 555-01xx kept for fiction and the Swedish ones
+' those the regulator keeps for it, no Brazilian number begins with 0, the
+' CNPJ spells DEMO (with check digits that hold) and no EIN begins with 00.
 function seed_sample_data() local s$
-  rem A product line's name key is unique, so each line is written with its
-  rem key already computed; the other keys can follow (rekey_all, below).
+  ' A product line's name key is unique, so each line is written with its
+  ' key already computed; the other keys can follow (rekey_all, below).
   s$ = "INSERT INTO product_lines(name, name_key, description) VALUES"
   s$ = s$ + " ('Steel sheets', " + sqlite_quote$(fold$("Steel sheets")) + ", 'Cold and hot rolled sheets'),"
   s$ = s$ + " ('Industrial paint', " + sqlite_quote$(fold$("Industrial paint")) + ", 'Epoxy and polyurethane coatings'),"
@@ -3464,8 +3464,8 @@ function seed_sample_data() local s$
     say("The sample data could not be loaded: " + sqlite_errormsg$())
     return 0
   end if
-  rem Plain SQL cannot compute the keys the search and the unique rules
-  rem compare (they are BASIC's fold$ and tax_key$), so they come after.
+  ' Plain SQL cannot compute the keys the search and the unique rules
+  ' compare (they are BASIC's fold$ and tax_key$), so they come after.
   if rekey_all(db@) <> 1 then
     say("The sample data could not be indexed: " + step_err$)
     return 0
@@ -3473,9 +3473,9 @@ function seed_sample_data() local s$
   return 1
 end function
 
-rem The demonstration (PHOSPHOR_CONTACTS_DEMO=1): a throw-away database in
-rem the temp folder with the sample data, signed in as "demo" -- a way to
-rem look around without creating anything. Its password is "demo123".
+' The demonstration (PHOSPHOR_CONTACTS_DEMO=1): a throw-away database in
+' the temp folder with the sample data, signed in as "demo" -- a way to
+' look around without creating anything. Its password is "demo123".
 function start_demo() local path$, s@
   path$ = temppath$() + "phosphor-contacts-demo.db"
   if file_exists(path$) = 1 then file_delete(path$)
@@ -3491,10 +3491,10 @@ function start_demo() local path$, s@
   return 1
 end function
 
-rem ===============================================================
-rem  The self-test (PHOSPHOR_SELFTEST=1): every window is built and
-rem  driven, but none is shown and app_run() is never called
-rem ===============================================================
+' ===============================================================
+'  The self-test (PHOSPHOR_SELFTEST=1): every window is built and
+'  driven, but none is shown and app_run() is never called
+' ===============================================================
 
 function check(ok?, what$)
   if ok? = true then
@@ -3525,7 +3525,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   path$ = temppath$() + "contact_manager_selftest.db"
   if file_exists(path$) = 1 then file_delete(path$)
 
-  rem --- first run: the login form creates the administrator ---
+  ' --- first run: the login form creates the administrator ---
   open_database(path$)
   check(first_run? = true, "a new database asks for an administrator")
   check(sqlite_scalar(db@, "PRAGMA user_version") = 3 and sqlite_scalar(db@, "PRAGMA application_id") = 1349010253, "it is built at schema version 3, marked as this program's")
@@ -3546,12 +3546,12 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(instr(rec$, "secret1") = 0, "and not as text")
   check(user_name$ = "admin" and user_role$ = "admin", "and it is signed in")
   check(count_of("SELECT count(*) FROM companies") = 5, "the sample data was loaded")
-  rem DE.MO0.000/0001-62 with its punctuation taken out, by hand
+  ' DE.MO0.000/0001-62 with its punctuation taken out, by hand
   check(count_of("SELECT count(*) FROM companies WHERE tax_key = 'DEMO0000000162'") = 1, "with its keys computed")
   check(control_get(w@("users.page"), "TabVisible") = 1, "an administrator sees the Users tab")
   check(instr(statusbar_text$(w@("status")), "3 suppliers, 2 customers, 6 contacts") > 0, "the status bar counts the records")
 
-  rem --- the supplier list and its record ---
+  ' --- the supplier list and its record ---
   check(stringgrid_rowcount(w@("s.grid")) = 4, "three suppliers listed under a header")
   check(stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Demo Ltda.", "sorted by name, UTF-8 intact")
   check(edit_text$(w@("s.f.name")) = "Aço Demo Ltda.", "the first row is loaded into the form")
@@ -3561,19 +3561,19 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(edit_text$(w@("s.k.name")) = "Erik Demo", "into the contact form")
   check(checklist_checked(w@("s.k.lines"), 2) = 1, "with the product line it serves ticked")
 
-  rem --- search and filters ---
+  ' --- search and filters ---
   edit_text@(w@("s.search"), "chicago")
   check(stringgrid_rowcount(w@("s.grid")) = 2, "search finds a company by city")
   edit_text@(w@("s.search"), "Mariana")
   check(stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Demo Ltda.", "and by the name of a contact")
-  rem Case is ignored beyond ASCII: SQLite's LIKE alone folds A-Z only.
+  ' Case is ignored beyond ASCII: SQLite's LIKE alone folds A-Z only.
   edit_text@(w@("s.search"), "AÇO")
   check(stringgrid_rowcount(w@("s.grid")) = 2 and stringgrid_cell$(w@("s.grid"), 1, 2) = "Aço Demo Ltda.", "AÇO finds Aço: case is ignored beyond ASCII")
   edit_text@(w@("s.search"), "SÃO PAULO")
   check(stringgrid_rowcount(w@("s.grid")) = 2, "and SÃO PAULO finds São Paulo")
-  rem "%" and "_" are searched for, not LIKE's wildcards: no sample company
-  rem has either, while as wildcards "%" lists them all and "a_o" finds
-  rem Aço (a-ç-o) and Chicago (a-g-o).
+  ' "%" and "_" are searched for, not LIKE's wildcards: no sample company
+  ' has either, while as wildcards "%" lists them all and "a_o" finds
+  ' Aço (a-ç-o) and Chicago (a-g-o).
   edit_text@(w@("s.search"), "%")
   check(stringgrid_rowcount(w@("s.grid")) = 1, "a % in the search is a percent sign, not a wildcard")
   edit_text@(w@("s.search"), "a_o")
@@ -3586,7 +3586,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   choose("s.linefilter", 1)
   check(stringgrid_rowcount(w@("s.grid")) = 4, "and (any) lists them all again")
 
-  rem --- a new supplier: validation, then insert ---
+  ' --- a new supplier: validation, then insert ---
   click("s.new")
   check(edit_text$(w@("s.f.name")) = "", "New clears the form")
   click("s.save")
@@ -3614,13 +3614,13 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(stringgrid_rowcount(w@("s.grid")) = 2 and stringgrid_cell$(w@("s.grid"), 1, 2) = "Parafusos Demo Ltda.", "a search for 100% finds the name with 100% in it")
   edit_text@(w@("s.search"), "")
 
-  rem --- Brazilian tax ids. The alphanumeric CNPJ is the Receita Federal's
-  rem own example: with A = 17, B = 18, C = 19, D = 20, E = 21 the two
-  rem weighted sums are 459 and 424, so the check digits are 11 - 8 = 3
-  rem and 11 - 6 = 5. The CPF's digits: sums 210 and 255, so 0 and 9. The
-  rem CPF with an "A" (17) in it has check digits that hold by the same
-  rem arithmetic -- sums 226 and 289, so 5 and 8 -- and is refused only
-  rem because a CPF is digits. ---
+  ' --- Brazilian tax ids. The alphanumeric CNPJ is the Receita Federal's
+  ' own example: with A = 17, B = 18, C = 19, D = 20, E = 21 the two
+  ' weighted sums are 459 and 424, so the check digits are 11 - 8 = 3
+  ' and 11 - 6 = 5. The CPF's digits: sums 210 and 255, so 0 and 9. The
+  ' CPF with an "A" (17) in it has check digits that hold by the same
+  ' arithmetic -- sums 226 and 289, so 5 and 8 -- and is refused only
+  ' because a CPF is digits. ---
   check(brazil_id_ok?("12.ABC.345/01DE-35") = true, "an alphanumeric CNPJ is accepted")
   check(brazil_id_ok?("12.ABC.345/01DE-36") = false, "and refused with a wrong check digit")
   check(brazil_id_ok?("99.999.999/0001-91!") = false, "a character outside the printed form is refused, even with the digits right")
@@ -3629,7 +3629,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(brazil_id_ok?("123.456.78A-58") = false, "and a CPF is digits only")
   check(tax_key$("99.999.999/0001-91") = "99999999000191", "the tax key keeps the letters and digits")
 
-  rem --- the partial unique index: one tax id per kind, however written ---
+  ' --- the partial unique index: one tax id per kind, however written ---
   click("s.new")
   type_into("s.f.name", "Copycat Ltda.")
   type_into("s.f.tax_id", "99.999.999/0001-91")
@@ -3640,14 +3640,14 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("s.save")
   check(instr(last_msg$, "already has that tax id") > 0, "and so is the same id written without punctuation")
 
-  rem --- edit the saved one ---
+  ' --- edit the saved one ---
   grid_select("s.grid", id)
   type_into("s.f.phone", "+55 47 0000-3000")
   click("s.save")
   check(scalar_n("SELECT count(*) FROM companies WHERE id = ?1 AND phone = '+55 47 0000-3000' AND updated_by = 1 AND updated_at IS NOT NULL", id) = 1, "an edit is saved with who changed it")
   check(instr(label_caption$(w@("s.f.audit")), "changed") > 0, "and the form shows the audit line")
 
-  rem --- contacts: two of them, the primary rule, product lines ---
+  ' --- contacts: two of them, the primary rule, product lines ---
   click("s.k.new")
   type_into("s.k.name", "Rita Demo")
   type_into("s.k.whatsapp", "+55 47 00000-0001")
@@ -3681,7 +3681,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(stringgrid_cell$(w@("s.cgrid"), 1, 2) = "Jorge Demo", "and the primary contact is listed first")
   check(count_of("SELECT count(*) FROM contacts WHERE name = 'Jorge Demo' AND birthday = ''") = 1, "an empty birthday is kept empty")
 
-  rem --- history for the selected contact ---
+  ' --- history for the selected contact ---
   click("s.h.add")
   check(last_msg$ = "Give the entry a subject.", "an entry needs a subject")
   calendar_date@(w@("s.h.date"), strtodate("2026-10-01"))
@@ -3693,8 +3693,8 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   calendar_date@(w@("s.h.date"), strtodate("2026-10-02"))
   type_into("s.h.subject", "Called back")
   click("s.h.add")
-  rem The list now shows "Called back" (the newer) on its first row, where
-  rem the cursor lands -- but nobody picked it.
+  ' The list now shows "Called back" (the newer) on its first row, where
+  ' the cursor lands -- but nobody picked it.
   answer? = true
   click("s.h.delete")
   check(last_msg$ = "Pick the entry to delete in the list first.", "Delete with no entry picked says so")
@@ -3707,12 +3707,12 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("s.h.delete")
   check(count_of("SELECT count(*) FROM interactions WHERE subject = 'Sent the catalogue'") = 0 and count_of("SELECT count(*) FROM interactions WHERE subject = 'Called back'") = 1, "and Yes deletes that one, not the first row")
 
-  rem --- a double click on a company opens its contacts ---
+  ' --- a double click on a company opens its contacts ---
   pagecontrol_pageindex@(w@("s.detail"), 1)
   control_dblclick@(w@("s.grid"))
   check(pagecontrol_pageindex(w@("s.detail")) = 2, "a double click opens the Contacts tab")
 
-  rem --- deleting a company takes its contacts and history with it ---
+  ' --- deleting a company takes its contacts and history with it ---
   answer? = false
   click("s.delete")
   check(scalar_n("SELECT count(*) FROM companies WHERE id = ?1", id) = 1, "answering No keeps the company")
@@ -3722,13 +3722,13 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(count_of("SELECT count(*) FROM contacts WHERE name IN ('Rita Demo', 'Jorge Demo')") = 0, "its contacts went with it (ON DELETE CASCADE)")
   check(count_of("SELECT count(*) FROM interactions WHERE subject = 'Called back'") = 0, "and their history")
 
-  rem --- customers use the same code with their own widgets; the first
-  rem listed is Metalúrgica Demo, whose sample credit limit is 250000 ---
+  ' --- customers use the same code with their own widgets; the first
+  ' listed is Metalúrgica Demo, whose sample credit limit is 250000 ---
   check(stringgrid_rowcount(w@("c.grid")) = 3, "two customers listed")
   check(edit_text$(w@("c.f.extra")) = "250000", "the customer form shows the credit limit")
   check(label_caption$(w@("c.f.extra.label")) = "Credit limit", "under its own caption")
 
-  rem --- product lines ---
+  ' --- product lines ---
   pagecontrol_pageindex@(w@("pages"), 3)
   click("l.new")
   type_into("l.name", "fasteners")
@@ -3754,9 +3754,9 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("l.save")
   check(instr(last_msg$, "already exists") > 0, "and beyond ASCII: AÇO INOX is Aço inox")
 
-  rem --- CSV export: the whole file, as the sample data says it must be --
-  rem every value quoted, one row per contact, the customers by name, and
-  rem Carlos Demo left serving Fasteners alone (Steel sheets is gone) ---
+  ' --- CSV export: the whole file, as the sample data says it must be --
+  ' every value quoted, one row per contact, the customers by name, and
+  ' Carlos Demo left serving Fasteners alone (Steel sheets is gone) ---
   csvpath$ = temppath$() + "contact_manager_selftest.csv"
   if file_exists(csvpath$) = 1 then file_delete(csvpath$)
   save_as$ = csvpath$
@@ -3774,8 +3774,8 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(text$ = rec$, "with every value of every row quoted")
   file_delete(csvpath$)
 
-  rem --- File > Open database: a file that is not a database changes
-  rem nothing; a usable one is switched to, at its own login ---
+  ' --- File > Open database: a file that is not a database changes
+  ' nothing; a usable one is switched to, at its own login ---
   bad$ = temppath$() + "contact_manager_selftest_bad.db"
   file_writealltext(bad$, "this is not a SQLite database")
   open_as$ = bad$
@@ -3794,7 +3794,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   type_into("login.pass", "secret1")
   click("login.go")
 
-  rem --- a start-up whose database would not open: pick another, or end ---
+  ' --- a start-up whose database would not open: pick another, or end ---
   answer? = true
   open_as$ = bad$
   check(open_another() = 0 and dbpath$ = path$, "after a refused pick, a cancelled one ends the start-up")
@@ -3807,31 +3807,31 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   type_into("login.user", "admin")
   type_into("login.pass", "secret1")
   click("login.go")
-  rem documentspath$() ends in a separator, and adding another doubled it
+  ' documentspath$() ends in a separator, and adding another doubled it
   check(instr(default_db_path$(), dirseparator$() + dirseparator$()) = 0 and extractfilename$(default_db_path$()) = "phosphor-contacts.db", "the default database path has no doubled separator")
   check(db_path_in$(temppath$() + "no-such-folder") = path_combine$(homepath$(), "phosphor-contacts.db"), "and is in the home folder when there is no Documents folder")
 
-  rem --- back up: never onto the open database, however its name is spelled,
-  rem and a failed delete is said ---
+  ' --- back up: never onto the open database, however its name is spelled,
+  ' and a failed delete is said ---
   q$ = "That is the database you have open. A backup has to go to another file."
   save_as$ = path$
   menuitem_click@(w@("menu.backup"))
   check(last_msg$ = q$ and file_exists(path$) = 1, "a backup onto the open database is refused")
-  rem Whether a second spelling reaches the same file is a fact of the
-  rem FOLDER, not of the operating system: NTFS ignores case and ext4 does
-  rem not, but a Linux mount of a Windows drive, a FAT stick or a casefold
-  rem folder ignores it too, and Win32 drops a trailing dot. So a scratch
-  rem file in the same folder answers it, and the backup must follow: where
-  rem the spelling reaches the open database it is refused and the database
-  rem keeps its rows; where it does not, it is another file and the backup
-  rem is written there.
+  ' Whether a second spelling reaches the same file is a fact of the
+  ' FOLDER, not of the operating system: NTFS ignores case and ext4 does
+  ' not, but a Linux mount of a Windows drive, a FAT stick or a casefold
+  ' folder ignores it too, and Win32 drops a trailing dot. So a scratch
+  ' file in the same folder answers it, and the backup must follow: where
+  ' the spelling reaches the open database it is refused and the database
+  ' keeps its rows; where it does not, it is another file and the backup
+  ' is written there.
   scratch$ = temppath$() + "contact_manager_selftest_case.tmp"
   for kind = 1 to 2
     file_writealltext(scratch$, "x")
     blind? = file_exists(spelling$(scratch$, kind)) = 1
     file_delete(scratch$)
     other$ = spelling$(path$, kind)
-    rem (a leftover of a run that stopped: here it is ANOTHER file)
+    ' (a leftover of a run that stopped: here it is ANOTHER file)
     if blind? = false and file_exists(other$) = 1 then file_delete(other$)
     save_as$ = other$
     last_msg$ = ""
@@ -3844,10 +3844,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
       file_delete(other$)
     end if
   next
-  rem is_open_db asks the FILES, so it is checked through names that are
-  rem not aliases at all: the open database under its own name is itself,
-  rem and a backup of it -- another file holding the same rows -- is not,
-  rem nor is a file that is not a database, nor an empty one.
+  ' is_open_db asks the FILES, so it is checked through names that are
+  ' not aliases at all: the open database under its own name is itself,
+  ' and a backup of it -- another file holding the same rows -- is not,
+  ' nor is a file that is not a database, nor an empty one.
   check(is_open_db(path$) = 1 and count_of("SELECT count(*) FROM app_meta") = 0, "the identity check knows the open database by its own name, and takes its mark out again")
   bk$ = temppath$() + "contact_manager_selftest_backup.db"
   if file_exists(bk$) = 1 then file_delete(bk$)
@@ -3862,15 +3862,15 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   file_createempty(bad$)
   check(is_open_db(bad$) = 0 and backup_landed(bad$) = 0, "and so is an empty file")
   file_delete(bad$)
-  rem A read-only session cannot leave the mark, so it cannot prove a file
-  rem that is there to be another one -- and replaces nothing.
+  ' A read-only session cannot leave the mark, so it cannot prove a file
+  ' that is there to be another one -- and replaces nothing.
   read_only? = true
   last_msg$ = ""
   menuitem_click@(w@("menu.backup"))
   read_only? = false
   check(left$(last_msg$, 19) = "Could not make sure" and backup_landed(bk$) = 1, "a read-only session will not replace a file it cannot tell apart")
-  rem Windows will not delete a file another connection holds open; Linux
-  rem will, and the backup then goes ahead.
+  ' Windows will not delete a file another connection holds open; Linux
+  ' will, and the backup then goes ahead.
   held@ = sqlite_open@(bk$)
   sqlite_scalar(held@, "SELECT count(*) FROM companies")
   answer? = true
@@ -3883,10 +3883,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   end if
   check(last_msg$ = q$, "a target that cannot be deleted is reported, not ignored")
   sqlite_close(held@)
-  rem --- export: never over a database, under any name it has, nor over
-  rem any other file unless the person says so; and a write that fails
-  rem leaves the file that was there (round 11: on Linux an export onto the
-  rem open database destroyed every row and said "Exported") ---
+  ' --- export: never over a database, under any name it has, nor over
+  ' any other file unless the person says so; and a write that fails
+  ' leaves the file that was there (round 11: on Linux an export onto the
+  ' open database destroyed every row and said "Exported") ---
   q$ = "That is a SQLite database"
   answer? = true
   save_as$ = path$
@@ -3909,9 +3909,9 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
       file_delete(other$)
     end if
   next
-  rem A name that is no spelling of it at all: on Linux the link
-  rem /proc/self/fd/N to the file SQLite holds open; on Windows the folder's
-  rem 8.3 alias of it, where the volume keeps one and it is CONTAC~N.DB.
+  ' A name that is no spelling of it at all: on Linux the link
+  ' /proc/self/fd/N to the file SQLite holds open; on Windows the folder's
+  ' 8.3 alias of it, where the volume keeps one and it is CONTAC~N.DB.
   alias$ = ""
   for i = 0 to 255
     if os_name$() = "Windows" then
@@ -3965,9 +3965,9 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(n > 0 and left$(text$, 8) = "company," and last_msg$ = "Replace " + z$ + "?" and file_readalltext$(z$) = text$ and file_exists(z$ + ".part") = 0 and file_exists(z$ + ".old") = 0, "and Yes replaces it with the whole export, with nothing left beside it")
   file_delete(z$)
   file_delete(bk$)
-  rem The names SQLite keeps beside a database are no backup: the open
-  rem database's journal is cut short by its next transaction, and any
-  rem other is read as the unfinished work of the file beside it.
+  ' The names SQLite keeps beside a database are no backup: the open
+  ' database's journal is cut short by its next transaction, and any
+  ' other is read as the unfinished work of the file beside it.
   q$ = "A name ending in -journal"
   save_as$ = path$ + "-journal"
   last_msg$ = ""
@@ -3977,10 +3977,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   last_msg$ = ""
   menuitem_click@(w@("menu.backup"))
   check(n = 1 and left$(last_msg$, 25) = q$ and file_exists(path$ + "-wal") = 0, "a backup onto the open database's journal or log is refused, however the name is spelled")
-  rem Another program's file with a HOT journal beside it -- the rollback
-  rem journal of a program killed in mid-transaction. Opening it through
-  rem SQLite rolls the journal back into the file: the fixture is checked
-  rem to do that first, or the checks after it would prove nothing.
+  ' Another program's file with a HOT journal beside it -- the rollback
+  ' journal of a program killed in mid-transaction. Opening it through
+  ' SQLite rolls the journal back into the file: the fixture is checked
+  ' to do that first, or the checks after it would prove nothing.
   other$ = temppath$() + "contact_manager_selftest_hot.db"
   check(make_hot_db(other$) = 1, "a hot journal can be made")
   text$ = file_readalltext$(other$)
@@ -3993,25 +3993,25 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   text$ = file_readalltext$(other$)
   check(open_database(other$) = 0 and instr(last_msg$, other$ + "-journal") > 0 and dbpath$ = path$, "another program's file with a hot journal is refused, naming the journal")
   check(file_readalltext$(other$) = text$ and file_getsize(other$ + "-journal") > 0, "and neither the file nor its journal is touched")
-  rem The same file reached by a name SQLite resolves to ANOTHER, and
-  rem builds the journal's name from that one: on Linux a symbolic link --
-  rem /proc/self/fd/N, the one Linux keeps for every file a process holds
-  rem open, so no privilege is needed to make it -- and on Windows the name
-  rem with a trailing dot, which Windows drops. Beside the name as given
-  rem there is no journal at all; the one SQLite would roll back is
-  rem other$-journal, and it is the one judged. One pair of checks on each
-  rem system, each with the spelling that system has. TWO EXCEPTIONS, said
-  rem rather than hidden. Under --sandbox -- the example runners use one --
-  rem the SQLite package opens no file through a link at all, so on Linux
-  rem there SQLite cannot be asked the name of the link; since round 10 the
-  rem program never hands it one (it judges and opens the file's own name,
-  rem path_canonical$), so there the pair asks that the journal named is
-  rem the one beside the file all the same. And a SQLite older than 3.39.0 is
-  rem not asked the name at all (sqlite_name$): there the pair asks that
-  rem the file's own bytes were judged instead -- the same count of checks
-  rem on every library, so one golden serves them all. macOS has neither
-  rem spelling -- no /proc, and no link a BASIC program can make -- so there
-  rem the pair has no name to ask about; block AI brings real links.
+  ' The same file reached by a name SQLite resolves to ANOTHER, and
+  ' builds the journal's name from that one: on Linux a symbolic link --
+  ' /proc/self/fd/N, the one Linux keeps for every file a process holds
+  ' open, so no privilege is needed to make it -- and on Windows the name
+  ' with a trailing dot, which Windows drops. Beside the name as given
+  ' there is no journal at all; the one SQLite would roll back is
+  ' other$-journal, and it is the one judged. One pair of checks on each
+  ' system, each with the spelling that system has. TWO EXCEPTIONS, said
+  ' rather than hidden. Under --sandbox -- the example runners use one --
+  ' the SQLite package opens no file through a link at all, so on Linux
+  ' there SQLite cannot be asked the name of the link; since round 10 the
+  ' program never hands it one (it judges and opens the file's own name,
+  ' path_canonical$), so there the pair asks that the journal named is
+  ' the one beside the file all the same. And a SQLite older than 3.39.0 is
+  ' not asked the name at all (sqlite_name$): there the pair asks that
+  ' the file's own bytes were judged instead -- the same count of checks
+  ' on every library, so one golden serves them all. macOS has neither
+  ' spelling -- no /proc, and no link a BASIC program can make -- so there
+  ' the pair has no name to ask about; block AI brings real links.
   q$ = file_readalltext$(other$ + "-journal")
   if os_name$() = "Windows" then
     alias$ = spelling$(other$, 2)
@@ -4035,14 +4035,14 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
     check(n = 1 and named$ = sqlite_name$(other$), "a file can be reached by a name that has no journal beside it, though SQLite finds one")
     check(open_database(alias$) = 0 and instr(last_msg$, sqlite_name$(other$) + "-journal") > 0 and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$, "another program's file reached that way is judged by the journal SQLite would roll back, refused, and left with it byte for byte")
   end if
-  rem An older SQLite (before 3.39.0) READS a file to answer the question
-  rem sqlite_name$ asks, and reading it rolls a hot journal back -- so with
-  rem one, the program must not ask. Every library is made to show that
-  rem here, by pretending its age: the version is compared as numbers, the
-  rem name of a file that is there is not asked, and another program's
-  rem file is still refused and left byte for byte, by the journal beside
-  rem the name given or, reached by another name, by its own bytes judged
-  rem on a copy.
+  ' An older SQLite (before 3.39.0) READS a file to answer the question
+  ' sqlite_name$ asks, and reading it rolls a hot journal back -- so with
+  ' one, the program must not ask. Every library is made to show that
+  ' here, by pretending its age: the version is compared as numbers, the
+  ' name of a file that is there is not asked, and another program's
+  ' file is still refused and left byte for byte, by the journal beside
+  ' the name given or, reached by another name, by its own bytes judged
+  ' on a copy.
   keep? = name_safe?
   name_safe? = false
   check(version_at_least?("3.39.0", "3.39.0") = true and version_at_least?("3.38.5", "3.39.0") = false and version_at_least?("3.9.2", "3.39.0") = false and version_at_least?("3.100.0", "3.39.0") = true and version_at_least?("4.0", "3.39.0") = true, "a SQLite version is compared part by part, as numbers")
@@ -4051,18 +4051,18 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(open_database(alias$) = 0 and (unlinked? = true or instr(last_msg$, "other tables (ledger)") > 0) and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$, "and reached by another name, it is judged by its own bytes on a copy, refused, and left with its journal")
   name_safe? = keep?
   if os_name$() <> "Windows" then close #8
-  rem A name SQLite reads as a URI -- wherever the library reads URIs, as
-  rem Ubuntu's does -- names a file nothing has looked at, and ":memory:"
-  rem and "" name none: each is refused before SQLite is handed it, on every
-  rem system, at both doors.
+  ' A name SQLite reads as a URI -- wherever the library reads URIs, as
+  ' Ubuntu's does -- names a file nothing has looked at, and ":memory:"
+  ' and "" name none: each is refused before SQLite is handed it, on every
+  ' system, at both doors.
   check(open_database("file:" + other$) = 0 and instr(last_msg$, "is a URI") > 0 and open_database(":memory:") = 0 and open_database("") = 0 and dbpath$ = path$ and file_readalltext$(other$) = text$ and file_readalltext$(other$ + "-journal") = q$, "a name SQLite reads as a URI, or as no file at all, is not opened, and the file a URI names is left with its journal")
   save_as$ = "file:" + bk$
   last_msg$ = ""
   menuitem_click@(w@("menu.backup"))
   check(instr(last_msg$, "is a URI") > 0 and file_exists(bk$) = 0, "and no backup is written to one")
-  rem A name the folder lists that is no file -- a folder here; on Windows
-  rem also a symbolic link that leads to no file, which SQLite would write
-  rem through without saying where -- is refused.
+  ' A name the folder lists that is no file -- a folder here; on Windows
+  ' also a symbolic link that leads to no file, which SQLite would write
+  ' through without saying where -- is refused.
   z$ = temppath$() + "contact_manager_selftest_dir.db"
   if dir_exists(z$) = 0 then dir_create(z$)
   save_as$ = z$
@@ -4071,11 +4071,11 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   n = flag(left$(last_msg$, 16 + len(z$)) = "Something is at " + z$)
   check(n = 1 and open_database(z$) = 0 and instr(last_msg$, "Something is at " + z$) > 0 and dir_exists(z$) = 1 and dbpath$ = path$, "a name that is listed but is no file is neither backed up to nor opened")
   dir_delete(z$)
-  rem WHAT A NAME IS, ASKED OF THE OS (round 10). On Windows name:stream is
-  rem a stream inside the file name, and name::$DATA is that file itself:
-  rem so x-journal:bk dies with x-journal, and x-wal::$DATA IS x-wal -- each
-  rem past every check of how the name ends. On Linux a colon is a
-  rem character of a file name like any other, and both are files.
+  ' WHAT A NAME IS, ASKED OF THE OS (round 10). On Windows name:stream is
+  ' a stream inside the file name, and name::$DATA is that file itself:
+  ' so x-journal:bk dies with x-journal, and x-wal::$DATA IS x-wal -- each
+  ' past every check of how the name ends. On Linux a colon is a
+  ' character of a file name like any other, and both are files.
   z$ = path$ + "-journal:bk"
   bad$ = path$ + "-wal::$DATA"
   if os_name$() = "Windows" then
@@ -4087,32 +4087,32 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   else
     check(name_refusal$(z$) = "" and name_refusal$(bad$) = "", "a colon in a name is a character like any other where the system says so")
   end if
-  rem A device is no file -- CON on Windows, /dev/null on Linux -- and the
-  rem console is read by waiting for a person: SQLite blocked opening CON,
-  rem past every execution limit.
+  ' A device is no file -- CON on Windows, /dev/null on Linux -- and the
+  ' console is read by waiting for a person: SQLite blocked opening CON,
+  ' past every execution limit.
   if os_name$() = "Windows" then z$ = "CON" else z$ = "/dev/null"
   save_as$ = z$
   last_msg$ = ""
   menuitem_click@(w@("menu.backup"))
   n = flag(last_msg$ <> "" and left$(last_msg$, 9) <> "Backed up")
   check(n = 1 and open_database(z$) = 0 and dbpath$ = path$ and file_header$(z$) <> "empty", "a device is neither backed up to nor opened, nor read as an empty file, and nothing waits on it")
-  rem SQLite reads a URI only from "file:" and a database with no file only
-  rem from ":memory:", both in lower case (sqlite3ParseUri, a memcmp; a
-  rem strcmp): "FILE:..." is a file on Linux, a stream on Windows -- either
-  rem way it is not refused as a URI.
+  ' SQLite reads a URI only from "file:" and a database with no file only
+  ' from ":memory:", both in lower case (sqlite3ParseUri, a memcmp; a
+  ' strcmp): "FILE:..." is a file on Linux, a stream on Windows -- either
+  ' way it is not refused as a URI.
   check(instr(name_refusal$("FILE:" + bk$), "is a URI") = 0 and instr(name_refusal$(":MEMORY:"), "is a URI") = 0 and instr(name_refusal$("file:" + bk$), "is a URI") > 0, "only what SQLite reads as a URI, or as no file, is refused as one: file: and :memory: as SQLite spells them")
-  rem A file shorter than the sixteen bytes the header test reads: `or`
-  rem evaluates every operand, and byteat past its end ended the program.
+  ' A file shorter than the sixteen bytes the header test reads: `or`
+  ' evaluates every operand, and byteat past its end ended the program.
   z$ = temppath$() + "contact_manager_selftest_short.db"
   file_writealltext(z$, "short")
   check(file_header$(z$) = "notdb" and is_open_db(z$) = 0 and open_database(z$) = 0 and instr(last_msg$, "not a SQLite database") > 0 and dbpath$ = path$, "a file of a few bytes is no database, and is refused as one")
   file_delete(z$)
-  rem A journal whose program is still AT WORK on the file: SQLite would
-  rem leave it (pager.c, hasHotJournal, asks the writer's lock first), and
-  rem the program cannot ask that lock -- so it refuses the file, and does
-  rem not say the program stopped. Here the writer is another connection,
-  rem in the middle of a transaction whose pages have spilled into the file;
-  rem it commits afterwards.
+  ' A journal whose program is still AT WORK on the file: SQLite would
+  ' leave it (pager.c, hasHotJournal, asks the writer's lock first), and
+  ' the program cannot ask that lock -- so it refuses the file, and does
+  ' not say the program stopped. Here the writer is another connection,
+  ' in the middle of a transaction whose pages have spilled into the file;
+  ' it commits afterwards.
   z$ = temppath$() + "contact_manager_selftest_live.db"
   if file_exists(z$) = 1 then file_delete(z$)
   v@ = sqlite_open@(z$)
@@ -4123,26 +4123,26 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(n = 1 and open_database(z$) = 0 and instr(last_msg$, "the journal of a program changing the file right now, or of one that stopped in the middle of a change") > 0 and instr(last_msg$, "a program stopped") = 0 and sqlite_commit(v@) = 1 and sqlite_scalar(v@, "SELECT min(x) FROM ledger") = 1000001, "a journal whose program may still be at work is not called a crash, and that program commits afterwards")
   sqlite_close(v@)
   file_delete(z$)
-  rem Real symbolic links, which a BASIC program cannot make: with
-  rem PHOSPHOR_SELFTEST_LINKS naming a folder that holds tojournal.db ->
-  rem other.db-journal and tohot.db -> hot.db, neither leading to a file
-  rem yet, six checks more run here, and one more further on (toown.db).
-  rem The folder holds more for those (round 10): truncvictim.db-journal,
-  rem an empty journal; longlinkname.database -> victim.db-journal, which
-  rem leads to no file; toown.db -> own.db; on Linux tojrn.db ->
-  rem truncvictim.db-journal and a FIFO, pipe.db. On Windows the short
-  rem names TRUNCV~1.DB- and LONGLI~1.DAT are the folder's own 8.3 aliases
-  rem of the first two, which the block checks dir /x gives. Block AI of
-  rem scripts/test.ps1 and scripts/test.sh makes all of it and runs this
-  rem without a sandbox, on each system, and expects the golden's count
-  rem and these seven.
+  ' Real symbolic links, which a BASIC program cannot make: with
+  ' PHOSPHOR_SELFTEST_LINKS naming a folder that holds tojournal.db ->
+  ' other.db-journal and tohot.db -> hot.db, neither leading to a file
+  ' yet, six checks more run here, and one more further on (toown.db).
+  ' The folder holds more for those (round 10): truncvictim.db-journal,
+  ' an empty journal; longlinkname.database -> victim.db-journal, which
+  ' leads to no file; toown.db -> own.db; on Linux tojrn.db ->
+  ' truncvictim.db-journal and a FIFO, pipe.db. On Windows the short
+  ' names TRUNCV~1.DB- and LONGLI~1.DAT are the folder's own 8.3 aliases
+  ' of the first two, which the block checks dir /x gives. Block AI of
+  ' scripts/test.ps1 and scripts/test.sh makes all of it and runs this
+  ' without a sandbox, on each system, and expects the golden's count
+  ' and these seven.
   z$ = environ$("PHOSPHOR_SELFTEST_LINKS")
   if z$ <> "" then
     alias$ = path_combine$(z$, "tojournal.db")
     q$ = path_combine$(z$, "other.db-journal")
-    rem A link that leads to no file is SOMETHING there with no canonical
-    rem name (path_canonical$), on both systems: refused before SQLite,
-    rem which would create the file it leads to, is handed it.
+    ' A link that leads to no file is SOMETHING there with no canonical
+    ' name (path_canonical$), on both systems: refused before SQLite,
+    ' which would create the file it leads to, is handed it.
     named$ = "Something is at " + alias$
     save_as$ = alias$
     answer? = true
@@ -4155,19 +4155,19 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
     make_hot_db(q$)
     text$ = file_readalltext$(q$)
     named$ = file_readalltext$(q$ + "-journal")
-    rem The journal judged is the one beside the link's TARGET, on both
-    rem systems and with every library: the name judged is the one the OS
-    rem gives the file (path_canonical$), and it is the one SQLite is
-    rem handed. (On Windows SQLite names a link's journal after the LINK,
-    rem and until round 10 hot.db-journal was never looked at.)
+    ' The journal judged is the one beside the link's TARGET, on both
+    ' systems and with every library: the name judged is the one the OS
+    ' gives the file (path_canonical$), and it is the one SQLite is
+    ' handed. (On Windows SQLite names a link's journal after the LINK,
+    ' and until round 10 hot.db-journal was never looked at.)
     n = flag(open_database(alias$) = 0 and instr(last_msg$, path_canonical$(q$) + "-journal lies beside it") > 0)
     check(n = 1 and file_readalltext$(q$) = text$ and file_readalltext$(q$ + "-journal") = named$ and dbpath$ = path$, "another program's file reached through a real link is refused, and it and its journal are left byte for byte")
     file_delete(q$ + "-journal")
     file_delete(q$)
-    rem ANOTHER SPELLING OF A JOURNAL'S NAME (round 10): on Windows its 8.3
-    rem alias, on Linux a link to it. truncvictim.db-journal is the empty
-    rem journal a database in TRUNCATE mode leaves; a database written into
-    rem it was deleted at that database's next read.
+    ' ANOTHER SPELLING OF A JOURNAL'S NAME (round 10): on Windows its 8.3
+    ' alias, on Linux a link to it. truncvictim.db-journal is the empty
+    ' journal a database in TRUNCATE mode leaves; a database written into
+    ' it was deleted at that database's next read.
     q$ = path_combine$(z$, "truncvictim.db-journal")
     if os_name$() = "Windows" then
       alias$ = path_combine$(z$, "TRUNCV~1.DB-")
@@ -4180,9 +4180,9 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
     menuitem_click@(w@("menu.backup"))
     n = flag(instr(last_msg$, named$) > 0 and file_exists(q$) = 1 and file_getsize(q$) = 0)
     check(n = 1 and open_database(alias$) = 0 and instr(last_msg$, named$) > 0 and file_getsize(q$) = 0 and dbpath$ = path$, "another spelling of a journal's name -- an 8.3 alias, a link -- is neither backed up to nor opened, and the journal is left empty")
-    rem A link that leads to no file, under its 8.3 alias on Windows: the
-    rem round-9 refusal read the long name only, and LONGLI~1.DAT wrote the
-    rem backup into victim.db-journal.
+    ' A link that leads to no file, under its 8.3 alias on Windows: the
+    ' round-9 refusal read the long name only, and LONGLI~1.DAT wrote the
+    ' backup into victim.db-journal.
     q$ = path_combine$(z$, "victim.db-journal")
     if os_name$() = "Windows" then
       alias$ = path_combine$(z$, "LONGLI~1.DAT")
@@ -4195,8 +4195,8 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
     menuitem_click@(w@("menu.backup"))
     n = flag(instr(last_msg$, named$) > 0 and file_exists(q$) = 0)
     check(n = 1 and open_database(alias$) = 0 and instr(last_msg$, named$) > 0 and file_exists(q$) = 0 and dbpath$ = path$, "a link that leads to no file is refused under any of its names, at both doors")
-    rem A pipe: on Linux a FIFO, whose open blocks until a writer comes --
-    rem the program hung at both doors; on Windows a named pipe's name.
+    ' A pipe: on Linux a FIFO, whose open blocks until a writer comes --
+    ' the program hung at both doors; on Windows a named pipe's name.
     if os_name$() = "Windows" then
       alias$ = chr$(92) + chr$(92) + "." + chr$(92) + "pipe" + chr$(92) + "phosphor-selftest-none"
     else
@@ -4218,7 +4218,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(last_msg$ = "Backed up to " + other$ and file_exists(other$ + "-journal") = 0, "and Yes replaces it with a backup that reads back, its old journal gone")
   file_delete(other$)
 
-  rem --- users: an operator, the last-administrator rule ---
+  ' --- users: an operator, the last-administrator rule ---
   pagecontrol_pageindex@(w@("pages"), 4)
   click("u.new")
   type_into("u.username", "olivia")
@@ -4242,7 +4242,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   type_into("u.confirm", "jose-pw2")
   click("u.save")
   check(count_of("SELECT count(*) FROM users WHERE username = 'josé'") = 1 and instr(last_msg$, "user name is taken") > 0, "a user name beyond ASCII is created, and JOSÉ is the same name")
-  rem A row is loaded when the cursor MOVES onto it, so step off and back.
+  ' A row is loaded when the cursor MOVES onto it, so step off and back.
   grid_select("ugrid", scalar_s("SELECT id FROM users WHERE username = ?1", "olivia"))
   grid_select("ugrid", 1)
   combo_itemindex@(w@("u.role"), 1)
@@ -4254,7 +4254,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("u.save")
   check(instr(last_msg$, "user name is taken") > 0, "user names are unique, case-insensitively")
 
-  rem --- my password ---
+  ' --- my password ---
   menuitem_click@(w@("menu.password"))
   type_into("pw.old", "wrong")
   type_into("pw.new", "secret9")
@@ -4266,10 +4266,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(form_modalresult(w@("pw")) = 1, "the dialog is answered 1 once the password is changed")
   check(password_verify?("secret9", sqlite_scalar$(db@, "SELECT password FROM users WHERE id = 1")) = true, "the new password is the one kept")
 
-  rem --- a second administrator, and the guard on deleting one. This
-  rem session's administrator can only delete ANOTHER user, so the guard
-  rem fires when another program has demoted this one meanwhile: then bob
-  rem is the last active administrator left ---
+  ' --- a second administrator, and the guard on deleting one. This
+  ' session's administrator can only delete ANOTHER user, so the guard
+  ' fires when another program has demoted this one meanwhile: then bob
+  ' is the last active administrator left ---
   click("u.new")
   type_into("u.username", "bob")
   type_into("u.password", "bob-pw-1")
@@ -4285,7 +4285,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(bob > 0 and last_msg$ = "At least one active administrator must remain." and scalar_n("SELECT count(*) FROM users WHERE id = ?1", bob) = 1, "nor can the last active administrator be deleted")
   sqlite_exec(db@, "UPDATE users SET role = 'admin' WHERE id = 1")
 
-  rem --- your own account: a change takes effect at once ---
+  ' --- your own account: a change takes effect at once ---
   grid_select("ugrid", 1)
   combo_itemindex@(w@("u.role"), 1)
   click("u.save")
@@ -4310,7 +4310,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("u.save")
   check(user_id = 0 and scalar_n("SELECT count(*) FROM users WHERE id = ?1 AND active = 0", bob) = 1, "and Yes saves it and signs you out")
 
-  rem --- an operator signs in ---
+  ' --- an operator signs in ---
   type_into("login.user", "olivia")
   type_into("login.pass", "wrong-password")
   click("login.go")
@@ -4333,7 +4333,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("login.go")
   check(user_name$ = "josé", "JOSÉ signs in as josé")
 
-  rem --- an inactive user cannot sign in ---
+  ' --- an inactive user cannot sign in ---
   sqlite_exec(db@, "UPDATE users SET active = 0 WHERE username = 'olivia'")
   menuitem_click@(w@("menu.signout"))
   type_into("login.user", "olivia")
@@ -4341,23 +4341,23 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("login.go")
   check(user_id = 0, "an inactive user cannot sign in")
 
-  rem --- case FOLDING, not lower-casing. The expected keys are
-  rem CaseFolding.txt's: U+03C2 (final sigma) folds to U+03C3, status C;
-  rem U+00DF (ß) and U+1E9E (capital ß) fold to "ss", status F; U+FB01 (the
-  rem fi ligature) to "fi", status F; and U+AB70, a Cherokee small letter,
-  rem folds to its CAPITAL U+13A0, status C -- folding is not lower-casing.
-  rem U+0130 (dotted capital I) is the one departure, on purpose: status F
-  rem says "i" + U+0307, and this program's rule says a plain "i" (fold$) ---
+  ' --- case FOLDING, not lower-casing. The expected keys are
+  ' CaseFolding.txt's: U+03C2 (final sigma) folds to U+03C3, status C;
+  ' U+00DF (ß) and U+1E9E (capital ß) fold to "ss", status F; U+FB01 (the
+  ' fi ligature) to "fi", status F; and U+AB70, a Cherokee small letter,
+  ' folds to its CAPITAL U+13A0, status C -- folding is not lower-casing.
+  ' U+0130 (dotted capital I) is the one departure, on purpose: status F
+  ' says "i" + U+0307, and this program's rule says a plain "i" (fold$) ---
   check(fold$("ΣΩΚΡΑΤΗΣ") = "σωκρατη" + chr$(963) and fold$("σωκρατης") = "σωκρατη" + chr$(963), "a final sigma folds like any sigma")
   check(fold$("straße") = "strasse" and fold$("STRASSE") = "strasse" and fold$(chr$(7838)) = "ss", "ß and capital ß fold to ss")
   check(fold$(chr$(64257) + "LE") = "file" and fold$(chr$(43888)) = chr$(5024), "a ligature and Cherokee fold as CaseFolding.txt says")
   check(fold$(chr$(304) + "STANBUL") = "istanbul" and fold$(chr$(304)) = fold$("I") and fold$(chr$(304)) = fold$("i"), "the dotted capital I folds to a plain i, the key I and i have")
   check(fold$("Aço Demo") = "aço demo", "and an accented Latin name folds as it lower-cases")
-  rem A byte that is not UTF-8 is one ill-formed unit and nothing more
-  rem (Unicode chapter 3, "maximal subpart"): 80 is a lone continuation
-  rem byte, E2 a lead with no continuation after it, F0 one followed by an
-  rem ASCII A. Each stays as it is -- alcase$ leaves it so -- and the ß
-  rem after it (C3 9F, well-formed) still folds to "ss", the A to "a".
+  ' A byte that is not UTF-8 is one ill-formed unit and nothing more
+  ' (Unicode chapter 3, "maximal subpart"): 80 is a lone continuation
+  ' byte, E2 a lead with no continuation after it, F0 one followed by an
+  ' ASCII A. Each stays as it is -- alcase$ leaves it so -- and the ß
+  ' after it (C3 9F, well-formed) still folds to "ss", the A to "a".
   check(fold$(bytestr$(128) + "ß") = bytestr$(128) + "ss" and fold$(bytestr$(226) + "ß") = bytestr$(226) + "ss" and fold$(bytestr$(240) + "Aß") = bytestr$(240) + "ass", "a stray byte does not hide the character after it from the fold")
   check(fold$("ß" + bytestr$(128)) = "ss" + bytestr$(128) and fold$("ß" + bytestr$(226)) = "ss" + bytestr$(226) and fold$(bytestr$(195)) = bytestr$(195), "nor one after a character, or at the end of the text")
   type_into("login.user", "admin")
@@ -4408,18 +4408,18 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   click("c.delete")
   menuitem_click@(w@("menu.signout"))
 
-  rem --- a long list. A refresh first looked its rows up by walking an
-  rem "id,id,id" string (17 s at 2,000 rows), then grew its grid a row at a
-  rem time, which made the grid re-measure every row it had at each step
-  rem (7.5 s at 20,000 rows). Both are quadratic, and no bound in seconds
-  rem tells that apart from a slow machine -- so what is checked is the
-  rem SHAPE: eight times the rows must cost about eight times as long, not
-  rem up to sixty-four. Measured on Windows: 2,500 rows in 62 ms and 20,000
-  rem in 505 ms, a ratio of 8; growing a row at a time made it 39 (173 ms
-  rem and 6,800 ms). The bound, 20, is two and a half times the linear ratio
-  rem and half the quadratic one. The small list is timed twice and the
-  rem faster run kept; the large one is timed again only if it looks slow,
-  rem so one stall of the machine does not decide the check ---
+  ' --- a long list. A refresh first looked its rows up by walking an
+  ' "id,id,id" string (17 s at 2,000 rows), then grew its grid a row at a
+  ' time, which made the grid re-measure every row it had at each step
+  ' (7.5 s at 20,000 rows). Both are quadratic, and no bound in seconds
+  ' tells that apart from a slow machine -- so what is checked is the
+  ' SHAPE: eight times the rows must cost about eight times as long, not
+  ' up to sixty-four. Measured on Windows: 2,500 rows in 62 ms and 20,000
+  ' in 505 ms, a ratio of 8; growing a row at a time made it 39 (173 ms
+  ' and 6,800 ms). The bound, 20, is two and a half times the linear ratio
+  ' and half the quadratic one. The small list is timed twice and the
+  ' faster run kept; the large one is timed again only if it looks slow,
+  ' so one stall of the machine does not decide the check ---
   sqlite_exec(db@, "INSERT INTO companies(kind, name, search_key) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) SELECT 'supplier', 'Bulk ' || printf('%05d', i), 'bulk ' || printf('%05d', i) FROM n")
   set_cur("s.company", 0)
   t1 = best_refresh_ms(1, 0)
@@ -4435,8 +4435,8 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   refresh_companies(1)
   check(stringgrid_rowcount(w@("s.grid")) = 4, "and a shorter list shrinks the grid to its rows")
 
-  rem --- the schema upgrade, version 1 to 3, on a database built the way
-  rem version 1 built it ---
+  ' --- the schema upgrade, version 1 to 3, on a database built the way
+  ' version 1 built it ---
   path3$ = temppath$() + "contact_manager_selftest_v1.db"
   if file_exists(path3$) = 1 then file_delete(path3$)
   v@ = sqlite_open@(path3$)
@@ -4450,7 +4450,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   sqlite_begin(db@)
   check(upgrade(db@, 1) = 1, "the upgrade's steps can run again and find nothing to do")
   sqlite_rollback(db@)
-  rem Two suppliers with one id, written two ways: version 1 let them in.
+  ' Two suppliers with one id, written two ways: version 1 let them in.
   path4$ = temppath$() + "contact_manager_selftest_v1b.db"
   if file_exists(path4$) = 1 then file_delete(path4$)
   v@ = sqlite_open@(path4$)
@@ -4460,17 +4460,17 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(open_database(path4$) = 0 and instr(last_msg$, "same tax id written in different ways") > 0 and instr(last_msg$, "Second (99999999000191)") > 0, "an upgrade the old rows would break is refused, naming them")
   v@ = sqlite_open@(path4$)
   check(sqlite_scalar(v@, "PRAGMA user_version") = 1 and sqlite_scalar(v@, "SELECT count(*) FROM pragma_table_info('companies') WHERE name = 'tax_key'") = 0, "and the database is left as it was")
-  rem A read-only file of an older version cannot be upgraded, and is not
-  rem looked at as it is (its keys follow the old rule): it is refused,
-  rem saying to open a writable copy. query_only refuses every write the
-  rem way a read-only file does.
+  ' A read-only file of an older version cannot be upgraded, and is not
+  ' looked at as it is (its keys follow the old rule): it is refused,
+  ' saying to open a writable copy. query_only refuses every write the
+  ' way a read-only file does.
   sqlite_exec(v@, "UPDATE companies SET tax_id = '' WHERE name = 'Second'; PRAGMA query_only = ON")
   check(create_schema(v@) = 0 and instr(schema_msg$, "read-only") > 0 and instr(schema_msg$, "writable copy") > 0 and sqlite_scalar(v@, "PRAGMA user_version") = 1, "a read-only database of an older version is refused, saying to open a writable copy")
   sqlite_close(v@)
   file_delete(path4$)
 
-  rem --- version 2 to 3, on a database built the way version 2 built it:
-  rem the same columns, with keys LOWER-cased by alcase$ ---
+  ' --- version 2 to 3, on a database built the way version 2 built it:
+  ' the same columns, with keys LOWER-cased by alcase$ ---
   v@ = sqlite_open@(path4$)
   schema_v1(v@)
   migrate_v2(v@)
@@ -4484,7 +4484,7 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(count_of("SELECT count(*) FROM sqlite_master WHERE name IN ('ux_users_username_key', 'ux_product_lines_name_key', 'ux_companies_tax_key')") = 3, "and its unique indexes back")
   sqlite_close(db@)
   file_delete(path4$)
-  rem Version 2 kept STRASSE and straße apart; folded, they are one name.
+  ' Version 2 kept STRASSE and straße apart; folded, they are one name.
   v@ = sqlite_open@(path4$)
   schema_v1(v@)
   migrate_v2(v@)
@@ -4495,10 +4495,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(sqlite_scalar(v@, "PRAGMA user_version") = 2 and sqlite_scalar(v@, "SELECT count(*) FROM users WHERE username_key = 'strasse'") = 1, "and the version-2 database is left as it was")
   sqlite_close(v@)
   file_delete(path4$)
-  rem Turkish: version 2 keyed İLKER as alcase$ does. Folded, U+0130 is a
-  rem plain "i" (fold$), so the key after the upgrade is "ilker" -- the key
-  rem of ilker and of ILKER -- and İSTANBUL TİCARET is searched as
-  rem "istanbul ticaret". Kept with its dot, neither would be found.
+  ' Turkish: version 2 keyed İLKER as alcase$ does. Folded, U+0130 is a
+  ' plain "i" (fold$), so the key after the upgrade is "ilker" -- the key
+  ' of ilker and of ILKER -- and İSTANBUL TİCARET is searched as
+  ' "istanbul ticaret". Kept with its dot, neither would be found.
   v@ = sqlite_open@(path4$)
   schema_v1(v@)
   migrate_v2(v@)
@@ -4518,31 +4518,31 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   sqlite_close(db@)
   file_delete(path4$)
 
-  rem --- an upgrade is linear in its rows. Its duplicate check once counted
-  rem every company of the same kind and tax id FOR EACH company: 8,000 took
-  rem 10 s and 16,000 took 47 s. The same SHAPE check as the list's: 16,000
-  rem companies must cost about 8 times 2,000. Measured on Windows: 450 ms
-  rem and 3,500 ms, a ratio of 8, where the per-row count made it 57 (800 ms
-  rem and 45 s; 37 on Linux). Bound: 20, timed the same way ---
+  ' --- an upgrade is linear in its rows. Its duplicate check once counted
+  ' every company of the same kind and tax id FOR EACH company: 8,000 took
+  ' 10 s and 16,000 took 47 s. The same SHAPE check as the list's: 16,000
+  ' companies must cost about 8 times 2,000. Measured on Windows: 450 ms
+  ' and 3,500 ms, a ratio of 8, where the per-row count made it 57 (800 ms
+  ' and 45 s; 37 on Linux). Bound: 20, timed the same way ---
   t1 = upgrade_ms(path4$, 2000, 0)
   if t1 < 1 then t1 = 1
   t2 = upgrade_ms(path4$, 16000, 20 * t1)
   check(t1 > 0 and t2 > 0 and t2 < 20 * t1, "upgrading 16,000 companies costs about 8 times 2,000, not 64 (" + str$(t1) + " ms, " + str$(t2) + " ms)")
 
-  rem --- another program's SQLite file is not written into: before anything
-  rem is created or upgraded the file must be empty, or carry this
-  rem program's application id, or be a version-1 or -2 file with every
-  rem table and column version 1 built ---
+  ' --- another program's SQLite file is not written into: before anything
+  ' is created or upgraded the file must be empty, or carry this
+  ' program's application id, or be a version-1 or -2 file with every
+  ' table and column version 1 built ---
   v@ = sqlite_open@(path4$)
   sqlite_exec(v@, "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT); INSERT INTO notes(body) VALUES ('mine')")
   sqlite_close(v@)
-  rem "Nothing written" is asked of the file's BYTES: counting its tables
-  rem again could not see a write that changed no count.
+  ' "Nothing written" is asked of the file's BYTES: counting its tables
+  ' again could not see a write that changed no count.
   text$ = file_readalltext$(path4$)
   check(open_database(path4$) = 0 and instr(last_msg$, "not a Contact Manager database") > 0 and instr(last_msg$, "notes") > 0, "another program's database is refused, naming its tables")
   check(bytelen(text$) > 0 and file_readalltext$(path4$) = text$, "and nothing was written into it")
   file_delete(path4$)
-  rem A users table of its own, at a version number that looks like ours.
+  ' A users table of its own, at a version number that looks like ours.
   v@ = sqlite_open@(path4$)
   sqlite_exec(v@, "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT); INSERT INTO users(email) VALUES ('a@b.example'); PRAGMA user_version = 2")
   sqlite_close(v@)
@@ -4556,31 +4556,31 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   text$ = file_readalltext$(path4$)
   check(open_database(path4$) = 0 and instr(last_msg$, "belongs to another program") > 0 and file_readalltext$(path4$) = text$, "and so is a file another program has marked as its own")
   file_delete(path4$)
-  rem This program's mark is not trusted alone: a file carrying it at the
-  rem current version, but without the tables that version has, is damaged
-  rem -- opened, its first query would fail on a table that is not there.
-  rem The first table this program builds is users (schema_v1).
+  ' This program's mark is not trusted alone: a file carrying it at the
+  ' current version, but without the tables that version has, is damaged
+  ' -- opened, its first query would fail on a table that is not there.
+  ' The first table this program builds is users (schema_v1).
   v@ = sqlite_open@(path4$)
   sqlite_exec(v@, "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT); PRAGMA application_id = " + str$(APP_ID) + "; PRAGMA user_version = " + str$(SCHEMA_VERSION))
   sqlite_close(v@)
   text$ = file_readalltext$(path4$)
   check(open_database(path4$) = 0 and instr(last_msg$, "not a complete one: the table users is missing") > 0 and file_readalltext$(path4$) = text$, "a file with this program's mark but not its tables is refused as damaged, and left alone")
   file_delete(path4$)
-  rem And one that has every table but has lost a column of one.
+  ' And one that has every table but has lost a column of one.
   v@ = sqlite_open@(path4$)
   upgrade(v@, 0)
   sqlite_exec(v@, "ALTER TABLE companies DROP COLUMN search_key; PRAGMA application_id = " + str$(APP_ID) + "; PRAGMA user_version = " + str$(SCHEMA_VERSION))
   sqlite_close(v@)
   check(open_database(path4$) = 0 and instr(last_msg$, "the column companies.search_key is missing") > 0, "and so is one that lost a column")
   file_delete(path4$)
-  rem The program's uniqueness rules live in its indexes, and nowhere else
-  rem (on_user_save has no other check), and its deletes in its foreign
-  rem keys: a marked file without them is as damaged as one without a
-  rem column. The rules are read as SQLite reports them -- the expected
-  rem text is the DDL of schema_v1 and rekey_and_check: username_key has no
-  rem COLLATE, so BINARY; username is declared UNIQUE COLLATE NOCASE, which
-  rem SQLite builds as sqlite_autoindex_users_1; contacts.company_id
-  rem references companies(id) ON DELETE CASCADE.
+  ' The program's uniqueness rules live in its indexes, and nowhere else
+  ' (on_user_save has no other check), and its deletes in its foreign
+  ' keys: a marked file without them is as damaged as one without a
+  ' column. The rules are read as SQLite reports them -- the expected
+  ' text is the DDL of schema_v1 and rekey_and_check: username_key has no
+  ' COLLATE, so BINARY; username is declared UNIQUE COLLATE NOCASE, which
+  ' SQLite builds as sqlite_autoindex_users_1; contacts.company_id
+  ' references companies(id) ON DELETE CASCADE.
   v@ = sqlite_open@()
   upgrade(v@, 0)
   r@ = schema_rules@(v@)
@@ -4606,11 +4606,11 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   sqlite_close(v@)
   check(open_database(path4$) = 0 and instr(last_msg$, "the foreign key interactions.contact_id is missing") > 0, "and one whose history no longer goes with its contact")
   file_delete(path4$)
-  rem But a name in a schema is SQLite's to compare, and SQLite ignores the
-  rem case of A-Z in every one: an index spelled in capitals is the same
-  rem index, nocase is the NOCASE collation, a column renamed in capitals is
-  rem the same column (and the index over it the same index). A file that
-  rem differs from this program's only so is this program's.
+  ' But a name in a schema is SQLite's to compare, and SQLite ignores the
+  ' case of A-Z in every one: an index spelled in capitals is the same
+  ' index, nocase is the NOCASE collation, a column renamed in capitals is
+  ' the same column (and the index over it the same index). A file that
+  ' differs from this program's only so is this program's.
   v@ = sqlite_open@(path4$)
   upgrade(v@, 0)
   sqlite_exec(v@, "DROP INDEX ux_users_username_key; CREATE UNIQUE INDEX UX_USERS_USERNAME_KEY ON users(username_key); PRAGMA application_id = " + str$(APP_ID) + "; PRAGMA user_version = " + str$(SCHEMA_VERSION))
@@ -4632,12 +4632,12 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(open_database(path4$) = 1, "and one whose indexed column companies.tax_key is spelled in capitals")
   sqlite_close(db@)
   file_delete(path4$)
-  rem An unmarked file of an earlier version is upgraded, and the upgrade
-  rem builds the unique keys' indexes but not ix_companies_name: a version-1
-  rem file without it would be upgraded, marked, and refused at the next
-  rem start. And an earlier version's file that has lost a part -- a column,
-  rem or a whole table -- is named for what it lost: the tables it has are
-  rem this program's own, and not "other tables".
+  ' An unmarked file of an earlier version is upgraded, and the upgrade
+  ' builds the unique keys' indexes but not ix_companies_name: a version-1
+  ' file without it would be upgraded, marked, and refused at the next
+  ' start. And an earlier version's file that has lost a part -- a column,
+  ' or a whole table -- is named for what it lost: the tables it has are
+  ' this program's own, and not "other tables".
   v@ = sqlite_open@(path4$)
   schema_v1(v@)
   sqlite_exec(v@, "DROP INDEX ix_companies_name; PRAGMA user_version = 1")
@@ -4657,17 +4657,17 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   text$ = file_readalltext$(path4$)
   check(open_database(path4$) = 0 and instr(last_msg$, "an earlier version of Contact Manager made (schema version 2), but the table interactions is missing") > 0 and instr(last_msg$, "other tables") = 0 and file_readalltext$(path4$) = text$, "and so is one that lost a whole table: the tables it has are this program's")
   file_delete(path4$)
-  rem An empty file is a database with nothing in it yet: a new one.
+  ' An empty file is a database with nothing in it yet: a new one.
   file_createempty(path4$)
   check(open_database(path4$) = 1 and first_run? = true and sqlite_scalar(db@, "PRAGMA application_id") = 1349010253, "an empty file is made a new database")
   sqlite_close(db@)
   file_delete(path4$)
-  rem --- this program's own files, left unfinished. An upgrade marks the
-  rem file only as its last statement, so a version-2 file killed in the
-  rem middle of its upgrade is UNMARKED, with a hot journal beside it -- the
-  rem program's likeliest crash. It is judged on a copy, which SQLite rolls
-  rem back exactly as it would roll back the file: a clean version 2, which
-  rem is then opened and upgraded again ---
+  ' --- this program's own files, left unfinished. An upgrade marks the
+  ' file only as its last statement, so a version-2 file killed in the
+  ' middle of its upgrade is UNMARKED, with a hot journal beside it -- the
+  ' program's likeliest crash. It is judged on a copy, which SQLite rolls
+  ' back exactly as it would roll back the file: a clean version 2, which
+  ' is then opened and upgraded again ---
   q$ = path4$ + ".src"
   v@ = make_v2@(q$, 2000)
   hot_begin(v@)
@@ -4677,10 +4677,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(file_exists(check_copy$()) = 0 and file_exists(check_copy$() + "-journal") = 0, "and the copy it was judged on is gone")
   sqlite_close(db@)
   file_delete(path4$)
-  rem A first run killed before its first commit: an empty file beside a
-  rem journal. Beside a file of no pages SQLite rolls nothing back; it
-  rem deletes the journal (sqlite.org/atomiccommit.html, a hot journal
-  rem needs a database that is not empty).
+  ' A first run killed before its first commit: an empty file beside a
+  ' journal. Beside a file of no pages SQLite rolls nothing back; it
+  ' deletes the journal (sqlite.org/atomiccommit.html, a hot journal
+  ' needs a database that is not empty).
   if file_exists(q$) = 1 then file_delete(q$)
   v@ = sqlite_open@(q$)
   sqlite_begin(v@)
@@ -4689,9 +4689,9 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(open_database(path4$) = 1 and first_run? = true and sqlite_scalar(db@, "PRAGMA application_id") = APP_ID and file_exists(path4$ + "-journal") = 0, "and it is opened as the new database it was")
   sqlite_close(db@)
   file_delete(path4$)
-  rem A journal another tool left in PERSIST mode: its header zeroed, so
-  rem it holds nothing to roll back (atomiccommit.html again) and the
-  rem change it was for stays committed.
+  ' A journal another tool left in PERSIST mode: its header zeroed, so
+  ' it holds nothing to roll back (atomiccommit.html again) and the
+  ' change it was for stays committed.
   v@ = make_v2@(path4$, 20)
   sqlite_exec(v@, "PRAGMA journal_mode = PERSIST")
   sqlite_exec(v@, "UPDATE companies SET notes = 'kept'")
@@ -4701,9 +4701,9 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   sqlite_close(db@)
   if file_exists(path4$ + "-journal") = 1 then file_delete(path4$ + "-journal")
   file_delete(path4$)
-  rem And another program's file whose last change is still in its
-  rem write-ahead log: the copy is judged WITH the log, as SQLite would
-  rem read the file, and the file and its log are left byte for byte.
+  ' And another program's file whose last change is still in its
+  ' write-ahead log: the copy is judged WITH the log, as SQLite would
+  ' read the file, and the file and its log are left byte for byte.
   if file_exists(q$) = 1 then file_delete(q$)
   v@ = sqlite_open@(q$)
   sqlite_exec(v@, "PRAGMA journal_mode = WAL")
@@ -4718,11 +4718,11 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(file_readalltext$(path4$) = text$ and file_readalltext$(path4$ + "-wal") = q$ and file_exists(path4$ + "-shm") = 0, "and the file and its log are left as they were")
   file_delete(path4$ + "-wal")
   file_delete(path4$)
-  rem Another program's file beside a journal it FINISHED with, in PERSIST
-  rem mode: the header is zeroed, which is how PERSIST commits, so the
-  rem journal is not hot -- nothing was interrupted, and SQLite rolls
-  rem nothing back (fileformat.html, 3.0). It is refused as another
-  rem program's file, with no word of an interrupted change.
+  ' Another program's file beside a journal it FINISHED with, in PERSIST
+  ' mode: the header is zeroed, which is how PERSIST commits, so the
+  ' journal is not hot -- nothing was interrupted, and SQLite rolls
+  ' nothing back (fileformat.html, 3.0). It is refused as another
+  ' program's file, with no word of an interrupted change.
   v@ = sqlite_open@(path4$)
   sqlite_exec(v@, "PRAGMA journal_mode = PERSIST")
   sqlite_exec(v@, "CREATE TABLE ledger (x); INSERT INTO ledger VALUES (1)")
@@ -4731,19 +4731,19 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   q$ = file_readalltext$(path4$ + "-journal")
   check(bytelen(q$) > 0 and byteat(q$, 1) = 0 and open_database(path4$) = 0 and instr(last_msg$, "other tables (ledger)") > 0 and instr(last_msg$, "stopped") = 0 and instr(last_msg$, "-journal") = 0, "another program's file beside a journal it finished with is refused as its file, with no word of an interrupted change")
   check(file_readalltext$(path4$) = text$ and file_readalltext$(path4$ + "-journal") = q$, "and the file and that journal are left as they were")
-  rem A journal beside it that does not begin as a journal does is one
-  rem SQLite takes for a hot journal by its first byte, finds nothing in,
-  rem and deletes: it is judged on a copy, and named for what it is.
+  ' A journal beside it that does not begin as a journal does is one
+  ' SQLite takes for a hot journal by its first byte, finds nothing in,
+  ' and deletes: it is judged on a copy, and named for what it is.
   file_writealltext(path4$ + "-journal", "not a journal" + space$(500))
   q$ = file_readalltext$(path4$ + "-journal")
   check(open_database(path4$) = 0 and instr(last_msg$, sqlite_name$(path4$) + "-journal lies beside it, which does not begin as a journal does and which SQLite would delete -- and once it has, it is not a Contact Manager database") > 0 and instr(last_msg$, "stopped") = 0 and file_readalltext$(path4$) = text$ and file_readalltext$(path4$ + "-journal") = q$, "one beside a file that is not a journal is judged on a copy and named for what it is, and both are left")
   file_delete(path4$ + "-journal")
   file_delete(path4$)
-  rem This program's own version-2 file killed in mid-upgrade, its page 1
-  rem then torn by a power cut -- the first 100 bytes zero. By its header
-  rem it is no database at all, but its journal holds page 1 as it was, and
-  rem putting such a page back is what a rollback journal is for
-  rem (atomiccommit.html): it is judged on a copy, and opens.
+  ' This program's own version-2 file killed in mid-upgrade, its page 1
+  ' then torn by a power cut -- the first 100 bytes zero. By its header
+  ' it is no database at all, but its journal holds page 1 as it was, and
+  ' putting such a page back is what a rollback journal is for
+  ' (atomiccommit.html): it is judged on a copy, and opens.
   q$ = path4$ + ".src"
   v@ = make_v2@(q$, 2000)
   hot_begin(v@)
@@ -4758,12 +4758,12 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   check(n = 2 and file_header$(path4$) = "notdb" and file_getsize(path4$) = bytelen(text$), "a file killed in mid-upgrade can have its first page torn as well")
   check(open_database(path4$) = 1 and sqlite_scalar(db@, "PRAGMA user_version") = 3 and sqlite_scalar(db@, "PRAGMA application_id") = APP_ID and count_of("SELECT count(*) FROM companies WHERE tax_key <> ''") = 2000 and sqlite_scalar$(db@, "PRAGMA integrity_check") = "ok" and file_exists(path4$ + "-journal") = 0, "and it opens all the same: SQLite puts page 1 back, and the upgrade runs again")
   sqlite_close(db@)
-  rem This program's own file, killed in the middle of a change and reached
-  rem through a real link (block AI, toown.db -> own.db). SQLite rolls back
-  rem the journal beside the name it is HANDED, and on Windows its name of a
-  rem link is the link's own: handed the link, it read the half-written
-  rem file as whole and never looked at own.db-journal (round 10). It is
-  rem handed the file's own name, and the change is rolled back.
+  ' This program's own file, killed in the middle of a change and reached
+  ' through a real link (block AI, toown.db -> own.db). SQLite rolls back
+  ' the journal beside the name it is HANDED, and on Windows its name of a
+  ' link is the link's own: handed the link, it read the half-written
+  ' file as whole and never looked at own.db-journal (round 10). It is
+  ' handed the file's own name, and the change is rolled back.
   z$ = environ$("PHOSPHOR_SELFTEST_LINKS")
   if z$ <> "" then
     alias$ = path_combine$(z$, "toown.db")
@@ -4781,8 +4781,8 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
     file_delete(q$)
   end if
   file_delete(path4$)
-  rem A key that cannot be computed fails the upgrade instead of passing it:
-  rem a SELECT that does not compile used to step as zero rows.
+  ' A key that cannot be computed fails the upgrade instead of passing it:
+  ' a SELECT that does not compile used to step as zero rows.
   v@ = sqlite_open@()
   sqlite_exec(v@, "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)")
   step_err$ = ""
@@ -4790,12 +4790,12 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   sqlite_close(v@)
   file_delete(path3$)
 
-  rem --- the database survives a reopen, and opens read-only too ---
+  ' --- the database survives a reopen, and opens read-only too ---
   open_database(path$)
   check(first_run? = false, "a database with users asks to sign in, not to create one")
   check(count_of("SELECT count(*) FROM companies") = 5, "and everything is still there")
-  rem query_only makes this connection refuse every write the way a
-  rem read-only file does ("attempt to write a readonly database").
+  ' query_only makes this connection refuse every write the way a
+  ' read-only file does ("attempt to write a readonly database").
   sqlite_exec(db@, "PRAGMA query_only = ON")
   check(create_schema(db@) = 1, "a database at the current version is prepared without a write")
   type_into("login.user", "admin")
@@ -4810,10 +4810,10 @@ function run_selftest() local path$, path2$, path3$, path4$, bad$, bk$, other$, 
   return 0
 end function
 
-rem How long a refresh of page k's list takes. With slow = 0 it is the
-rem faster of two runs; otherwise a second run is made only when the first
-rem took slow ms or more -- so a passing check pays for one run, and one
-rem stall of the machine does not fail it.
+' How long a refresh of page k's list takes. With slow = 0 it is the
+' faster of two runs; otherwise a second run is made only when the first
+' took slow ms or more -- so a passing check pays for one run, and one
+' stall of the machine does not fail it.
 function best_refresh_ms(k, slow) local t0, a, b
   t0 = now()
   refresh_companies(k)
@@ -4826,9 +4826,9 @@ function best_refresh_ms(k, slow) local t0, a, b
   return a
 end function
 
-rem How long open_database takes to upgrade a version-1 file of n
-rem companies, each with its own tax id, run as best_refresh_ms runs a
-rem refresh; -1 when the upgrade fails.
+' How long open_database takes to upgrade a version-1 file of n
+' companies, each with its own tax id, run as best_refresh_ms runs a
+' refresh; -1 when the upgrade fails.
 function upgrade_ms(path$, n, slow) local a, b
   a = upgrade_once_ms(path$, n)
   if a < 0 or (slow > 0 and a < slow) then return a
@@ -4852,13 +4852,13 @@ function upgrade_once_ms(path$, n) local v@, t0, ms
   return ms
 end function
 
-rem Leave at p$ another program's SQLite file with a HOT journal beside it,
-rem the way a program killed in the middle of a transaction leaves one: a
-rem table of 20,000 rows is changed inside a transaction with a cache of
-rem one page (hot_begin), so the changed pages are written into the file
-rem before the commit, with their old contents in the journal -- and the
-rem file and the journal are copied at that moment (hot_end). 1 when the
-rem journal holds something.
+' Leave at p$ another program's SQLite file with a HOT journal beside it,
+' the way a program killed in the middle of a transaction leaves one: a
+' table of 20,000 rows is changed inside a transaction with a cache of
+' one page (hot_begin), so the changed pages are written into the file
+' before the commit, with their old contents in the journal -- and the
+' file and the journal are copied at that moment (hot_end). 1 when the
+' journal holds something.
 function make_hot_db(p$) local src$, v@
   src$ = p$ + ".src"
   if file_exists(src$) = 1 then file_delete(src$)
@@ -4869,9 +4869,9 @@ function make_hot_db(p$) local src$, v@
   return hot_end(v@, src$, p$)
 end function
 
-rem On Linux, the symbolic link /proc/self/fd/N to a file this process
-rem holds open on a channel: the one among its open files whose bytes are
-rem text$ (only one of the right size is read). "" when none is.
+' On Linux, the symbolic link /proc/self/fd/N to a file this process
+' holds open on a channel: the one among its open files whose bytes are
+' text$ (only one of the right size is read). "" when none is.
 function fd_link$(text$) local i, f$
   for i = 0 to 255
     f$ = "/proc/self/fd/" + str$(i)
@@ -4884,20 +4884,20 @@ function fd_link$(text$) local i, f$
   return ""
 end function
 
-rem Begin a transaction on v@ whose changed pages spill into the file
-rem before any commit: a rollback journal, and a cache of one page.
+' Begin a transaction on v@ whose changed pages spill into the file
+' before any commit: a rollback journal, and a cache of one page.
 function hot_begin(v@)
   sqlite_exec(v@, "PRAGMA journal_mode = DELETE")
   sqlite_exec(v@, "PRAGMA cache_size = 1")
-  rem The SQLite of macOS spills nothing until told that it may, and then
-  rem only past some tens of pages.
+  ' The SQLite of macOS spills nothing until told that it may, and then
+  ' only past some tens of pages.
   sqlite_exec(v@, "PRAGMA cache_spill = 1")
   return sqlite_begin(v@)
 end function
 
-rem In the middle of v@'s transaction on src$: copy src$ and its journal
-rem to p$ -- what a crash at that moment leaves -- then roll back, close,
-rem and remove src$. 1 when the journal copied holds something.
+' In the middle of v@'s transaction on src$: copy src$ and its journal
+' to p$ -- what a crash at that moment leaves -- then roll back, close,
+' and remove src$. 1 when the journal copied holds something.
 function hot_end(v@, src$, p$)
   if file_exists(p$) = 1 then file_delete(p$)
   if file_exists(p$ + "-journal") = 1 then file_delete(p$ + "-journal")
@@ -4909,8 +4909,8 @@ function hot_end(v@, src$, p$)
   return flag(file_getsize(p$ + "-journal") > 0)
 end function
 
-rem A database at p$ as version 2 left it, with n companies (each its own
-rem tax id) and one administrator; answered OPEN, at version 2.
+' A database at p$ as version 2 left it, with n companies (each its own
+' tax id) and one administrator; answered OPEN, at version 2.
 function make_v2@(p$, n) local v@
   if file_exists(p$) = 1 then file_delete(p$)
   v@ = sqlite_open@(p$)
@@ -4922,16 +4922,16 @@ function make_v2@(p$, n) local v@
   return v@
 end function
 
-rem The second spelling of path$ the backup checks use: kind 1 is the file
-rem name upper-cased, kind 2 the name with a trailing dot.
+' The second spelling of path$ the backup checks use: kind 1 is the file
+' name upper-cased, kind 2 the name with a trailing dot.
 function spelling$(path$, kind)
   if kind = 1 then return extractfilepath$(path$) + ucase$(extractfilename$(path$))
   return path$ + "."
 end function
 
-rem A person picking a filter: combo_itemindex@ does not fire the change
-rem event (only a person's choice does), so the handler the event would
-rem have run is called with the combo as its sender.
+' A person picking a filter: combo_itemindex@ does not fire the change
+' event (only a person's choice does), so the handler the event would
+' have run is called with the combo as its sender.
 function choose(key$, index)
   combo_itemindex@(w@(key$), index)
   on_company_filter(w@(key$))

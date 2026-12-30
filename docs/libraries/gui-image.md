@@ -76,14 +76,14 @@ draws a placeholder instead of stopping. It also builds a one-icon strip and han
 it to a toolbar.
 
 ```basic
-rem   phosphor run viewer.bas
+'   phosphor run viewer.bas
 
 f@ = form@("Viewer", 480, 400)
 
 pic@ = image@(f@)
 control_bounds@(pic@, 20, 20, 440, 300)
-image_stretch@(pic@, 1)            rem fill the box ...
-image_proportional@(pic@, 1)       rem ... without distorting the picture
+image_stretch@(pic@, 1)            ' fill the box ...
+image_proportional@(pic@, 1)       ' ... without distorting the picture
 image_center@(pic@, 1)
 
 gui_clearerror()
@@ -95,7 +95,7 @@ else
   println "logo.png is " + str$(image_picwidth(pic@)) + " x " + str$(image_picheight(pic@))
 end if
 
-rem One strip of 16x16 icons, shared by the toolbar.
+' One strip of 16x16 icons, shared by the toolbar.
 icons@ = imagelist@(16, 16)
 green@ = bitmap@(16, 16)
 canvas_brushcolor@(green@, 65280)

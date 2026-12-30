@@ -1,13 +1,13 @@
-rem ===============================================================
-rem  A window and its button on the taskbar.
-rem
-rem      phosphor examples/taskbar.bas
-rem
-rem  Untick the box and the window's button leaves the taskbar; tick it
-rem  and the button is back, with Phosphor's icon. The second window has
-rem  none from the start. Close the first to end the program.
-rem  docs/libraries/gui-form.md, "On the taskbar", has the details.
-rem ===============================================================
+' ===============================================================
+'  A window and its button on the taskbar.
+'
+'      phosphor examples/taskbar.bas
+'
+'  Untick the box and the window's button leaves the taskbar; tick it
+'  and the button is back, with Phosphor's icon. The second window has
+'  none from the start. Close the first to end the program.
+'  docs/libraries/gui-form.md, "On the taskbar", has the details.
+' ===============================================================
 
 window@ = form@("On the taskbar", 360, 120)
 box@ = checkbox@(window@)

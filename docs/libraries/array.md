@@ -144,8 +144,8 @@ a numeric one — walked with the bounds the arrays themselves report rather tha
 length the program has to remember.
 
 ```basic
-rem A frequency table: labels in a string array, counts in a numeric one,
-rem both walked with the bounds the arrays themselves report.
+' A frequency table: labels in a string array, counts in a numeric one,
+' both walked with the bounds the arrays themselves report.
 
 label@ = sdim@(4)
 count@ = dim@(4)
@@ -155,7 +155,7 @@ label@[2] = "pear"
 label@[3] = "plum"
 label@[4] = "fig"
 
-rem a fresh numeric array is already all zeros, so these just add
+' a fresh numeric array is already all zeros, so these just add
 count@[slot_of("pear")] += 3
 count@[slot_of("fig")] += 1
 

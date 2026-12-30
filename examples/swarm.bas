@@ -1,24 +1,24 @@
-rem ===============================================================
-rem  SWARM -- a ship against everything that comes
-rem
-rem    phosphor examples/swarm.bas
-rem
-rem  The arrows, or W A S D, fly; SPACE held shoots; B is a bomb: every
-rem  shot of theirs is gone, and whoever is in sight is badly hurt. On a
-rem  pad: the stick, the lower button and the right one. P waits, F1 says how fast the game goes, ESC leaves.
-rem  A wave destroyed whole leaves a prize: a red one is a better gun, a
-rem  blue one a shield, a yellow one a bomb.
-rem
-rem  What it shows: many things that move at once (F1 counts them), a sky
-rem  in two parts that go by at different speeds, enemies each with a manner
-rem  of its own, and stages read from a text, swarm/waves.txt. The
-rem  pictures and the sounds are in the folder swarm, beside this
-rem  program; docs/libraries/game.md describes every function.
-rem ===============================================================
+' ===============================================================
+'  SWARM -- a ship against everything that comes
+'
+'    phosphor examples/swarm.bas
+'
+'  The arrows, or W A S D, fly; SPACE held shoots; B is a bomb: every
+'  shot of theirs is gone, and whoever is in sight is badly hurt. On a
+'  pad: the stick, the lower button and the right one. P waits, F1 says how fast the game goes, ESC leaves.
+'  A wave destroyed whole leaves a prize: a red one is a better gun, a
+'  blue one a shield, a yellow one a bomb.
+'
+'  What it shows: many things that move at once (F1 counts them), a sky
+'  in two parts that go by at different speeds, enemies each with a manner
+'  of its own, and stages read from a text, swarm/waves.txt. The
+'  pictures and the sounds are in the folder swarm, beside this
+'  program; docs/libraries/game.md describes every function.
+' ===============================================================
 
 const WIDE = 384
 const HIGH = 216
-const SKY = 512                              : rem how wide the pictures of the sky are
+const SKY = 512                              ' how wide the pictures of the sky are
 const WHITE = 16777215
 const NIGHT = 2101776
 const GOLD = 3985151
@@ -28,16 +28,16 @@ const PINK = 11184895
 const WHO$ = "moth dart spinner rock queen"
 const BEST_GUN = 4
 
-rem Whoever has to be destroyed. age is the seconds since it came in, and
-rem home the height it came in at. whole is the life it began with.
+' Whoever has to be destroyed. age is the seconds since it came in, and
+' home the height it came in at. whole is the life it began with.
 type enemy
   pic@, kind$, life, whole, age, vx, vy, home, wait, hurt, wave@
 end type
 type bullet
   pic@, vx, vy
 end type
-rem A line of waves.txt. left is how many of it are still alive or to
-rem come, and missed how many went by.
+' A line of waves.txt. left is how many of it are still alive or to
+' come, and missed how many went by.
 type wave
   second, kind$, many, gap, home, left, missed
 end type
@@ -48,16 +48,16 @@ if not ishandle?(g@) then
   end
 end if
 game_background@(g@, NIGHT)
-game_smooth@(g@, false)                      : rem square pixels, however large the window
+game_smooth@(g@, false)                      ' square pixels, however large the window
 
-rem The sky is two maps of one tile each, that never end. The camera goes
-rem to the right, and each goes by with its own share of that; everything
-rem that flies has a share of 0, and stays in the window.
+' The sky is two maps of one tile each, that never end. The camera goes
+' to the right, and each goes by with its own share of that; everything
+' that flies has a share of 0, and stays in the window.
 sky@("far", 0.12)
 sky@("near", 0.55)
 
-rem One picture is loaded once. What flies is a copy of one of these,
-rem which are never shown themselves.
+' One picture is loaded once. What flies is a copy of one of these,
+' which are never shown themselves.
 ship@ = sprite_camera@(sprite_layer@(sprite@(g@, "swarm/ship.png"), 2), 0, 0)
 sprite_hitcircle@(sprite_play@(sprite_frames@(ship@, 32, 20), 1, 2, 12, true), 5)
 moth@ = model@("moth", 20, 20, 8)
@@ -68,7 +68,7 @@ queen@ = model@("queen", 84, 72, 27)
 shot@ = sprite_blend@(model@("shot", 14, 6, 4), "light")
 spit@ = model@("spit", 10, 10, 3)
 prize@ = model@("prize", 16, 16, 12)
-boom@ = sprite_blend@(model@("boom", 32, 32, 1), "light")    : rem fire makes brighter what is behind it
+boom@ = sprite_blend@(model@("boom", 32, 32, 1), "light")    ' fire makes brighter what is behind it
 waves$ = file_readalltext$(game_folder$() + "swarm/waves.txt")
 if waves$ = "" then
   println "swarm/waves.txt: it is empty, or not there"
@@ -80,7 +80,7 @@ if game_error() <> 0 then
   end
 end if
 stages = count_stages()
-rem After the check above: with no loudspeaker the game is still a game.
+' After the check above: with no loudspeaker the game is still a game.
 shot_sound@ = sound@(g@, "swarm/shot.wav")
 hit_sound@ = sound@(g@, "swarm/hit.wav")
 boom_sound@ = sound@(g@, "swarm/boom.wav")
@@ -90,21 +90,21 @@ prize_sound@ = sound@(g@, "swarm/prize.wav")
 clear_sound@ = sound@(g@, "swarm/clear.wav")
 alarm_sound@ = sound@(g@, "swarm/alarm.wav")
 music_volume@(g@, 30)
-music_play@(g@, "swarm/tune.ogg", true, 2)   : rem grows for two seconds
+music_play@(g@, "swarm/tune.ogg", true, 2)   ' grows for two seconds
 
 waves@ = pdim@()
 enemies@ = pdim@()
-shots@ = pdim@()                             : rem of the ship
-spits@ = pdim@()                             : rem of the others
+shots@ = pdim@()                             ' of the ship
+spits@ = pdim@()                             ' of the others
 prizes@ = pdim@()
-booms@ = pdim@()                             : rem sprites that play once and go
-rem Sparks: one source throws those of every blow, wherever it is.
+booms@ = pdim@()                             ' sprites that play once and go
+' Sparks: one source throws those of every blow, wherever it is.
 sparks@ = particles_layer@(particles_camera@(particles@(g@), 0, 0), 3)
 particles_blend@(sparks@, "light")
 particles_speed@(particles_life@(sparks@, 0.2, 0.6), 30, 140)
 particles_scale@(sparks@, 0.5, 0.15)
 best = 0
-randomize()                                  : rem or every game would be the same one
+randomize()                                  ' or every game would be the same one
 begin_game()
 
 while game_step?(g@)
@@ -130,7 +130,7 @@ function sky@(name$, share) local m@
   return tilemap_camera@(tilemap_repeat@(m@, true), share, 0)
 end function
 
-rem A picture with its images in a row, hidden, judged as a circle.
+' A picture with its images in a row, hidden, judged as a circle.
 function model@(name$, width, height, radius) local s@
   s@ = sprite_frames@(sprite@(g@, "swarm/" + name$ + ".png"), width, height)
   sprite_hitcircle@(sprite_camera@(s@, 0, 0), radius)
@@ -155,12 +155,12 @@ end sub
 sub begin_life()
   sprite_visible@(sprite_move@(ship@, 60, HIGH / 2), true)
   shield = 1
-  safe = 2.5                                 : rem seconds in which nothing hurts
+  safe = 2.5                                 ' seconds in which nothing hurts
   reload = 0
 end sub
 
-rem How many stages the text has. What is wrong in any of them is said here,
-rem before the game begins, and not after two stages were won.
+' How many stages the text has. What is wrong in any of them is said here,
+' before the game begins, and not after two stages were won.
 function count_stages() local line$, n, i, found, k, tall
   n = 0
   found = 1
@@ -193,7 +193,7 @@ sub stop_with(line, why$)
   end
 end sub
 
-rem Digits, and a point at most.
+' Digits, and a point at most.
 function number?(word$) local i, points
   for i = 1 to len(word$)
     if mid$(word$, i, 1) = "." then
@@ -205,7 +205,7 @@ function number?(word$) local i, points
   return points < 2 and len(word$) > points
 end function
 
-rem Which word of a list it is; 0, none.
+' Which word of a list it is; 0, none.
 function position(name$, list$) local i
   for i = 1 to wordcount(list$, " ")
     if word$(list$, i, " ") = name$ then return i
@@ -213,7 +213,7 @@ function position(name$, list$) local i
   return 0
 end function
 
-rem Reads the waves of this stage out of the text.
+' Reads the waves of this stage out of the text.
 sub begin_stage() local line$, n, i, w@
   forget_all(enemies@)
   forget_all(spits@)
@@ -258,7 +258,7 @@ sub forget(list@, t@)
   record_free(t@)
 end sub
 
-rem --- what the player asks for ---
+' --- what the player asks for ---
 sub read_keys() local x, y
   x = pad_axis(1, "leftx")
   y = pad_axis(1, "lefty")
@@ -273,7 +273,7 @@ sub read_keys() local x, y
   again? = key_hit?("space") or pad_hit?(1, "south")
 end sub
 
-rem --- one step ---
+' --- one step ---
 sub play(dt)
   move_sky(dt)
   flash = max(0, flash - dt)
@@ -305,7 +305,7 @@ sub play(dt)
 end sub
 
 sub move_sky(dt)
-  rem After 100 of them both parts are where they began.
+  ' After 100 of them both parts are where they began.
   flown = (flown + 100 * dt) mod (SKY * 100)
   game_camera@(g@, flown, 0)
 end sub
@@ -335,7 +335,7 @@ sub fly(dt) local x, y, i
   if bomb? and bombs > 0 and mode$ = "play" then explode_all()
 end sub
 
-rem A shot of the ship, so many degrees below straight ahead.
+' A shot of the ship, so many degrees below straight ahead.
 sub shoot_(x, y, slope) local b@
   b@ = bullet@()
   b@.pic@ = sprite_angle@(copy@(shot@, x + 14, y), slope)
@@ -344,7 +344,7 @@ sub shoot_(x, y, slope) local b@
   arr_push@(shots@, b@)
 end sub
 
-rem A shot of anybody else: towards an angle, 180 being to the left.
+' A shot of anybody else: towards an angle, 180 being to the left.
 sub spit_(x, y, angle, speed) local b@
   b@ = bullet@()
   b@.pic@ = sprite_tag@(sprite_layer@(copy@(spit@, x, y), 3), "spit")
@@ -363,7 +363,7 @@ sub explode_all() local e@
   next
 end sub
 
-rem --- the waves ---
+' --- the waves ---
 sub send_waves(dt) local w@, coming?, y
   for each w@ in waves@
     if w@.many > 0 then
@@ -423,7 +423,7 @@ sub bring(w@, y) local e@
   arr_push@(enemies@, e@)
 end sub
 
-rem --- the manners of each ---
+' --- the manners of each ---
 sub move_enemies(dt) local e@, x, y
   for each e@ in enemies@
     e@.age += dt
@@ -437,13 +437,13 @@ sub move_enemies(dt) local e@, x, y
         aim(x, y, 85)
       end if
     elseif e@.kind$ = "dart" then
-      rem It turns towards the ship, but only so fast.
+      ' It turns towards the ship, but only so fast.
       if x > sprite_x(ship@) then e@.vy += sgn(sprite_y(ship@) - y) * 130 * dt
       e@.vy = max(-70, min(70, e@.vy))
       sprite_moveby@(e@.pic@, e@.vx * dt, e@.vy * dt)
       sprite_angle@(e@.pic@, -e@.vy / 3)
     elseif e@.kind$ = "spinner" then
-      rem It comes in, stays for a time and leaves.
+      ' It comes in, stays for a time and leaves.
       if x > WIDE - 70 - (e@.home mod 50) or e@.age > 9 then sprite_moveby@(e@.pic@, e@.vx * dt, 0)
       sprite_turn@(e@.pic@, 160 * dt)
       if e@.wait <= 0 and x < WIDE - 10 then
@@ -457,7 +457,7 @@ sub move_enemies(dt) local e@, x, y
       move_queen(e@, x, y, dt)
     end if
 
-    rem One that was hit is pink for a moment.
+    ' One that was hit is pink for a moment.
     if e@.hurt > 0 then
       e@.hurt -= dt
       if e@.hurt <= 0 then sprite_tint@(e@.pic@, WHITE)
@@ -470,8 +470,8 @@ sub move_enemies(dt) local e@, x, y
   next
 end sub
 
-rem The queen has three ways to shoot, one after the other, and more of
-rem each in every stage.
+' The queen has three ways to shoot, one after the other, and more of
+' each in every stage.
 sub move_queen(e@, x, y, dt) local i, turn
   sprite_moveby@(e@.pic@, sgn(WIDE - 62 - x) * min(40, abs(WIDE - 62 - x) * 4) * dt, 0)
   sprite_move@(e@.pic@, sprite_x(e@.pic@), HIGH / 2 + 8 + sin(e@.age * 0.9) * 55)
@@ -491,7 +491,7 @@ sub move_queen(e@, x, y, dt) local i, turn
   end if
 end sub
 
-rem The angle from a place to the ship.
+' The angle from a place to the ship.
 function towards(x, y)
   return radtodeg(atan2(sprite_y(ship@) - y, sprite_x(ship@) - x))
 end function
@@ -537,7 +537,7 @@ sub move_bullets(dt) local b@, s@, x, y
   next
 end sub
 
-rem --- who hits whom ---
+' --- who hits whom ---
 sub sprite_hit(s@, b@) local e@
   for each e@ in enemies@
     if e@.pic@ = s@ then
@@ -578,7 +578,7 @@ sub destroy(e@) local x, y, i, w@, q@
     burst(x, y, 8, GOLD)
     sound_play@(boom_sound@, 60, side_of(x))
   end if
-  rem A large rock is two small ones.
+  ' A large rock is two small ones.
   if e@.kind$ = "rock" and sprite_scale(e@.pic@) = 1 then
     piece(e@, x, y, -35)
     piece(e@, x, y, 35)
@@ -586,7 +586,7 @@ sub destroy(e@) local x, y, i, w@, q@
   w@.left -= 1
   if w@.left = 0 and w@.missed = 0 then leave_prize(x, y)
   if e@.kind$ = "queen" then
-    rem The bar is of one that is left, if there is any.
+    ' The bar is of one that is left, if there is any.
     boss@ = pointer@(0)
     for each q@ in enemies@
       if q@.kind$ = "queen" and q@ <> e@ then boss@ = q@
@@ -612,8 +612,8 @@ sub piece(e@, x, y, vy) local p@
   arr_push@(enemies@, p@)
 end sub
 
-rem One of the three prizes: always a gun for who has the first one, and a
-rem bomb in its place for who has the best.
+' One of the three prizes: always a gun for who has the first one, and a
+' bomb in its place for who has the best.
 sub leave_prize(x, y) local b@, n
   n = 1 + rnd(3)
   if n = 1 and gun = BEST_GUN then n = 3
@@ -676,7 +676,7 @@ sub suffer()
   end if
 end sub
 
-rem --- fire and sparks ---
+' --- fire and sparks ---
 sub blast(x, y, size)
   arr_push@(booms@, sprite_scale@(sprite_play@(sprite_layer@(copy@(boom@, x, y), 1), 1, 6, 16, false), size))
 end sub
@@ -686,18 +686,18 @@ sub burst(x, y, many, tint)
   particles_burst@(sparks@, many)
 end sub
 
-rem Where a sound is heard: -60 at the left edge of the window, 60 at the
-rem right one, for all of it on one side is too much.
+' Where a sound is heard: -60 at the left edge of the window, 60 at the
+' right one, for all of it on one side is too much.
 function side_of(x)
   return max(-60, min(60, (x / WIDE * 2 - 1) * 60))
 end function
 
-rem --- what is written over the game ---
+' --- what is written over the game ---
 sub show() local i, x, y
   x = sprite_x(ship@)
   y = sprite_y(ship@)
   if sprite_visible?(ship@) then
-    rem A ship that nothing hurts blinks.
+    ' A ship that nothing hurts blinks.
     if int(safe * 12) mod 2 = 1 then sprite_opacity@(ship@, 90) else sprite_opacity@(ship@, 255)
     for i = 1 to shield
       draw_circle@(g@, x, y, 17 + i * 2, BLUE)

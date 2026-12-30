@@ -63,7 +63,7 @@ The interesting line is the one before `app_run()`: the configuration is readabl
 while nothing has ticked yet.
 
 ```basic
-rem   phosphor run clock.bas
+'   phosphor run clock.bas
 remaining = 10
 swept = 0
 
@@ -73,25 +73,25 @@ control_bounds@(now@, 20, 20, 280, 24)
 msg@ = label@(f@, "closing in 10s")
 control_bounds@(msg@, 20, 56, 280, 24)
 
-rem --- a clock timer: interval, handler, and only then start ---
+' --- a clock timer: interval, handler, and only then start ---
 clock@ = timer@()
 timer_interval@(clock@, 1000)
 timer_ontimer@(clock@, "on_tick")
 
-rem --- an idle timer: the same seven helpers, a different reason to fire ---
+' --- an idle timer: the same seven helpers, a different reason to fire ---
 idle@ = idletimer@()
 timer_interval@(idle@, 200)
 timer_ontimer@(idle@, "on_idle")
 
-rem Configuration is readable before a single tick -- this is the whole of what a
-rem headless test can check, and it is worth checking.
+' Configuration is readable before a single tick -- this is the whole of what a
+' headless test can check, and it is worth checking.
 println "every " + str$(timer_interval(clock@)) + " ms, running " + str$(timer_enabled(clock@))
 
 timer_start@(clock@)
 timer_start@(idle@)
 form_show@(f@)
 
-rem Nothing above this line ticked. Everything ticks inside here.
+' Nothing above this line ticked. Everything ticks inside here.
 app_run()
 
 println "ticks left: " + str$(remaining) + ", idle sweeps: " + str$(swept)
@@ -101,8 +101,8 @@ function on_tick(sender@)
   label_caption@(now@, time$())
   remaining = remaining - 1
   if remaining <= 0 then
-    rem The sender IS the timer: stopping it through the handle we were handed is
-    rem what proves the two are the same object and not a copy.
+    ' The sender IS the timer: stopping it through the handle we were handed is
+    ' what proves the two are the same object and not a copy.
     timer_stop@(sender@)
     app_quit()
   else

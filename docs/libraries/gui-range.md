@@ -117,7 +117,7 @@ it and run `phosphor run volume.bas`: drag the slider and the bar follows, becau
 the trackbar's `onchange` handler is the only thing wiring them together.
 
 ```basic
-rem A slider, a progress bar that mirrors it, and a label that says the number.
+' A slider, a progress bar that mirrors it, and a label that says the number.
 
 f@ = form@("Range demo", 440, 220)
 
@@ -142,8 +142,8 @@ form_show@(f@)
 app_run()
 
 function on_slide(sender@)
-  rem The handler reads the position from the handle it was HANDED, not from a
-  rem global -- so a second slider could bind to this same routine.
+  ' The handler reads the position from the handle it was HANDED, not from a
+  ' global -- so a second slider could bind to this same routine.
   p = trackbar_position(sender@)
   progressbar_position@(bar@, p)
   label_caption@(lbl@, str$(p) + "%")

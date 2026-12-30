@@ -144,19 +144,19 @@ and a summary line the controls keep up to date. Save it as `order.bas` and run 
 with `phosphor run order.bas`.
 
 ```basic
-rem --- the window ---
+' --- the window ---
 f@ = form@("Order", 380, 300)
 
-rem one answer out of three
+' one answer out of three
 sz@ = radiogroup@(f@, "Size")
 control_bounds@(sz@, 12, 12, 170, 104)
 radiogroup_add@(sz@, "small")
 radiogroup_add@(sz@, "medium")
 radiogroup_add@(sz@, "large")
-radiogroup_itemindex@(sz@, 2)           rem base-1: "medium"
+radiogroup_itemindex@(sz@, 2)           ' base-1: "medium"
 radiogroup_onchange@(sz@, "on_change")
 
-rem one answer per item
+' one answer per item
 tops@ = checkgroup@(f@, "Toppings")
 control_bounds@(tops@, 196, 12, 170, 104)
 checkgroup_add@(tops@, "cheese")
@@ -164,7 +164,7 @@ checkgroup_add@(tops@, "olives")
 checkgroup_add@(tops@, "ham")
 checkgroup_checked@(tops@, 1, 1)
 
-rem a list with an edit on top of it
+' a list with an edit on top of it
 mode@ = combobox@(f@)
 control_bounds@(mode@, 12, 128, 170, 28)
 combo_add@(mode@, "eat in")
@@ -189,8 +189,8 @@ form_show@(f@)
 app_run()
 
 function on_change(sender@)
-  rem itemindex answers 0 for "nothing chosen" and item$ answers "" for 0,
-  rem so these two compose with no guard between them
+  ' itemindex answers 0 for "nothing chosen" and item$ answers "" for 0,
+  ' so these two compose with no guard between them
   s$ = radiogroup_item$(sz@, radiogroup_itemindex(sz@))
   for i = 1 to checkgroup_count(tops@)
     if checkgroup_checked(tops@, i) = 1 then s$ = s$ + ", " + checkgroup_item$(tops@, i)

@@ -528,22 +528,22 @@ def proven(exe, out):
         wrong.append('the letters of the name of a picture are not looked at')
     for body, because in PARTS_FALSE + [(TRUE_PART, None)]:
         said = parts(exe, 'const WIDE = 320\ng@ = 0\nk = 1 : gust = 9\nsub show()\nendsub\n'
-                          'rem --- a ---\n%s\nrem --- b ---\nsub other() local rest\n  rest = 1\nendsub\n'
+                          'rem --- a ---\n%s\n\' --- b ---\nsub other() local rest\n  rest = 1\nendsub\n'
                      % (TRUE_PART.replace('  x = 0', body) if because else body), out)
         if because is None and said:
             wrong.append('a true part was refused: %s' % said)
         elif because and not any(because in what for what in said):
             wrong.append('a part with `%s` passed, or for another reason: %s' % (body, said))
     for before, after, because in PARTS_ASTRAY:
-        said = parts(exe, 'g@ = 0\nrem --- a ---\n' + TRUE_PART.replace(before, after), out)
+        said = parts(exe, 'g@ = 0\n\' --- a ---\n' + TRUE_PART.replace(before, after), out)
         if before not in TRUE_PART or not any(because in what for what in said):
             wrong.append('a part with %r passed, or for another reason: %s' % (after, said))
     return wrong
 
 
 # A part that can be copied; what it may not have in place of `x = 0`; and what it may
-# not leave out. It ends its blocks in two words and in one: both are the language.
-TRUE_PART = """rem With game_camera@(g@, cx, cy):  a(b@, x - cx)
+# not leave out. It ends its blocks in two words and in one, and has both comments: all are the language.
+TRUE_PART = """' With game_camera@(g@, cx, cy):  a(b@, x - cx)
 type bang
   s@, n
   rest = 0.5e1, on?                   : rem WIDE is only said
@@ -581,12 +581,12 @@ def words():
 
 
 def parts(exe, source, out):
-    """What the parts of a program, from one `rem --- name ---` to the next, need of
+    """What the parts of a program, from one `' --- name ---` to the next, need of
     the rest of it other than g@, or do to it. A name that is not local is a variable
     of the whole program, and one nobody assigned is 0 and no error: so a part copied
     without its constant runs, and draws everything in a corner; and one that keeps
     something in a variable takes it from the game it is copied into."""
-    pieces = re.split(r'^rem --- (.*?) -+$\n', source, flags=re.M)
+    pieces = re.split(r"^(?:rem|') --- (.*?) -+$\n", source, flags=re.M)
     if len(pieces) < 3:
         return ['it has no part between lines of dashes']
     known = words() | {'g@'}

@@ -159,7 +159,7 @@ and compare them ignoring case on Windows only when one of them is not there yet
 A hard link is still a second name nothing here can see.
 
 ```basic
-rem Refuse a name that is not a plain file, or is another spelling of a log.
+' Refuse a name that is not a plain file, or is another spelling of a log.
 p$ = path_combine$(temppath$(), "orders.db")
 k$ = file_kind$(p$)
 if k$ <> "file" and k$ <> "none" then
@@ -213,7 +213,7 @@ write some logs into it, copy every `.log` into an archive beside them, and clea
 up — checking the answer at each step instead of assuming it.
 
 ```basic
-rem Collect every .log in a work directory into an archive beside it.
+' Collect every .log in a work directory into an archive beside it.
 
 work$ = path_combine$(temppath$(), "phosphor_io_demo")
 arch$ = path_combine$(work$, "archive")
@@ -235,7 +235,7 @@ else
     name$ = line$(names$, i)
     src$ = path_combine$(work$, name$)
     total = total + file_getsize(src$)
-    rem the 0 says "do not overwrite": an archive copy already there is kept
+    ' the 0 says "do not overwrite": an archive copy already there is kept
     ok = file_copy(src$, path_combine$(arch$, name$), 0)
     println name$ + "  " + str$(file_getsize(src$)) + " bytes  copied=" + str$(ok)
     i = i + 1

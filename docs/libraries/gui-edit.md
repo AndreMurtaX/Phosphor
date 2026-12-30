@@ -102,7 +102,7 @@ read-only memo that logs the state after every change. It uses all five families
 at once, and it is the shape most data-entry windows end up having.
 
 ```basic
-rem A data-entry form. Run it:  phosphor run entry.bas
+' A data-entry form. Run it:  phosphor run entry.bas
 
 f@ = form@("New entry", 470, 420)
 
@@ -121,25 +121,25 @@ spinedit_value@(qty@, 1)
 
 price@ = floatspinedit@(f@)
 control_bounds@(price@, 110, 88, 110, 26)
-floatspinedit_decimals@(price@, 2)      rem decimals first, then the value
+floatspinedit_decimals@(price@, 2)      ' decimals first, then the value
 floatspinedit_value@(price@, 9.95)
 
 due@ = maskedit@(f@)
 control_bounds@(due@, 110, 124, 130, 26)
-maskedit_mask@(due@, "00\\/00\\/0000")  rem "\/" is a slash; a bare "/" is the locale's
-maskedit_text@(due@, "01/01/2026")      rem punctuated the way the mask shows it
+maskedit_mask@(due@, "00\\/00\\/0000")  ' "\/" is a slash; a bare "/" is the locale's
+maskedit_text@(due@, "01/01/2026")      ' punctuated the way the mask shows it
 
 log@ = memo@(f@)
 control_bounds@(log@, 16, 170, 438, 210)
-memo_readonly@(log@, 1)                 rem the user cannot type; the program still can
+memo_readonly@(log@, 1)                 ' the user cannot type; the program still can
 memo_wordwrap@(log@, 0)
 memo_addline@(log@, "ready — mask is " + maskedit_mask$(due@))
 
-rem Ask once, after the whole form is built: gui_error is sticky.
+' Ask once, after the whole form is built: gui_error is sticky.
 if gui_error() <> 0 then println "a control did not build"
 gui_clearerror()
 
-rem Wire the events LAST, so the setup above does not log itself.
+' Wire the events LAST, so the setup above does not log itself.
 edit_onchange@(name@, "on_edit")
 spinedit_onchange@(qty@, "on_edit")
 
@@ -151,7 +151,7 @@ function on_edit(sender@)
   line$ = line$ + " @ " + str$(floatspinedit_value(price@))
   line$ = line$ + " due " + maskedit_text$(due@)
   memo_addline@(log@, line$)
-  rem keep the log bounded; linecount is 1-based, so it is also the last index
+  ' keep the log bounded; linecount is 1-based, so it is also the last index
   if memo_linecount(log@) > 200 then memo_clear@(log@)
   return 0
 end function

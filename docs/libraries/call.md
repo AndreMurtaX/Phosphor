@@ -99,8 +99,8 @@ order by a loop that knows nothing else about them. `onclose` is deliberately
 never defined, so the third iteration shows what an unbound event does.
 
 ```basic
-rem An event table. Each entry is the NAME of a BASIC routine; the loop that
-rem fires them knows nothing about them beyond that name.
+' An event table. Each entry is the NAME of a BASIC routine; the loop that
+' fires them knows nothing about them beyond that name.
 
 handlers@ = sdim@(3)
 handlers@[1] = "onopen"

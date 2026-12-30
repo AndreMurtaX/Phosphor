@@ -76,30 +76,30 @@ The row helper is a plain BASIC function, because a row of three columns is thre
 calls and nothing in the package bundles them.
 
 ```basic
-rem   phosphor run browser.bas
+'   phosphor run browser.bas
 
 f@ = form@("Browser", 640, 420)
 
-rem --- the tree, on the left ---
+' --- the tree, on the left ---
 tv@ = treeview@(f@)
 control_bounds@(tv@, 8, 8, 200, 370)
 
 gui_clearerror()
 root@ = treenode@(tv@, "projects")
-a@ = treenode@(root@, "phosphor")       rem parent is a node -> a child
+a@ = treenode@(root@, "phosphor")       ' parent is a node -> a child
 b@ = treenode@(root@, "notes")
-treenode_caption@(b@, "notes (old)")    rem answers b@, so it could be chained
+treenode_caption@(b@, "notes (old)")    ' answers b@, so it could be chained
 
 println "the root has " + str$(treenode_childcount(root@)) + " children"
 println "the tree holds " + str$(treeview_nodecount(tv@)) + " nodes in all"
 println "renamed to: " + treenode_caption$(b@)
 
-rem --- the report, on the right ---
+' --- the report, on the right ---
 lv@ = listview@(f@)
 control_bounds@(lv@, 216, 8, 416, 370)
-listview_addcolumn@(lv@, "name")        rem column 1: the item's caption
-listview_addcolumn@(lv@, "size")        rem column 2: subitem 1
-listview_addcolumn@(lv@, "kind")        rem column 3: subitem 2
+listview_addcolumn@(lv@, "name")        ' column 1: the item's caption
+listview_addcolumn@(lv@, "size")        ' column 2: subitem 1
+listview_addcolumn@(lv@, "kind")        ' column 3: subitem 2
 
 first@ = row@(lv@, "readme.md", "4 KB", "text")
 second@ = row@(lv@, "browser.bas", "1 KB", "basic")

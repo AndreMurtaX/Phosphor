@@ -1,31 +1,31 @@
-rem ===============================================================
-rem  GARDEN -- a maze: a bee takes every flower, and three wasps
-rem  are after it
-rem
-rem    phosphor examples/garden.bas
-rem
-rem  The arrows, or W A S D, or the stick of a pad, say where to turn at the
-rem  next opening. After a jar of honey the wasps flee, and the bee
-rem  sends them back to their nest. P waits, ESC leaves.
-rem
-rem  What it shows: a map made from a text you can edit, whose hedges
-rem  join by themselves; creatures that go from place to place of a
-rem  grid; and three ways of chasing, each a few lines. The pictures,
-rem  the sounds and the maze are in the folder garden, beside this
-rem  program; docs/libraries/game.md describes every function.
-rem ===============================================================
+' ===============================================================
+'  GARDEN -- a maze: a bee takes every flower, and three wasps
+'  are after it
+'
+'    phosphor examples/garden.bas
+'
+'  The arrows, or W A S D, or the stick of a pad, say where to turn at the
+'  next opening. After a jar of honey the wasps flee, and the bee
+'  sends them back to their nest. P waits, ESC leaves.
+'
+'  What it shows: a map made from a text you can edit, whose hedges
+'  join by themselves; creatures that go from place to place of a
+'  grid; and three ways of chasing, each a few lines. The pictures,
+'  the sounds and the maze are in the folder garden, beside this
+'  program; docs/libraries/game.md describes every function.
+' ===============================================================
 
 const COLUMNS = 19
 const ROWS = 19
 const TILE = 24
-const TOP_ = 24                              : rem the strip above the maze
-const PATH_ = 17                             : rem the tile of the path; 1 to 16 are hedges
+const TOP_ = 24                              ' the strip above the maze
+const PATH_ = 17                             ' the tile of the path; 1 to 16 are hedges
 const WHITE = 16777215
 const DARK = 2634770
 const GOLD = 3985151
 const FLEEING = 16755560
 
-rem A creature is at a place, and "part" of the way to the next one.
+' A creature is at a place, and "part" of the way to the next one.
 type walker
   pic@, column, row, dx, dy, part, speed, manner, tint, rest
 end type
@@ -43,7 +43,7 @@ next
 nest@ = sprite_svg@(g@, "garden/nest.svg", 22, 22)
 flower@ = sprite_visible@(sprite_svg@(g@, "garden/flower.svg", 11, 11), false)
 honey@ = sprite_visible@(sprite_svg@(g@, "garden/honey.svg", 20, 20), false)
-rem Two pictures side by side in each file: wings open, wings closed.
+' Two pictures side by side in each file: wings open, wings closed.
 bee@ = creature@("garden/bee.svg", 0, WHITE)
 wasps@ = pdim@()
 arr_push@(wasps@, creature@("garden/wasp.svg", 1, color("$4646FF")))
@@ -54,7 +54,7 @@ if game_error() <> 0 then
   println game_errmsg$()
   end
 end if
-rem After the check above: with no loudspeaker the game is still a game.
+' After the check above: with no loudspeaker the game is still a game.
 pick@ = sound@(g@, "garden/pick.wav")
 jar@ = sound@(g@, "garden/honey.wav")
 catch@ = sound@(g@, "garden/catch.wav")
@@ -63,11 +63,11 @@ win@ = sound@(g@, "garden/win.wav")
 music_volume@(g@, 35)
 music_play@(g@, "garden/tune.ogg", true)
 
-flowers@ = pdim@(COLUMNS * ROWS)             : rem what there is to take in each place
+flowers@ = pdim@(COLUMNS * ROWS)             ' what there is to take in each place
 wantx = 0
 wanty = 0
 best = 0
-randomize()                                  : rem or every game would be the same one
+randomize()                                  ' or every game would be the same one
 begin_game()
 
 while game_step?(g@)
@@ -100,9 +100,9 @@ sub begin_game()
   begin_round()
 end sub
 
-rem Reads the maze: # is a hedge, . a flower, o honey, n the nest and h
-rem where the bee begins. A hedge shows the tile that joins it to those
-rem around it: 1 more for one above, 2 at its right, 4 below, 8 at its left.
+' Reads the maze: # is a hedge, . a flower, o honey, n the nest and h
+' where the bee begins. A hedge shows the tile that joins it to those
+' around it: 1 more for one above, 2 at its right, 4 below, 8 at its left.
 sub plant() local column, row, c$, look, i
   camera()
   left = 0
@@ -156,7 +156,7 @@ sub begin_round() local w@, i
   for each w@ in wasps@
     i += 1
     stand(w@, nestx, nesty)
-    w@.rest = i * 2.5 - 1.5                  : rem they come out one after another
+    w@.rest = i * 2.5 - 1.5                  ' they come out one after another
   next
   fear = 0
   ready = 1.6
@@ -171,7 +171,7 @@ sub stand(w@, column, row)
   sprite_angle@(w@.pic@, 0)
 end sub
 
-rem --- one step ---
+' --- one step ---
 sub play(dt) local w@
   if over? then
     if key_hit?("space") or pad_hit?(1, "south") then begin_game()
@@ -184,7 +184,7 @@ sub play(dt) local w@
   end if
   fear = max(0, fear - dt)
 
-  rem Turning back needs no opening.
+  ' Turning back needs no opening.
   if wantx = -bee@.dx and wanty = -bee@.dy and bee@.dx <> bee@.dy then
     bee@.column += bee@.dx
     bee@.row += bee@.dy
@@ -228,7 +228,7 @@ sub want(dx, dy)
   wanty = dy
 end sub
 
-rem From place to place: only on arriving does a creature choose its way.
+' From place to place: only on arriving does a creature choose its way.
 sub go(w@, dt)
   if w@.dx = 0 and w@.dy = 0 then choose(w@)
   if w@.dx = 0 and w@.dy = 0 then return
@@ -237,20 +237,20 @@ sub go(w@, dt)
     w@.part -= 1
     w@.column += w@.dx
     w@.row += w@.dy
-    rem Out at one side, in at the other.
+    ' Out at one side, in at the other.
     if w@.column < 1 and w@.dx < 0 then w@.column = COLUMNS + 1
     if w@.column > COLUMNS and w@.dx > 0 then w@.column = 0
     if w@.manner = 0 then take()
     choose(w@)
     if w@.dx = 0 and w@.dy = 0 then w@.part = 0
   end if
-  rem The pictures fly to the right; 90 degrees more is down.
+  ' The pictures fly to the right; 90 degrees more is down.
   if w@.dx <> 0 then sprite_angle@(w@.pic@, 90 - 90 * w@.dx)
   if w@.dy <> 0 then sprite_angle@(w@.pic@, 90 * w@.dy)
 end sub
 
 function open?(column, row)
-  rem One step outside, and only where the maze itself is open at the side.
+  ' One step outside, and only where the maze itself is open at the side.
   if column < 1 or column > COLUMNS then
     if column < 0 or column > COLUMNS + 1 then return false
     return tilemap_get(map@, max(1, min(COLUMNS, column)), row) >= PATH_
@@ -269,8 +269,8 @@ sub choose(w@) local i, dx, dy, bestx, besty, far, nearest
     end if
     return
   end if
-  rem A wasp never turns back. Of the other ways it takes the one that
-  rem leaves it nearest to where it wants to be.
+  ' A wasp never turns back. Of the other ways it takes the one that
+  ' leaves it nearest to where it wants to be.
   aim(w@)
   nearest = 1000000
   for i = 1 to 4
@@ -278,7 +278,7 @@ sub choose(w@) local i, dx, dy, bestx, besty, far, nearest
     dy = val(word$("-1 0 1 0", i, " "))
     if (dx <> -w@.dx or dy <> -w@.dy) and open?(w@.column + dx, w@.row + dy) then
       far = (w@.column + dx - aimx) ^ 2 + (w@.row + dy - aimy) ^ 2
-      if fear > 0 then far = rnd(1000)       : rem afraid, it goes anywhere
+      if fear > 0 then far = rnd(1000)       ' afraid, it goes anywhere
       if far < nearest then
         nearest = far
         bestx = dx
@@ -290,9 +290,9 @@ sub choose(w@) local i, dx, dy, bestx, besty, far, nearest
   w@.dy = besty
 end sub
 
-rem Where each wasp wants to be. The first follows the bee; the second goes to
-rem where the bee will be; the third comes until it is close, and then turns away
-rem to its corner.
+' Where each wasp wants to be. The first follows the bee; the second goes to
+' where the bee will be; the third comes until it is close, and then turns away
+' to its corner.
 sub aim(w@)
   aimx = bee@.column
   aimy = bee@.row
@@ -362,7 +362,7 @@ sub show() local w@, tint, i
   for each w@ in wasps@
     sprite_move@(w@.pic@, across(w@), down_(w@))
     tint = w@.tint
-    rem Blue while they are afraid, and blinking when it is about to end.
+    ' Blue while they are afraid, and blinking when it is about to end.
     if fear > 2 or fear > 0 and int(fear * 6) mod 2 = 0 then tint = FLEEING
     sprite_tint@(w@.pic@, tint)
   next

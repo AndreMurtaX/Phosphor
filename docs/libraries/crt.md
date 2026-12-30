@@ -226,10 +226,10 @@ It runs in a real terminal, and also survives being piped somewhere, which is
 what the tick cap is for.
 
 ```basic
-rem A status panel: draw the frame once, then rewrite one field until
-rem a key is pressed.   phosphor panel.bas
+' A status panel: draw the frame once, then rewrite one field until
+' a key is pressed.   phosphor panel.bas
 
-ok% = crt_init()                    rem 1 = the sequences below will render
+ok% = crt_init()                    ' 1 = the sequences below will render
 print cls$(); hidecursor$();
 
 print at$(2, 4); bold$(); color$(14); "PHOSPHOR PANEL"; reset$();
@@ -242,7 +242,7 @@ while (k$ = "") and (n% < 100)
   n% = n% + 1
   print at$(6, 4); clreol$(); color$(10); str$(n%); reset$();
   pause(0.2)
-  k$ = inkey$()                     rem "" = nothing waiting -- or no keyboard
+  k$ = inkey$()                     ' "" = nothing waiting -- or no keyboard
 end while
 
 print at$(8, 4); showcursor$();

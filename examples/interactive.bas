@@ -1,12 +1,12 @@
-rem interactive.bas -- console INPUT, the classic way.
-rem
-rem Reads answers from the keyboard with INPUT (typed values) and LINE INPUT (a
-rem whole line), then prints a summary. Run it and type at the prompts:
-rem
-rem   phosphor run examples/interactive.bas
-rem
-rem INPUT prints a "? " prompt; a string prompt with ';' keeps it, with ',' drops
-rem it. INPUT coerces each field to the variable's type, so age% must be a number.
+' interactive.bas -- console INPUT, the classic way.
+'
+' Reads answers from the keyboard with INPUT (typed values) and LINE INPUT (a
+' whole line), then prints a summary. Run it and type at the prompts:
+'
+'   phosphor run examples/interactive.bas
+'
+' INPUT prints a "? " prompt; a string prompt with ';' keeps it, with ',' drops
+' it. INPUT coerces each field to the variable's type, so age% must be a number.
 
 input "Your name"; name$
 input "Your age", age%

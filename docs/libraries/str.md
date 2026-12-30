@@ -249,8 +249,8 @@ splitters answer `""` for a field that is absent and the padding functions never
 truncate, so the layout code has no error path at all.
 
 ```basic
-rem Row 3 has no quantity and row 4 has a price that is not a number.
-rem Neither is an error here; both are answers the program reads.
+' Row 3 has no quantity and row 4 has a price that is not a number.
+' Neither is an error here; both are answers the program reads.
 data$ = "widget,3,4.50\ngrommet,12,0.75\nflange,,9.00\nbolt,50,tbd"
 
 println center$(" INVOICE ", 34, asc("="))

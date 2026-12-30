@@ -122,14 +122,14 @@ converts degrees to radians once at the edge, and the clamp in the middle is the
 interesting line.
 
 ```basic
-rem Haversine distance in kilometres, and the bearing to walk.
+' Haversine distance in kilometres, and the bearing to walk.
 
 function haversine(lat1, lon1, lat2, lon2) local a, dlat, dlon
   dlat = degtorad(lat2 - lat1)
   dlon = degtorad(lon2 - lon1)
   a = sin(dlat / 2) ^ 2 + cos(degtorad(lat1)) * cos(degtorad(lat2)) * sin(dlon / 2) ^ 2
-  rem rounding can push a a hair past 1, and asin outside -1..1 is an error;
-  rem min makes that impossible instead of catching it afterwards.
+  ' rounding can push a a hair past 1, and asin outside -1..1 is an error;
+  ' min makes that impossible instead of catching it afterwards.
   return 2 * 6371.0088 * asin(sqr(min(a, 1)))
 end function
 
@@ -140,7 +140,7 @@ function bearing(lat1, lon1, lat2, lon2) local x, y, dlon
   return radtodeg(atan2(y, x))
 end function
 
-d = haversine(38.7223, -9.1393, 41.1579, -8.6291)   rem Lisbon -> Porto
+d = haversine(38.7223, -9.1393, 41.1579, -8.6291)   ' Lisbon -> Porto
 println "distance " + str$(round(d)) + " km"
 println "bearing  " + str$(round(bearing(38.7223, -9.1393, 41.1579, -8.6291))) + " deg"
 println "further than 300 km? " + str$(cmpval(d, 300))

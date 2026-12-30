@@ -36,19 +36,19 @@ A configuration reader that survives a bad file. The point is that the *caller*
 decides what a failure means — the library only reports it.
 
 ```basic
-rem Read a number from a config file, falling back to a default when
-rem anything at all goes wrong -- a missing file, a key that is not a
-rem number, or a value the program itself judges invalid.
+' Read a number from a config file, falling back to a default when
+' anything at all goes wrong -- a missing file, a key that is not a
+' number, or a value the program itself judges invalid.
 
-rem `on error call` is the form to use inside a function: the handler is a
-rem ROUTINE, so it needs no label, and a label written inside a function body is
-rem not somewhere `on error goto` can reach.
+' `on error call` is the form to use inside a function: the handler is a
+' ROUTINE, so it needs no label, and a label written inside a function body is
+' not somewhere `on error goto` can reach.
 failed? = false
 
 function complain(code, msg$)
   println "config: " + msg$ + "  (code " + str$(code) + ")"
   failed? = true
-  return 0                       rem 0 resumes at the next statement
+  return 0                       ' 0 resumes at the next statement
 end function
 
 function port_or_default(path$, fallback)
@@ -56,12 +56,12 @@ function port_or_default(path$, fallback)
   failed? = false
   n = 0
   cfg@ = cfg_open@(path$)
-  rem section, key, default -- three arguments after the handle. cfg_gets$ takes
-  rem only a key and a default, so it would read "server" and fall back to "port".
+  ' section, key, default -- three arguments after the handle. cfg_gets$ takes
+  ' only a key and a default, so it would read "server" and fall back to "port".
   raw$ = cfg_get$(cfg@, "server", "port", "")
   if raw$ = "" then error("no 'port' key in " + path$)
-  rem the handler RESUMED us here, it did not return for us, so every later
-  rem statement has to ask whether the earlier one already failed
+  ' the handler RESUMED us here, it did not return for us, so every later
+  ' statement has to ask whether the earlier one already failed
   if failed? = false then n = val(raw$)
   if failed? = false and (n < 1 or n > 65535) then error("port " + raw$ + " is out of range")
   on error goto 0

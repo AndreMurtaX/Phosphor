@@ -961,7 +961,7 @@ Every accessor answers for an index it was not given rather than faulting: a hos
 loops over counts, and an out-of-date count must never be able to take the process
 down. `TProgram.StoppableLines` completes the picture for an editor — the ascending,
 de-duplicated set of source lines a statement boundary actually lands on, which is
-*not* every line of the file: `rem`, `next`, `end function`, `end select`, a `case`
+*not* every line of the file: a comment, `next`, `end function`, `end select`, a `case`
 label and a blank line carry none, `a = 1 : b = 2` is one line with two, and a
 function's header line is left out because its boundary runs once at startup and
 never when the function is called.

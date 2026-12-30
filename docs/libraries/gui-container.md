@@ -101,17 +101,17 @@ hold different controls, and — on the second page — a flat tab strip over a 
 field, where the program swaps the value itself.
 
 ```basic
-rem A settings window with both kinds of tab.
-rem   phosphor run settings.bas
+' A settings window with both kinds of tab.
+'   phosphor run settings.bas
 
 primary$ = "primary.example.com"
 backup$  = "backup.example.com"
 
 f@ = form@("Settings", 460, 320)
 pc@ = pagecontrol@(f@)
-control_align@(pc@, 5)                  rem alClient -- the notebook fills the form
+control_align@(pc@, 5)                  ' alClient -- the notebook fills the form
 
-rem --- page 1: a scrolling page with one captioned group on it ---
+' --- page 1: a scrolling page with one captioned group on it ---
 gen@ = tabsheet@(pc@, "General")
 sb@ = scrollbox@(gen@)
 control_align@(sb@, 5)
@@ -122,7 +122,7 @@ chk@ = checkbox@(grp@)
 checkbox_caption@(chk@, "Reopen the last file")
 control_bounds@(chk@, 16, 28, 260, 22)
 
-rem --- page 2: flat tabs over ONE field, with a rule under them ---
+' --- page 2: flat tabs over ONE field, with a rule under them ---
 srv@ = tabsheet@(pc@, "Servers")
 tc@ = tabcontrol@(srv@)
 control_bounds@(tc@, 8, 8, 420, 34)
@@ -132,8 +132,8 @@ tabcontrol_tabindex@(tc@, 1)
 tabcontrol_onchange@(tc@, "on_server_tab")
 
 rule@ = bevel@(srv@)
-bevel_shape@(rule@, 2)                  rem 2 = a top line, i.e. a hairline rule
-bevel_style@(rule@, 0)                  rem 0 = lowered
+bevel_shape@(rule@, 2)                  ' 2 = a top line, i.e. a hairline rule
+bevel_style@(rule@, 0)                  ' 0 = lowered
 control_bounds@(rule@, 8, 52, 420, 4)
 
 hdr@ = panel@(srv@)
@@ -151,8 +151,8 @@ form_show@(f@)
 app_run()
 
 function on_server_tab(sender@)
-  rem The two tabs share one edit box, so the swap is the program's job:
-  rem keep what was typed for the tab we just left, show the other one.
+  ' The two tabs share one edit box, so the swap is the program's job:
+  ' keep what was typed for the tab we just left, show the other one.
   if tabcontrol_tabindex(sender@) = 1 then
     backup$ = edit_text$(field@)
     edit_text@(field@, primary$)

@@ -9,7 +9,7 @@ What the program prints is the page; these functions read the request and set th
 of the response.
 
 ```basic
-rem hello.bas -- phosphor serve hello.bas, then open http://127.0.0.1:8080/?name=Ana
+' hello.bas -- phosphor serve hello.bas, then open http://127.0.0.1:8080/?name=Ana
 if web_path$() = "/" then
   name$ = web_query$("name")
   if name$ = "" then name$ = "world"

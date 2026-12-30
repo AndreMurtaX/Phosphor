@@ -255,7 +255,7 @@ And **every value is bound**, never pasted into SQL — `?1`, `?2` and
 is just a name:
 
 ```basic
-key$ = alcase$(u$)    rem the program's fold$ goes further: see above
+key$ = alcase$(u$)    ' the program's fold$ goes further: see above
 s@ = sqlite_prepare@(db@, "SELECT id, username, password, role, active FROM users WHERE username_key = ?1")
 sqlite_bindstr(s@, 1, key$)
 if sqlite_step(s@) = 1 then rec$ = sqlite_gets$(s@, "password")
@@ -295,7 +295,7 @@ tag, and the handler reads `control_tag(sender@)`.
 f@ = form@("Suppliers")
 save@ = button@(f@)
 button_caption@(save@, "Save")
-control_tag@(save@, 1)          rem 1 = the suppliers page, 2 = the customers page
+control_tag@(save@, 1)          ' 1 = the suppliers page, 2 = the customers page
 button_onclick@(save@, "on_company_save")
 
 function on_company_save(sender@) local k

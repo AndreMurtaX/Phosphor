@@ -96,9 +96,9 @@ synthesises the clicks — which is how the GUI suite tests event wiring on a
 machine with no display. Run it with `phosphor run tools.bas`.
 
 ```basic
-rem Two speed buttons behave as one choice because they share a group
-rem index; a bitmap button confirms; a push button reports. Nothing is
-rem displayed -- every click below is synthesised.
+' Two speed buttons behave as one choice because they share a group
+' index; a bitmap button confirms; a push button reports. Nothing is
+' displayed -- every click below is synthesised.
 
 tool$ = "none"
 
@@ -117,7 +117,7 @@ control_bounds@(fill@, 76, 10, 60, 30)
 speedbutton_onclick@(fill@, "on_tool")
 
 ok@ = bitbtn@(f@)
-control_set@(ok@, "Kind", "bkOK")     rem before the caption, or it wins
+control_set@(ok@, "Kind", "bkOK")     ' before the caption, or it wins
 bitbtn_caption@(ok@, "Apply")
 control_bounds@(ok@, 10, 50, 90, 30)
 bitbtn_onclick@(ok@, "on_apply")
@@ -127,7 +127,7 @@ button_caption@(undo@, "Undo")
 control_bounds@(undo@, 106, 50, 90, 30)
 button_onclick@(undo@, "on_undo")
 
-rem --- drive it with no window and no message loop ---
+' --- drive it with no window and no message loop ---
 speedbutton_click@(pen@)
 speedbutton_down@(pen@, 1)
 println "pen down:  " + str$(speedbutton_down(pen@))

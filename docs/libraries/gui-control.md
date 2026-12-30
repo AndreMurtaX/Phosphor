@@ -167,13 +167,13 @@ a named helper wherever there is one, the bridge for the one property that has n
 and binds the mouse and key events to the **form** — which can carry both.
 
 ```basic
-rem Run it:  phosphor run pointer.bas
+' Run it:  phosphor run pointer.bas
 
 f@ = form@("where is the pointer", 420, 220)
-control_set@(f@, "ShowHint", 1)          rem no named helper; the bridge reaches it
+control_set@(f@, "ShowHint", 1)          ' no named helper; the bridge reaches it
 
 bar@ = panel@(f@)
-control_align@(bar@, 1)                  rem alTop: keeps the full width as it resizes
+control_align@(bar@, 1)                  ' alTop: keeps the full width as it resizes
 control_height@(bar@, 44)
 control_color@(bar@, 15790320)
 
@@ -184,7 +184,7 @@ control_bold@(control_fontsize@(readout@, 11), 1)
 control_hint@(readout@, "the last position the form reported")
 control_anchors@(readout@, "akLeft,akTop,akRight")
 
-rem Mouse events live on TControl, key events need a windowed one -- a form is both.
+' Mouse events live on TControl, key events need a windowed one -- a form is both.
 control_onmousemove@(f@, "on_move")
 control_onkeydown@(f@, "on_key")
 if gui_error() <> 0 then println "something up there was refused, code " + str$(gui_error())

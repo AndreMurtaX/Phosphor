@@ -82,7 +82,7 @@ A one-window reminder: pick a day, pick the colour the note should be written in
 and leave a tray icon behind that can repeat the reminder on demand.
 
 ```basic
-rem Run it:  phosphor run reminder.bas
+' Run it:  phosphor run reminder.bas
 
 f@ = form@("Reminder", 380, 320)
 
@@ -92,7 +92,7 @@ calendar_date@(cal@, today())
 
 cb@ = colorbutton@(f@)
 control_bounds@(cb@, 20, 224, 90, 30)
-colorbutton_color@(cb@, 8388608)          rem TColor is $00BBGGRR -- dark blue
+colorbutton_color@(cb@, 8388608)          ' TColor is $00BBGGRR -- dark blue
 
 set@ = button@(f@)
 button_caption@(set@, "Set reminder")
@@ -112,7 +112,7 @@ if gui_error() <> 0 then println "some control could not be built"
 form_show@(f@)
 app_run()
 
-rem The window is gone; the icon is not. Take it out deliberately.
+' The window is gone; the icon is not. Take it out deliberately.
 control_free(ti@)
 
 function on_click(sender@)

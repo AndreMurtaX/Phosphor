@@ -65,8 +65,8 @@ reports the count. It runs under `phosphor run` on any machine with a desktop
 session — no flag and no second binary.
 
 ```basic
-rem Both captions on one form. The label wraps and hears the mouse;
-rem the static text is a real window with a sunken border.
+' Both captions on one form. The label wraps and hears the mouse;
+' the static text is a real window with a sunken border.
 
 clicks = 0
 
@@ -77,8 +77,8 @@ control_move@(title@, 16, 14)
 control_fontsize@(title@, 13)
 control_bold@(title@, 1)
 
-rem AutoSize is on for a new label, and it would undo the bounds below,
-rem so switch it off first and let WordWrap use the width.
+' AutoSize is on for a new label, and it would undo the bounds below,
+' so switch it off first and let WordWrap use the width.
 msg$ = "Click this paragraph. A label has no window handle, so it takes no focus"
 msg$ = msg$ + " and no tab order -- but mouse events live on TControl, so it"
 msg$ = msg$ + " still hears the click."

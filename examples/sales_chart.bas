@@ -1,21 +1,21 @@
-rem ===============================================================
-rem  A sales report: a chart in a window, saved as a PNG too.
-rem
-rem      phosphor run sales_chart.bas
-rem
-rem  Change the numbers in the loop at the top and run it again. The
-rem  picture is written as sales_chart.png, in the folder you are in.
-rem
-rem  With PHOSPHOR_SELFTEST=1 in the environment it draws the picture,
-rem  looks at it, says what it found and returns without a window.
-rem ===============================================================
+' ===============================================================
+'  A sales report: a chart in a window, saved as a PNG too.
+'
+'      phosphor run sales_chart.bas
+'
+'  Change the numbers in the loop at the top and run it again. The
+'  picture is written as sales_chart.png, in the folder you are in.
+'
+'  With PHOSPHOR_SELFTEST=1 in the environment it draws the picture,
+'  looks at it, says what it found and returns without a window.
+' ===============================================================
 
 type region
   name$
   sales@ = dim@()
 end type
 
-regions@ = pdim@()          : rem an array of handles
+regions@ = pdim@()          ' an array of handles
 
 function add_region@(name$) local r@
   r@ = region@(name$)
@@ -31,10 +31,10 @@ for m = 1 to 6
   arr_push@(south@.sales@, 27 - m)
 next
 
-rem ---- the window ----
+' ---- the window ----
 window@ = form@("Sales", 720, 480)
 chart@ = chart@(window@)
-control_align@(chart@, 5)     : rem fills the window
+control_align@(chart@, 5)     ' fills the window
 chart_title@(chart@, "Sales by month")
 chart_axistitles@(chart@, "Month", "Thousands")
 chart_legend@(chart@, true)
@@ -51,7 +51,7 @@ for m = 1 to 6
   series_add@(goal@, m, 22)
 next
 
-rem ---- the picture ----
+' ---- the picture ----
 picture@ = bitmap@(900, 600)
 chart_draw@(chart@, picture@)
 

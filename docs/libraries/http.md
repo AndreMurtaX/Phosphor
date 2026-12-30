@@ -206,7 +206,7 @@ A search request against a local service. The settings live on a client handle a
 travel with it; only the two lines near the end touch the network.
 
 ```basic
-rem The client carries the address, a header, a timeout and the query.
+' The client carries the address, a header, a timeout and the query.
 
 c@ = http_client@("http://127.0.0.1:8080")
 http_timeout(c@, 5000)
@@ -215,7 +215,7 @@ http_param(c@, "q", "phosphor basic")
 http_param(c@, "page", "2")
 if http_error() <> 0 then println "config refused: " + http_strerror$(http_error())
 
-code = http_status(c@, "/search")      rem GET /search?q=phosphor%20basic&page=2
+code = http_status(c@, "/search")      ' GET /search?q=phosphor%20basic&page=2
 if code = 0 then
   println "nothing answered at " + http_baseurl$(c@)
 else

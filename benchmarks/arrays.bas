@@ -1,4 +1,4 @@
-rem Array reads and writes: the primes below a million, by sieve.
+' Array reads and writes: the primes below a million, by sieve.
 n = 1000000
 a@ = dim@(n)
 c = 0

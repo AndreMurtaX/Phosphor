@@ -82,13 +82,13 @@ readings, and the draw grid beside it paints each one as a bar. Nothing is copie
 between them — the painter reads the table every time it is asked for a cell.
 
 ```basic
-rem Two grids, one model. Run it:  phosphor run bars.bas
+' Two grids, one model. Run it:  phosphor run bars.bas
 
 DAYS = 5
 
 f@ = form@("Two grids", 520, 260)
 
-rem --- the string grid: this is where the numbers actually live ---
+' --- the string grid: this is where the numbers actually live ---
 t@ = stringgrid@(f@)
 control_bounds@(t@, 10, 10, 240, 200)
 stringgrid_colcount@(t@, 2)
@@ -101,7 +101,7 @@ for d = 1 to DAYS
   stringgrid_cell@(t@, 2, d + 1, str$(18 + d))
 next
 
-rem --- the draw grid: same shape, no storage, one column of bars ---
+' --- the draw grid: same shape, no storage, one column of bars ---
 bars@ = drawgrid@(f@)
 control_bounds@(bars@, 260, 10, 240, 200)
 drawgrid_colcount@(bars@, 1)
@@ -114,8 +114,8 @@ drawgrid_cursor@(bars@, 1, 2)
 println "cursor on column "; drawgrid_col(bars@); ", row "; drawgrid_row(bars@);
 println " -- "; stringgrid_cell$(t@, 1, drawgrid_row(bars@))
 
-rem A late correction. Changing the table does not repaint anything by itself,
-rem so ask for the one cell that moved.
+' A late correction. Changing the table does not repaint anything by itself,
+' so ask for the one cell that moved.
 stringgrid_cell@(t@, 2, 3, "27")
 drawgrid_drawcell@(bars@, 1, 3)
 
@@ -123,14 +123,14 @@ form_show@(f@)
 app_run()
 
 function paint_bar(sender@, col%, row%, x%, y%, w%, h%, state$)
-  rem sender@ is the grid itself: canvas_* paints straight onto it
+  ' sender@ is the grid itself: canvas_* paints straight onto it
   canvas_brushcolor@(sender@, 16777215)
   canvas_fillrect@(sender@, x%, y%, x% + w%, y% + h%)
   if instr(state$, "X") > 0 then
     canvas_fontcolor@(sender@, 0)
     canvas_textout@(sender@, x% + 4, y% + 2, "high")
   else
-    rem row 3 here is row 3 there -- both grids are base-1 with one header row
+    ' row 3 here is row 3 there -- both grids are base-1 with one header row
     v = val(stringgrid_cell$(t@, 2, row%))
     if instr(state$, "S") > 0 then
       canvas_brushcolor@(sender@, 65535)

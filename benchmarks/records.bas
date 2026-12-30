@@ -1,4 +1,4 @@
-rem A game's frame: 1000 objects moved and tested, 1000 times.
+' A game's frame: 1000 objects moved and tested, 1000 times.
 type obj
   x, y, dx = 1, dy = 0.5
 end type

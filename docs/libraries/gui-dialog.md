@@ -137,8 +137,8 @@ because it wants a title, a filter and a starting folder — and asks where to p
 with the one-shot, because there it wants none of that.
 
 ```basic
-rem Copy a report somewhere the user picks. Every step can be cancelled,
-rem and every cancel is an empty string or a zero, not an error.
+' Copy a report somewhere the user picks. Every step can be cancelled,
+' and every cancel is an empty string or a zero, not an error.
 
 d@ = opendialog@()
 dialog_title@(d@, "Choose a report")

@@ -1,18 +1,18 @@
-rem ===============================================================
-rem  STARS -- a small game: catch the stars, keep clear of the rocks
-rem
-rem    phosphor examples/stars.bas
-rem
-rem  The arrows, or A and D, move the ship, and so does the left stick
-rem  of a pad. ESC leaves. The pictures and sounds are in the folder
-rem  stars, beside this program; docs/libraries/game.md and
-rem  game-audio.md describe every function.
-rem
-rem  To give it to somebody as an application of its own:
-rem
-rem    phosphor compile examples/stars.bas stars.pbc
-rem    phosphor pack --assets examples/stars stars.pbc Stars.exe
-rem ===============================================================
+' ===============================================================
+'  STARS -- a small game: catch the stars, keep clear of the rocks
+'
+'    phosphor examples/stars.bas
+'
+'  The arrows, or A and D, move the ship, and so does the left stick
+'  of a pad. ESC leaves. The pictures and sounds are in the folder
+'  stars, beside this program; docs/libraries/game.md and
+'  game-audio.md describe every function.
+'
+'  To give it to somebody as an application of its own:
+'
+'    phosphor compile examples/stars.bas stars.pbc
+'    phosphor pack --assets examples/stars stars.pbc Stars.exe
+' ===============================================================
 
 const WIDE = 320
 const HIGH = 240
@@ -29,10 +29,10 @@ if not ishandle?(g@) then
   end
 end if
 game_background@(g@, NIGHT)
-game_smooth@(g@, false)                      : rem square pixels, however large the window
+game_smooth@(g@, false)                      ' square pixels, however large the window
 
-rem One picture is loaded once. What falls are copies of these two, which
-rem share it and are never shown themselves.
+' One picture is loaded once. What falls are copies of these two, which
+' share it and are never shown themselves.
 ship@ = sprite_layer@(sprite@(g@, "stars/ship.png"), 2)
 star_model@ = sprite@(g@, "stars/star.png")
 rock_model@ = sprite@(g@, "stars/rock.png")
@@ -40,13 +40,13 @@ if game_error() <> 0 then
   println game_errmsg$()
   end
 end if
-rem After the check above: with no loudspeaker the game is still a game.
+' After the check above: with no loudspeaker the game is still a game.
 catch@ = sound@(g@, "stars/catch.wav")
 crash@ = sound@(g@, "stars/crash.wav")
 
 sprite_hitcircle@(ship@, 6)
-sprite_frames@(star_model@, 12, 12)          : rem two frames, side by side
-sprite_play@(star_model@, 1, 2, 4, true)     : rem 4 a second, for ever
+sprite_frames@(star_model@, 12, 12)          ' two frames, side by side
+sprite_play@(star_model@, 1, 2, 4, true)     ' 4 a second, for ever
 sprite_tag@(star_model@, "star")
 sprite_tag@(rock_model@, "rock")
 sprite_hitcircle@(rock_model@, 7)
@@ -55,10 +55,10 @@ sprite_visible@(rock_model@, false)
 
 falling@ = pdim@()
 best = 0
-randomize()                                  : rem or every game would be the same one
+randomize()                                  ' or every game would be the same one
 begin_game()
 
-rem One turn of this loop is one picture on the screen, 60 a second.
+' One turn of this loop is one picture on the screen, 60 a second.
 while game_step?(g@)
   if key_hit?("esc") then break
   if playing? then
@@ -86,8 +86,8 @@ sub begin_game() local t@
   playing? = true
 end sub
 
-rem dt is the time since the last picture, in seconds: a speed times dt is
-rem the same movement on a fast machine and on a slow one.
+' dt is the time since the last picture, in seconds: a speed times dt is
+' the same movement on a fast machine and on a slow one.
 sub play(dt) local x, t@, hit@
   x = sprite_x(ship@) + steering() * 160 * dt
   sprite_move@(ship@, max(10, min(WIDE - 10, x)), HIGH - 20)
@@ -108,7 +108,7 @@ sub play(dt) local x, t@, hit@
   if ishandle?(hit@) then
     score += 1
     best = max(best, score)
-    rem It is heard on the side where it was caught.
+    ' It is heard on the side where it was caught.
     sound_play@(catch@, 70, side_of(hit@))
     for each t@ in falling@
       if t@.pic@ = hit@ then forget(t@)
@@ -121,7 +121,7 @@ sub play(dt) local x, t@, hit@
   end if
 end sub
 
-rem -100 at the left edge of the window, 100 at the right one.
+' -100 at the left edge of the window, 100 at the right one.
 function side_of(s@)
   return max(-100, min(100, (sprite_x(s@) / WIDE * 2 - 1) * 100))
 end function

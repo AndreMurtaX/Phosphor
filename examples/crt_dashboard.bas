@@ -1,15 +1,15 @@
-rem ===============================================================
-rem crt_dashboard.bas -- a positioned, coloured layout drawn with the
-rem CRT package: absolute cursor positioning (at$) plus colour build a
-rem simple boxed "dashboard", the way a classic BASIC screen would.
-rem
-rem     phosphor examples/crt_dashboard.bas
-rem ===============================================================
+' ===============================================================
+' crt_dashboard.bas -- a positioned, coloured layout drawn with the
+' CRT package: absolute cursor positioning (at$) plus colour build a
+' simple boxed "dashboard", the way a classic BASIC screen would.
+'
+'     phosphor examples/crt_dashboard.bas
+' ===============================================================
 
 ok% = crt_init()
 print cls$(); hidecursor$();
 
-rem --- a box from Unicode box-drawing characters ---
+' --- a box from Unicode box-drawing characters ---
 top% = 2
 left% = 4
 width% = 40
@@ -21,10 +21,10 @@ for r% = 1 to 6
 next
 print at$(top% + 7, left%); color$(6); "+"; mulstring$("-", width% - 2); "+"; reset$();
 
-rem --- title inside the box ---
+' --- title inside the box ---
 print at$(top% + 1, left% + 2); bold$(); color$(14); "PHOSPHOR STATUS"; reset$();
 
-rem --- labelled rows: label in dim, value in a status colour ---
+' --- labelled rows: label in dim, value in a status colour ---
 print at$(top% + 3, left% + 2); faint$(); "engine   "; reset$(); color$(10); "running";  reset$();
 print at$(top% + 4, left% + 2); faint$(); "requests "; reset$(); color$(11); "1284";     reset$();
 print at$(top% + 5, left% + 2); faint$(); "errors   "; reset$(); color$(9);  "0";        reset$();

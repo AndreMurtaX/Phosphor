@@ -1,31 +1,31 @@
-rem ===============================================================
-rem  JEWELS -- a puzzle: swap two neighbours to line up three alike
-rem
-rem    phosphor examples/jewels.bas
-rem
-rem  With the mouse, click a jewel and then the one beside it, or drag
-rem  the first onto the second. With the keys or a pad, the arrows move
-rem  the frame, SPACE takes a jewel, and an arrow then swaps it. Every
-rem  jewel that goes gives time back. ESC leaves.
-rem
-rem  What it shows: pictures from SVG files, things that move by
-rem  themselves to where they belong, and sparks, which are small
-rem  sprites that fade. The pictures and sounds are in the folder
-rem  jewels, beside this program; docs/libraries/game.md describes
-rem  every function.
-rem ===============================================================
+' ===============================================================
+'  JEWELS -- a puzzle: swap two neighbours to line up three alike
+'
+'    phosphor examples/jewels.bas
+'
+'  With the mouse, click a jewel and then the one beside it, or drag
+'  the first onto the second. With the keys or a pad, the arrows move
+'  the frame, SPACE takes a jewel, and an arrow then swaps it. Every
+'  jewel that goes gives time back. ESC leaves.
+'
+'  What it shows: pictures from SVG files, things that move by
+'  themselves to where they belong, and sparks, which are small
+'  sprites that fade. The pictures and sounds are in the folder
+'  jewels, beside this program; docs/libraries/game.md describes
+'  every function.
+' ===============================================================
 
-const SIZE = 8                               : rem jewels across, and down
-const CELL = 52                              : rem from one to the next, in pixels
+const SIZE = 8                               ' jewels across, and down
+const CELL = 52                              ' from one to the next, in pixels
 const LEFT_ = 207
 const TOP_ = 31
-const FALL = 1500                            : rem how fast a fall gathers speed
-const ROUND_ = 60                            : rem seconds to begin with
+const FALL = 1500                            ' how fast a fall gathers speed
+const ROUND_ = 60                            ' seconds to begin with
 const WHITE = 16777215
 const LILAC = 16764108
 const GOLD = 6610175
 
-rem A jewel knows where it is and where it belongs; a spark, where it goes.
+' A jewel knows where it is and where it belongs; a spark, where it goes.
 type jewel
   pic@, kind, x, y, tox, toy, speed, delay
 end type
@@ -48,8 +48,8 @@ models@ = pdim@()
 colors@ = dim@()
 for i = 1 to 6
   name$ = word$("ruby amber emerald sapphire amethyst pearl", i, " ")
-  rem Drawn at twice the size and shown at half, they are sharp in a window
-  rem twice as large as the game, which is how it opens on most screens.
+  ' Drawn at twice the size and shown at half, they are sharp in a window
+  ' twice as large as the game, which is how it opens on most screens.
   model@ = sprite_svg@(g@, "jewels/" + name$ + ".svg", 84, 84)
   arr_push@(models@, sprite_visible@(sprite_scale@(model@, 0.5), false))
   arr_push@(colors@, color(word$("$7864FF $46C8FF $96F05A $FFB45A $FF96DC $FFFFFF", i, " ")))
@@ -58,20 +58,20 @@ if game_error() <> 0 then
   println game_errmsg$()
   end
 end if
-rem After the check above: with no loudspeaker the game is still a game.
+' After the check above: with no loudspeaker the game is still a game.
 match@ = sound@(g@, "jewels/match.wav")
 chain@ = sound@(g@, "jewels/chain.wav")
 swap@ = sound@(g@, "jewels/swap.wav")
 no@ = sound@(g@, "jewels/no.wav")
 over@ = sound@(g@, "jewels/over.wav")
 
-board@ = pdim@(SIZE * SIZE)                  : rem row by row
-gone@ = dim@(SIZE * SIZE)                    : rem 1 where a jewel is to go
+board@ = pdim@(SIZE * SIZE)                  ' row by row
+gone@ = dim@(SIZE * SIZE)                    ' 1 where a jewel is to go
 sparks@ = pdim@()
 messages@ = pdim@()
 best = 0
-at = 28                                      : rem the place of the frame
-randomize()                                  : rem or every game would be the same one
+at = 28                                      ' the place of the frame
+randomize()                                  ' or every game would be the same one
 begin_game()
 
 while game_step?(g@)
@@ -85,8 +85,8 @@ sub begin_game() local i
   score = 0
   left = ROUND_
   chains = 0
-  taken = 0                                  : rem the place of a jewel in the hand
-  first = 0                                  : rem the two that were just swapped
+  taken = 0                                  ' the place of a jewel in the hand
+  first = 0                                  ' the two that were just swapped
   second = 0
   playing? = true
   for i = 1 to SIZE * SIZE
@@ -95,7 +95,7 @@ sub begin_game() local i
   deal()
 end sub
 
-rem A board to begin with has nothing lined up, and at least one move.
+' A board to begin with has nothing lined up, and at least one move.
 sub deal() local i, again?
   again? = true
   while again?
@@ -107,7 +107,7 @@ sub deal() local i, again?
   end while
 end sub
 
-rem A new jewel of that kind for a place, that comes from above it.
+' A new jewel of that kind for a place, that comes from above it.
 sub put(i, kind, from) local j@
   drop(i)
   j@ = jewel@()
@@ -128,7 +128,7 @@ sub drop(i) local j@
   board@[i] = pointer@(0)
 end sub
 
-rem With a speed it glides there; with none it falls.
+' With a speed it glides there; with none it falls.
 sub send(j@, i, speed)
   j@.tox = place_x(i)
   j@.toy = place_y(i)
@@ -151,7 +151,7 @@ function neighbours?(a, b)
   return abs(row_of(a) - row_of(b)) + abs(column_of(a) - column_of(b)) = 1
 end function
 
-rem One step. The rules wait until every jewel is where it belongs.
+' One step. The rules wait until every jewel is where it belongs.
 sub play(dt)
   if move_jewels?(dt) then
     settle()
@@ -205,7 +205,7 @@ sub settle() local n
     return
   end if
   if first > 0 then
-    rem The swap lined nothing up: they go back.
+    ' The swap lined nothing up: they go back.
     swap_places(first, second)
     first = 0
     sound_play@(no@)
@@ -222,7 +222,7 @@ sub settle() local n
   end if
 end sub
 
-rem Marks in gone@ every jewel of a line of three or more, and counts them.
+' Marks in gone@ every jewel of a line of three or more, and counts them.
 function find_lines() local i, n
   for i = 1 to SIZE * SIZE
     gone@[i] = 0
@@ -272,7 +272,7 @@ sub take_away(n) local i, x, y, points
   end if
 end sub
 
-rem Those above an empty place come down, and new ones after them.
+' Those above an empty place come down, and new ones after them.
 sub fill_board() local column, row, to_, i, j@
   for column = 1 to SIZE
     to_ = SIZE
@@ -295,7 +295,7 @@ sub fill_board() local column, row, to_, i, j@
   next
 end sub
 
-rem Whether some swap would line three up: each is tried and taken back.
+' Whether some swap would line three up: each is tried and taken back.
 function any_move?() local i, found?
   for i = 1 to SIZE * SIZE
     if column_of(i) < SIZE then found? = found? or lines_up?(i, i + 1)
@@ -317,7 +317,7 @@ function in_line?(i)
   return run_through(i, 1, column_of(i)) >= 3 or run_through(i, SIZE, row_of(i)) >= 3
 end function
 
-rem How many alike touch the place i, along a row or along a column.
+' How many alike touch the place i, along a row or along a column.
 function run_through(i, beside, where) local n, k
   n = 1
   k = 1
@@ -347,7 +347,7 @@ sub swap_places(a, b)
   send(board@[b], b, 340)
 end sub
 
-rem The mouse, the keys and the pad: all say a place, and whether to take it.
+' The mouse, the keys and the pad: all say a place, and whether to take it.
 sub choose() local i, take?, dx, dy
   i = mouse_place()
   if i > 0 and mouse_hit?(1) then

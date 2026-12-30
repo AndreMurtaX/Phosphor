@@ -1,21 +1,21 @@
-rem ===============================================================
-rem  FACTORY -- a platform game: a robot takes every battery, and
-rem  the door opens
-rem
-rem    phosphor examples/factory.bas
-rem
-rem  The arrows, or W A S D, walk and climb; SPACE jumps. On a pad: the
-rem  stick and the lower button. Jump on a beetle to stop it; touch it
-rem  in any other way, or fall on something sharp or green, and it costs
-rem  a heart. ESC leaves.
-rem
-rem  What it shows: ladders, lifts, beetles that turn at an edge, two
-rem  levels read from CSV files, and a camera that goes both ways.
-rem  The levels say where everything is: a battery in the map is tile
-rem  13, a beetle 14, and so on, below. The pictures, the sounds and
-rem  the levels are in the folder factory, beside this program;
-rem  docs/libraries/game.md describes every function.
-rem ===============================================================
+' ===============================================================
+'  FACTORY -- a platform game: a robot takes every battery, and
+'  the door opens
+'
+'    phosphor examples/factory.bas
+'
+'  The arrows, or W A S D, walk and climb; SPACE jumps. On a pad: the
+'  stick and the lower button. Jump on a beetle to stop it; touch it
+'  in any other way, or fall on something sharp or green, and it costs
+'  a heart. ESC leaves.
+'
+'  What it shows: ladders, lifts, beetles that turn at an edge, two
+'  levels read from CSV files, and a camera that goes both ways.
+'  The levels say where everything is: a battery in the map is tile
+'  13, a beetle 14, and so on, below. The pictures, the sounds and
+'  the levels are in the folder factory, beside this program;
+'  docs/libraries/game.md describes every function.
+' ===============================================================
 
 const WIDE = 320
 const HIGH = 240
@@ -25,19 +25,19 @@ const WHITE = 16777215
 const NIGHT = 2891284
 const YELLOW = 3983615
 const RED = 7232255
-const WALK = 95                              : rem pixels a second
+const WALK = 95                              ' pixels a second
 const CLIMB = 70
 const JUMP = 262
 const GRAVITY = 640
 
-rem The tiles a program has to know.
+' The tiles a program has to know.
 const LADDER = 4
 const SPIKES = 5
 const ACID = 6
-const DOOR = 9                               : rem 9 above 10, and 11 above 12 once open
-const FIRST_THING = 13                       : rem battery, beetle, heart, lift, robot
+const DOOR = 9                               ' 9 above 10, and 11 above 12 once open
+const FIRST_THING = 13                       ' battery, beetle, heart, lift, robot
 
-rem What moves by itself: a beetle or a lift.
+' What moves by itself: a beetle or a lift.
 type thing
   pic@, way, squashed, x
 end type
@@ -51,7 +51,7 @@ if not ishandle?(g@) then
   end
 end if
 game_background@(g@, NIGHT)
-game_smooth@(g@, false)                      : rem square pixels, however large the window
+game_smooth@(g@, false)                      ' square pixels, however large the window
 robot@ = sprite_layer@(sprite_frames@(sprite@(g@, "factory/robot.png"), 16, 20), 2)
 sprite_hitbox@(robot@, 10, 20)
 beetle@ = sprite_visible@(sprite_frames@(sprite@(g@, "factory/beetle.png"), 16, 16), false)
@@ -63,7 +63,7 @@ if game_error() <> 0 then
   println game_errmsg$()
   end
 end if
-rem After the check above: with no loudspeaker the game is still a game.
+' After the check above: with no loudspeaker the game is still a game.
 jump_sound@ = sound@(g@, "factory/jump.wav")
 battery_sound@ = sound@(g@, "factory/battery.wav")
 stomp_sound@ = sound@(g@, "factory/stomp.wav")
@@ -76,7 +76,7 @@ music_play@(g@, "factory/tune.ogg", true)
 beetles@ = pdim@()
 lifts@ = pdim@()
 sparks@ = pdim@()
-randomize()                                  : rem or every game would be the same one
+randomize()                                  ' or every game would be the same one
 begin_game()
 
 while game_step?(g@)
@@ -96,12 +96,12 @@ sub begin_game()
   load_level()
 end sub
 
-rem --- a level: the map, and the things its numbers stand for ---
+' --- a level: the map, and the things its numbers stand for ---
 sub load_level() local text$, line$, column, row, n
   text$ = file_readalltext$(game_folder$() + "factory/level" + str$(level) + ".csv")
   if text$ = "" then stop_with("level" + str$(level) + ".csv", "it is empty, or not there")
   clear_level()
-  game_clearerror()                          : rem a sound that failed is no fault of the map
+  game_clearerror()                          ' a sound that failed is no fault of the map
   line$ = word$(text$, 1, chr$(10))
   rows = 0
   while word$(text$, rows + 1, chr$(10)) <> ""
@@ -111,7 +111,7 @@ sub load_level() local text$, line$, column, row, n
   while word$(line$, columns + 1, ",") <> ""
     columns += 1
   end while
-  rem The first map made is the one at the back: the wall far behind.
+  ' The first map made is the one at the back: the wall far behind.
   wall@ = tilemap@(g@, "factory/tiles.png", TILE, TILE, 60, 24)
   tilemap_load@(wall@, file_readalltext$(game_folder$() + "factory/wall.csv"))
   if game_error() <> 0 then stop_with("wall.csv", game_errmsg$())
@@ -121,7 +121,7 @@ sub load_level() local text$, line$, column, row, n
   for n = 1 to 3
     tilemap_solid@(map@, n, true)
   next
-  tilemap_solid@(map@, 8, true)              : rem crates
+  tilemap_solid@(map@, 8, true)              ' crates
   for row = 1 to rows
     for column = 1 to columns
       n = tilemap_get(map@, column, row)
@@ -165,7 +165,7 @@ sub clear_level() local t@, s@
   batteries = 0
 end sub
 
-rem Every sprite the level made, to free them with it.
+' Every sprite the level made, to free them with it.
 function sprites_of_level@()
   if not ishandle?(placed@) then placed@ = pdim@()
   return placed@
@@ -190,7 +190,7 @@ sub put(n, x, y) local t@
     place@(heart@, x, y, "heart")
   elseif n = 16 then
     t@ = thing@()
-    rem The picture is twice a tile, and its deck is 8 above its middle.
+    ' The picture is twice a tile, and its deck is 8 above its middle.
     t@.pic@ = place@(lift@, x, y + 8, "")
     t@.way = 1
     arr_push@(lifts@, t@)
@@ -201,7 +201,7 @@ sub put(n, x, y) local t@
   end if
 end sub
 
-rem --- what the player asks for ---
+' --- what the player asks for ---
 sub read_keys() local x, y
   x = pad_axis(1, "leftx")
   y = pad_axis(1, "lefty")
@@ -218,7 +218,7 @@ function pressed(yes?)
   return 0
 end function
 
-rem --- one step ---
+' --- one step ---
 sub play(dt)
   if mode$ <> "play" then
     pause_ -= dt
@@ -243,8 +243,8 @@ sub play(dt)
   touch(dt)
 end sub
 
-rem Moves pixel by pixel and stops at what is solid, so that it touches
-rem and never enters. Answers whether something stopped it.
+' Moves pixel by pixel and stops at what is solid, so that it touches
+' and never enters. Answers whether something stopped it.
 function blocked?(s@, dx, dy) local way, part
   way = max(abs(dx), abs(dy))
   while way > 0
@@ -280,7 +280,7 @@ sub walk(dt) local x, fell?, top, y
     sprite_flip@(robot@, gox < 0, false)
   end if
 
-  rem A jump asked for a moment too early or too late is still a jump.
+  ' A jump asked for a moment too early or too late is still a jump.
   grounded -= dt
   asked -= dt
   if jump? then asked = 0.12
@@ -288,7 +288,7 @@ sub walk(dt) local x, fell?, top, y
     leap(JUMP)
     sound_play@(jump_sound@, 50, 0)
   end if
-  rem Let go early, and it is a small one.
+  ' Let go early, and it is a small one.
   if rise < -90 and hop? and not held? then rise = -90
 
   rise = min(330, rise + GRAVITY * dt)
@@ -312,8 +312,8 @@ sub walk(dt) local x, fell?, top, y
   end if
 end sub
 
-rem The top of a ladder and the deck of a lift hold who comes from above
-rem and nobody else. top is where the feet were before this step.
+' The top of a ladder and the deck of a lift hold who comes from above
+' and nobody else. top is where the feet were before this step.
 function floor_under(top) local t@, deck, row
   for each t@ in lifts@
     deck = sprite_y(t@.pic@) - 8
@@ -336,7 +336,7 @@ sub leap(speed)
   hop? = speed = JUMP
 end sub
 
-rem The last place with firm ground at both sides is where a fall begins again.
+' The last place with firm ground at both sides is where a fall begins again.
 sub remember() local x
   x = sprite_x(robot@)
   if firm?(x - 14) and firm?(x + 14) then
@@ -360,11 +360,11 @@ sub climb(dt) local x, row
   if blocked?(robot@, 0, goy * CLIMB * dt) and goy > 0 then climbing? = false
   if tile_at(x, feet() - 1) <> LADDER then
     climbing? = false
-    rem Over the top: the feet on the last rung.
+    ' Over the top: the feet on the last rung.
     row = int((feet() - 1) / TILE) + 1
     if goy < 0 then sprite_move@(robot@, x, row * TILE - 10)
   end if
-  rem To one side it lets go, where there is room.
+  ' To one side it lets go, where there is room.
   if gox <> 0 and goy = 0 then climbing? = false
 end sub
 
@@ -406,7 +406,7 @@ sub move_beetles(dt) local t@, x, y
     else
       x = sprite_x(t@.pic@)
       y = sprite_y(t@.pic@)
-      rem It turns at a wall, at an edge and at spikes.
+      ' It turns at a wall, at an edge and at spikes.
       if solid?(tile_at(x + t@.way * 9, y)) or not walkable?(x + t@.way * 9, y) then t@.way = -t@.way
       sprite_moveby@(t@.pic@, t@.way * 28 * dt, 0)
       sprite_flip@(t@.pic@, t@.way < 0, false)
@@ -419,7 +419,7 @@ function walkable?(x, y) local n
   return (solid?(n) or n = LADDER) and tile_at(x, y) <> SPIKES
 end function
 
-rem --- who the robot touches ---
+' --- who the robot touches ---
 sub touch(dt) local t@, s@, n, x
   x = sprite_x(robot@)
   s@ = sprite_firsthit@(robot@, "battery")
@@ -513,7 +513,7 @@ sub fly(x, y, vx, vy, tint) local s@
   arr_push@(sparks@, s@)
 end sub
 
-rem --- the camera, and what is written over the game ---
+' --- the camera, and what is written over the game ---
 sub show(dt) local x, y, i, s@
   x = max(0, min(columns * TILE - WIDE, sprite_x(robot@) - WIDE / 2))
   y = max(0, min(rows * TILE - HIGH, sprite_y(robot@) - HIGH / 2))
@@ -521,12 +521,12 @@ sub show(dt) local x, y, i, s@
     camx = x
     camy = y
   end if
-  rem It comes a part of the way at each step, and so it is never sudden.
+  ' It comes a part of the way at each step, and so it is never sudden.
   camx += (x - camx) * min(1, 8 * dt)
   camy += (y - camy) * min(1, 6 * dt)
   game_camera@(g@, int(camx), int(camy))
 
-  rem Drawings are of the window and not of the world.
+  ' Drawings are of the window and not of the world.
   for each s@ in sparks@
     s@.life -= dt
     s@.vy += 300 * dt
@@ -539,8 +539,8 @@ sub show(dt) local x, y, i, s@
     end if
   next
 
-  rem After a blow it blinks, and nothing hurts it. It is seen through and
-  rem not hidden, for what is hidden touches nothing: not even the floor.
+  ' After a blow it blinks, and nothing hurts it. It is seen through and
+  ' not hidden, for what is hidden touches nothing: not even the floor.
   if mode$ = "over" or int(hurt_for * 12) mod 2 = 1 then
     sprite_opacity@(robot@, 0)
   else

@@ -183,7 +183,7 @@ appeared, then park it inside a pointer dictionary next to a string dictionary o
 labels — the ordinary shape of a small record built from all three kinds.
 
 ```basic
-rem Count the words of a line, then walk the tally in insertion order.
+' Count the words of a line, then walk the tally in insertion order.
 
 text$ = "the quick brown fox jumps over the lazy dog the fox"
 tally@ = dict@()
@@ -205,12 +205,12 @@ for i = 1 to dict_count(tally@)
   println k$; " -> "; dict_get(tally@, k$)
 next
 
-rem Asking is not reading, and removing answers whether it removed anything.
+' Asking is not reading, and removing answers whether it removed anything.
 if dict_exists(tally@, "cat") = 0 then println "'cat' was never counted"
 println "removing 'the': "; dict_remove(tally@, "the")
 println "and again:     "; dict_remove(tally@, "the")
 
-rem A pointer dict holds the tally itself, beside a string dict of labels.
+' A pointer dict holds the tally itself, beside a string dict of labels.
 report@ = pdict@()
 pdict_set@(report@, "words", tally@)
 labels@ = sdict@()

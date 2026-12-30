@@ -1,23 +1,23 @@
-rem ===============================================================
-rem  ISLAND -- an adventure: the lighthouse is dark, and somebody has
-rem  to find what it needs before night
-rem
-rem    phosphor examples/island.bas
-rem
-rem  The arrows, or W A S D, walk; SPACE talks and turns the page; TAB
-rem  shows the island. On a pad: the stick, the lower button, and the
-rem  upper one for the island. ESC leaves.
-rem
-rem  What it shows: a map of 96 by 72 tiles and a cave, each in two
-rem  parts, the ground and what stands on it; people who want one thing
-rem  and give another; pages of text that write themselves; and darkness
-rem  with a hole of light in it, which is one picture.
-rem
-rem  Who is there and what they say is island/talk.txt, a text to be
-rem  changed; the maps are CSV files, whose numbers from 84 on are not
-rem  tiles but people and things. docs/libraries/game.md describes every
-rem  function.
-rem ===============================================================
+' ===============================================================
+'  ISLAND -- an adventure: the lighthouse is dark, and somebody has
+'  to find what it needs before night
+'
+'    phosphor examples/island.bas
+'
+'  The arrows, or W A S D, walk; SPACE talks and turns the page; TAB
+'  shows the island. On a pad: the stick, the lower button, and the
+'  upper one for the island. ESC leaves.
+'
+'  What it shows: a map of 96 by 72 tiles and a cave, each in two
+'  parts, the ground and what stands on it; people who want one thing
+'  and give another; pages of text that write themselves; and darkness
+'  with a hole of light in it, which is one picture.
+'
+'  Who is there and what they say is island/talk.txt, a text to be
+'  changed; the maps are CSV files, whose numbers from 84 on are not
+'  tiles but people and things. docs/libraries/game.md describes every
+'  function.
+' ===============================================================
 
 const WIDE = 320
 const HIGH = 240
@@ -26,22 +26,22 @@ const WHITE = 16777215
 const INK = 3154960
 const GOLD = 3985151
 const RED = 6048767
-const PACE = 85                              : rem pixels a second
+const PACE = 85                              ' pixels a second
 
-rem The tiles a program has to know.
-const SEA = 17                               : rem from here to 32, with a shore on some sides
-const CAVE_IN = 79                           : rem 79 and 80
+' The tiles a program has to know.
+const SEA = 17                               ' from here to 32, with a shore on some sides
+const CAVE_IN = 79                           ' 79 and 80
 const CAVE_OUT = 81
 const FIRST_MARK = 84
-const LAMPX = 1256                          : rem where the light of the lighthouse is
+const LAMPX = 1256                          ' where the light of the lighthouse is
 const LAMPY = 145
 const MARKS$ = "net shell hen lens keeper fisher shepherd smith child sign1 sign2 sign3 bat hero"
 const THINGS$ = "net shell hen lens oil wick hammer lantern"
 const PEOPLE$ = "keeper fisher shepherd smith child"
 const SIGNS$ = "sign1 sign2 sign3"
 
-rem Somebody, or something that lies there to be taken. key$ says where it
-rem is in the map, so that what was taken once is not there again.
+' Somebody, or something that lies there to be taken. key$ says where it
+' is in the map, so that what was taken once is not there again.
 type being
   pic@, name$, key$, homex, homey, vx, vy, wait
 end type
@@ -52,7 +52,7 @@ if not ishandle?(g@) then
   end
 end if
 game_background@(g@, INK)
-game_smooth@(g@, false)                      : rem square pixels, however large the window
+game_smooth@(g@, false)                      ' square pixels, however large the window
 hero@ = sprite_layer@(sprite_frames@(sprite@(g@, "island/hero.png"), 16, 20), 2)
 sprite_hitbox@(hero@, 10, 12)
 folk@ = hidden@("people", 16, 20)
@@ -61,13 +61,13 @@ hen@ = hidden@("hen", 14, 14)
 bat@ = hidden@("bat", 20, 14)
 sprite_hitcircle@(bat@, 5)
 item@ = hidden@("items", 16, 16)
-rem As large as this, it covers the window wherever the hero is in it.
+' As large as this, it covers the window wherever the hero is in it.
 dark@ = sprite_layer@(sprite_scale@(hidden@("dark", 320, 240), 2.6), 5)
-rem Its first corner is a plain dark square: large and thin, it is evening.
-rem With no share of the camera's way it stays in the window.
+' Its first corner is a plain dark square: large and thin, it is evening.
+' With no share of the camera's way it stays in the window.
 evening@ = sprite_layer@(sprite_scale@(hidden@("dark", 8, 8), 44), 4)
 sprite_move@(sprite_camera@(evening@, 0, 0), WIDE / 2, HIGH / 2)
-rem Light is added to what it falls on.
+' Light is added to what it falls on.
 beam@ = sprite_blend@(sprite_layer@(hidden@("beam", 480, 120), 6), "light")
 talk$ = file_readalltext$(game_folder$() + "island/talk.txt")
 if talk$ = "" then
@@ -79,7 +79,7 @@ if game_error() <> 0 then
   println game_errmsg$()
   end
 end if
-rem After the check above: with no loudspeaker the game is still a game.
+' After the check above: with no loudspeaker the game is still a game.
 check_talk()
 talk_sound@ = sound@(g@, "island/talk.wav")
 take_sound@ = sound@(g@, "island/take.wav")
@@ -87,20 +87,20 @@ give_sound@ = sound@(g@, "island/give.wav")
 ouch_sound@ = sound@(g@, "island/ouch.wav")
 light_sound@ = sound@(g@, "island/light.wav")
 music_volume@(g@, 25)
-music_play@(g@, "island/tune.ogg", true, 3)  : rem grows for three seconds
+music_play@(g@, "island/tune.ogg", true, 3)  ' grows for three seconds
 
 beings@ = pdim@()
-bag@ = dict@()                               : rem how many of each thing
-taken@ = dict@()                             : rem what was taken from the maps
-met@ = dict@()                               : rem 1 for who was met, 2 for who has what was wanted
-pages@ = sdim@()                             : rem what is still to be said
-icons@ = pdim@()                             : rem what is in the bag, as it is shown
+bag@ = dict@()                               ' how many of each thing
+taken@ = dict@()                             ' what was taken from the maps
+met@ = dict@()                               ' 1 for who was met, 2 for who has what was wanted
+pages@ = sdim@()                             ' what is still to be said
+icons@ = pdim@()                             ' what is in the bag, as it is shown
 for n = 1 to wordcount(THINGS$, " ")
   icon@ = sprite_frame@(sprite_copy@(item@), n)
   arr_push@(icons@, sprite_layer@(sprite_camera@(icon@, 0, 0), 7))
   dict_set@(bag@, word$(THINGS$, n, " "), 0)
 next
-randomize()                                  : rem or the hens would always walk alike
+randomize()                                  ' or the hens would always walk alike
 facing$ = "down"
 enter("island")
 say("Somebody waves at the lighthouse, in the north-east. SPACE talks, TAB shows the island.")
@@ -118,7 +118,7 @@ function hidden@(name$, width, height)
   return sprite_visible@(sprite_frames@(sprite@(g@, "island/" + name$ + ".png"), width, height), false)
 end function
 
-rem --- a place: its two maps, and who is in it ---
+' --- a place: its two maps, and who is in it ---
 sub enter(name$) local b@, column, row, n
   for each b@ in beings@
     sprite_free@(b@.pic@)
@@ -130,18 +130,18 @@ sub enter(name$) local b@, column, row, n
     tilemap_free@(things@)
   end if
   place$ = name$
-  rem The first map made is the one behind.
+  ' The first map made is the one behind.
   ground@ = map@(name$ + "_ground.csv")
   things@ = map@(name$ + "_things.csv")
   for n = SEA to SEA + 15
     tilemap_solid@(ground@, n, true)
   next
-  rem The open sea has a second picture, the tile before it.
+  ' The open sea has a second picture, the tile before it.
   tilemap_animate@(ground@, SEA, SEA - 1, 2)
   for n = SEA + 16 to CAVE_IN - 1
     tilemap_solid@(things@, n, true)
   next
-  tilemap_solid@(things@, CAVE_OUT + 1, true)          : rem a boat
+  tilemap_solid@(things@, CAVE_OUT + 1, true)          ' a boat
   tilemap_solid@(things@, CAVE_OUT + 2, true)
   for row = 1 to rows
     for column = 1 to columns
@@ -160,7 +160,7 @@ function map@(file$) local text$, m@
   if text$ = "" then stop_with(file$, "it is empty, or not there")
   rows = wordcount(trim$(text$), chr$(10))
   columns = wordcount(word$(text$, 1, chr$(10)), ",")
-  game_clearerror()                          : rem a sound that failed is no fault of the map
+  game_clearerror()                          ' a sound that failed is no fault of the map
   m@ = tilemap@(g@, "island/tiles.png", TILE, TILE, columns, rows)
   tilemap_load@(m@, text$)
   if game_error() <> 0 then stop_with(file$, game_errmsg$())
@@ -178,7 +178,7 @@ sub put(name$, column, row) local b@, x, y, key$, n
   y = (row - 0.5) * TILE
   key$ = place$ + " " + str$(column) + " " + str$(row)
   if name$ = "hero" then
-    rem Who comes out of the cave is at its mouth, and not where the game began.
+    ' Who comes out of the cave is at its mouth, and not where the game began.
     if comex = 0 then sprite_move@(hero@, x, y) else sprite_move@(hero@, comex, comey)
     comex = 0
     startx = x
@@ -200,7 +200,7 @@ sub put(name$, column, row) local b@, x, y, key$, n
     b@.pic@ = sprite_layer@(sprite_play@(copy@(bat@, x, y), 1, 2, 9, true), 3)
     if (column + row) mod 2 = 0 then b@.vx = 60 else b@.vy = 60
   else
-    rem A sign is a tile of the map again, and here only what it says.
+    ' A sign is a tile of the map again, and here only what it says.
     if left$(name$, 4) = "sign" then tilemap_set@(things@, column, row, 38)
     b@.pic@ = copy@(item@, x, y)
     if left$(name$, 4) = "sign" then sprite_opacity@(b@.pic@, 0) else sprite_frame@(b@.pic@, position(name$, THINGS$))
@@ -212,7 +212,7 @@ function copy@(model@, x, y)
   return sprite_visible@(sprite_move@(sprite_copy@(model@), x, y), true)
 end function
 
-rem Which word of a list it is; 0, none.
+' Which word of a list it is; 0, none.
 function position(name$, list$) local i
   for i = 1 to wordcount(list$, " ")
     if word$(list$, i, " ") = name$ then return i
@@ -220,7 +220,7 @@ function position(name$, list$) local i
   return 0
 end function
 
-rem --- what the player asks for ---
+' --- what the player asks for ---
 sub read_keys() local x, y
   x = pad_axis(1, "leftx")
   y = pad_axis(1, "lefty")
@@ -231,16 +231,16 @@ sub read_keys() local x, y
   if key_down?("up") or key_down?("w") or pad_down?(1, "up") or y < -0.4 then goy = -1
   if key_down?("down") or key_down?("s") or pad_down?(1, "down") or y > 0.4 then goy = 1
   act? = key_hit?("space") or key_hit?("enter") or pad_hit?(1, "south")
-  rem Not over a page: it would be turned without being seen.
+  ' Not over a page: it would be turned without being seen.
   if said$ = "" and scene <= 0 then
     if key_hit?("tab") or pad_hit?(1, "north") then chart? = not chart?
   end if
 end sub
 
-rem --- one step ---
+' --- one step ---
 sub play(dt) local b@, n
   clock += dt
-  rem Whoever reads or looks at the map does not walk.
+  ' Whoever reads or looks at the map does not walk.
   if said$ <> "" then
     turn_page(dt)
     still()
@@ -305,7 +305,7 @@ function look()
   return position(facing$, "down up side") * 2 - 1
 end function
 
-rem As far as it can, one direction at a time: along a wall one slides.
+' As far as it can, one direction at a time: along a wall one slides.
 sub go(dx, dy)
   sprite_moveby@(hero@, dx, dy)
   if stopped?() then sprite_moveby@(hero@, -dx, -dy)
@@ -347,7 +347,7 @@ sub move_beings(dt) local b@, gone$
   if gone$ <> "" then say(gone$)
 end sub
 
-rem A hen takes a few steps, thinks, and never goes far.
+' A hen takes a few steps, thinks, and never goes far.
 sub wander(b@, dt)
   b@.wait -= dt
   if b@.wait <= 0 then
@@ -373,7 +373,7 @@ function take$(b@) local name$, answer$
   return answer$
 end function
 
-rem --- talking ---
+' --- talking ---
 function nearest@() local b@, far, best, who@
   best = 26
   who@ = pointer@(0)
@@ -396,7 +396,7 @@ sub talk_to(b@) local name$, stage, wants$
   if stage = 2 then
     tell(name$, "after:")
   elseif wants$ <> "" and has_all?(wants$) then
-    rem Who comes with everything at once hears first what it was for.
+    ' Who comes with everything at once hears first what it was for.
     if stage = 0 then tell(name$, "hello:")
     tell(name$, "thanks:")
     dict_set@(met@, name$, 2)
@@ -412,8 +412,8 @@ sub talk_to(b@) local name$, stage, wants$
   next_page()
 end sub
 
-rem A slip in the text would only be seen at the end, as a story that has
-rem none. So every line is looked at before the beginning.
+' A slip in the text would only be seen at the end, as a story that has
+' none. So every line is looked at before the beginning.
 sub check_talk() local i, k, line$, first$, n, who$
   for i = 1 to wordcount(talk$, chr$(10))
     line$ = trim$(word$(talk$, i, chr$(10)))
@@ -423,7 +423,7 @@ sub check_talk() local i, k, line$, first$, n, who$
       who$ = mid$(line$, 8, 40)
       if position(who$, PEOPLE$ + " " + SIGNS$) = 0 then stop_with("talk.txt, line " + str$(i), "who is " + who$ + "? There are: " + PEOPLE$ + " " + SIGNS$)
     elseif line$ = "" or left$(line$, 1) = "#" then
-      rem Nothing to look at.
+      ' Nothing to look at.
     elseif who$ = "" then
       stop_with("talk.txt, line " + str$(i), "whose is this? A line with person and a name comes first: " + line$)
     elseif first$ = "wants" then
@@ -446,7 +446,7 @@ sub check_thing(i, name$)
   if position(name$, THINGS$) = 0 then stop_with("talk.txt, line " + str$(i), "what is " + name$ + "? There are: " + THINGS$)
 end sub
 
-rem The lines of somebody that begin with a word, without it.
+' The lines of somebody that begin with a word, without it.
 function lines$(name$, word$) local i, line$, theirs?, answer$
   answer$ = ""
   theirs? = false
@@ -488,7 +488,7 @@ sub say(text$)
   next_page()
 end sub
 
-rem In lines, and four of them to a page: what is longer goes on in the next.
+' In lines, and four of them to a page: what is longer goes on in the next.
 sub add_pages(text$) local i, page$
   text$ = wrapped$(text$, 35)
   page$ = ""
@@ -511,7 +511,7 @@ sub next_page() local i, name$
     arr_remove@(pages@, 1)
     return
   end if
-  rem After the last page comes what was promised in it.
+  ' After the last page comes what was promised in it.
   if gift$ <> "" then
     for i = 1 to wordcount(gift$, " ")
       name$ = word$(gift$, i, " ")
@@ -523,13 +523,13 @@ sub next_page() local i, name$
   if ending? then
     ending? = false
     lit? = true
-    scene = 9                                : rem seconds in which we look at the light
+    scene = 9                                ' seconds in which we look at the light
     sound_play@(light_sound@)
   end if
 end sub
 
-rem The letters come one after another; SPACE brings them all, and then
-rem turns the page.
+' The letters come one after another; SPACE brings them all, and then
+' turns the page.
 sub turn_page(dt) local before
   before = int(shown)
   shown = min(len(said$), shown + 45 * dt)
@@ -539,12 +539,12 @@ sub turn_page(dt) local before
   end if
 end sub
 
-rem --- the camera, and what is over the game ---
+' --- the camera, and what is over the game ---
 sub show(dt) local x, y, i, n, name$, dusk
   x = sprite_x(hero@)
   y = sprite_y(hero@)
   if scene > 0 then
-    rem From the hero up to the light, and back at the end.
+    ' From the hero up to the light, and back at the end.
     n = min(1, min(9 - scene, scene) / 1.5)
     x += (LAMPX - x) * n
     y += (LAMPY - y) * n
@@ -554,7 +554,7 @@ sub show(dt) local x, y, i, n, name$, dusk
   game_camera@(g@, camx, camy)
 
   sprite_move@(dark@, sprite_x(hero@), sprite_y(hero@))
-  rem It gets darker with everything that is done.
+  ' It gets darker with everything that is done.
   dusk = helped * 24
   sprite_visible@(evening@, place$ = "island" and dusk > 0)
   sprite_opacity@(evening@, min(130, dusk))
@@ -589,7 +589,7 @@ sub show(dt) local x, y, i, n, name$, dusk
 end sub
 
 sub draw_page()
-  draw_opacity@(g@, 220)                     : rem one sees a little through it
+  draw_opacity@(g@, 220)                     ' one sees a little through it
   draw_fillrect@(g@, 8, HIGH - 68, WIDE - 16, 60, INK)
   draw_opacity@(g@, 255)
   draw_rect@(g@, 10, HIGH - 66, WIDE - 20, 56, WHITE)
@@ -597,8 +597,8 @@ sub draw_page()
   if shown >= len(said$) and int(clock * 3) mod 2 = 0 then draw_fillrect@(g@, WIDE - 24, HIGH - 20, 6, 6, GOLD)
 end sub
 
-rem The same text with line breaks for some of its spaces, so that no line
-rem is longer than that. A word that is longer is cut.
+' The same text with line breaks for some of its spaces, so that no line
+' is longer than that. A word that is longer is cut.
 function wrapped$(text$, width) local i, one$, line$, answer$
   answer$ = ""
   line$ = ""
@@ -622,7 +622,7 @@ function wrapped$(text$, width) local i, one$, line$, answer$
   return answer$ + line$
 end function
 
-rem The whole place, two pixels for a tile.
+' The whole place, two pixels for a tile.
 sub draw_chart() local column, row, n, tint, left, top, b@
   left = int((WIDE - columns * 2) / 2)
   top = int((HIGH - rows * 2) / 2)
@@ -631,7 +631,7 @@ sub draw_chart() local column, row, n, tint, left, top, b@
   for row = 1 to rows
     for column = 1 to columns
       n = tilemap_get(ground@, column, row)
-      tint = 5025375                         : rem grass
+      tint = 5025375                         ' grass
       if n >= SEA then tint = 13141564
       if n = 4 or n = 7 then tint = 7911640
       if n = 5 or n = 6 then tint = 10147820

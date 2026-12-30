@@ -60,11 +60,12 @@ You can also `phosphor compile file.bas out.pbc` (bytecode) or
 ## Program structure & comments
 
 A program is a list of statements, one per line. There is no boilerplate — the
-first line is already running. Two comment forms exist, and both can trail a
-statement:
+first line is already running. A comment begins with an
+apostrophe and runs to the end of the line, on a line of its own or after a
+statement. The classic word `rem` does the same and is accepted everywhere:
 
 ```basic
-rem a whole-line comment
+' a whole-line comment
 ' another whole-line comment
 x = 21 * 2        ' a trailing comment
 println x
@@ -1050,7 +1051,7 @@ despite the "text" in their names: no BOM, no newline translation, no transcodin
 are byte-exact too.
 
 ```basic
-rem build three bytes, write them, read them back, change one
+' build three bytes, write them, read them back, change one
 b$ = bytestr$(0) + bytestr$(128) + bytestr$(255)
 ok = file_writealltext("out.bin", b$)
 r$ = file_readalltext$("out.bin")

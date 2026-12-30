@@ -24,11 +24,11 @@ is not a byte constructor). Every digest is returned as **lowercase hex**.
 ## Storing passwords
 
 ```basic
-rem When an account is created, or its password changed:
+' When an account is created, or its password changed:
 record$ = password_hash$("correct horse battery staple")
-rem ... store record$ in the database; never store the password ...
+' ... store record$ in the database; never store the password ...
 
-rem At login:
+' At login:
 if password_verify?(typed$, record$) = true then
   println "welcome"
 else
@@ -88,10 +88,10 @@ shape of a webhook.
 secret$ = "s3cr3t-shared-with-the-sender"
 body$ = "{" + chr$(34) + "order" + chr$(34) + ":42}"
 
-rem the sender computes this and sends it beside the body
+' the sender computes this and sends it beside the body
 sig$ = hmac_sha256$(secret$, body$)
 
-rem the receiver recomputes it from what actually arrived
+' the receiver recomputes it from what actually arrived
 if crypto_equal?(sig$, hmac_sha256$(secret$, body$)) = true then
   println "genuine"
 else

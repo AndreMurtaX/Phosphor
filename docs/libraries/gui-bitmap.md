@@ -18,7 +18,7 @@ on a colour it does not use, then name that colour:
 
 ```basic
 s@ = bitmap@(32, 32)
-canvas_brushcolor@(s@, 16711935)      : rem magenta, the background
+canvas_brushcolor@(s@, 16711935)      ' magenta, the background
 canvas_clear@(s@)
 canvas_brushcolor@(s@, 255)
 canvas_ellipse@(s@, 2, 2, 30, 30)
@@ -28,8 +28,8 @@ bitmap_save@(s@, "ball.png")
 scene@ = bitmap@(200, 100)
 canvas_brushcolor@(scene@, 65280)
 canvas_clear@(scene@)
-canvas_draw@(scene@, s@, 10, 10)                    : rem as it is
-canvas_draw@(scene@, s@, 60, 10, 64, 64, 128)       : rem twice the size, half faded
+canvas_draw@(scene@, s@, 10, 10)                    ' as it is
+canvas_draw@(scene@, s@, 60, 10, 64, 64, 128)       ' twice the size, half faded
 ```
 
 On macOS the edge of a curve is a blend of the two colours, so a rim of the background

@@ -1,4 +1,4 @@
-rem Library calls on strings: every letter of a text counted in a dictionary.
+' Library calls on strings: every letter of a text counted in a dictionary.
 t$ = "the quick brown fox jumps over the lazy dog"
 d@ = dict@()
 for r = 1 to 4000

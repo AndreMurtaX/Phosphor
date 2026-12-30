@@ -1,4 +1,4 @@
-rem Double arithmetic: escape counts over a 150 x 150 Mandelbrot grid.
+' Double arithmetic: escape counts over a 150 x 150 Mandelbrot grid.
 t = 0
 for y = 0 to 149
   for x = 0 to 149

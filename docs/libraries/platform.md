@@ -97,7 +97,7 @@ machine is new enough for a fast path, and then asks the two questions a handle
 can be asked. Every line below is real output from a Windows 11 box.
 
 ```basic
-rem What are we running on, and is it new enough?
+' What are we running on, and is it new enough?
 println "phosphor on " + os_name$() + " (" + os_platform$() + "/" + os_architecture$() + ")"
 println "version " + str$(os_major()) + "." + str$(os_minor()) + "." + str$(os_build())
 println "service pack " + str$(os_spmajor()) + "." + str$(os_spminor())
@@ -108,12 +108,12 @@ else
   println "fast path: off (needs 10.0 or later)"
 end if
 
-rem What the machine's locale says, and what an unknown name says.
+' What the machine's locale says, and what an unknown name says.
 println "date separator is '" + formatsettings$("dateseparator") + "'"
 println "unknown setting reads '" + formatsettings$("nosuchsetting") + "'"
 println "writing an unknown name answers " + str$(formatsettings("nosuchsetting", "x"))
 
-rem A real handle, then a number wearing a handle's clothes.
+' A real handle, then a number wearing a handle's clothes.
 b@ = buffer_new@(16)
 println "real  class '" + classname$(b@) + "', assigned " + str$(isassigned(b@))
 buffer_free(b@)

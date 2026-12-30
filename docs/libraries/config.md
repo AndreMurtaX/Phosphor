@@ -232,7 +232,7 @@ call carries; those defaults are then written down, and the second run reads the
 back.
 
 ```basic
-rem Settings that survive a restart.
+' Settings that survive a restart.
 
 path$ = path_combine$(cfg_path$(), "phosphor_demo.ini")
 c@ = cfg_open@(path$)
@@ -247,8 +247,8 @@ dark = cfg_getb(c@, "Features", "darkMode", 0)
 println "run " + str$(runs) + ", window " + str$(w) + "x" + str$(h)
 if dark <> 0 then println "dark mode is on"
 
-rem Write back what was read, so a first run leaves the defaults behind
-rem for the next one to find.
+' Write back what was read, so a first run leaves the defaults behind
+' for the next one to find.
 cfg_setn@(c@, "Window", "width", w)
 cfg_setn@(c@, "Window", "height", h)
 cfg_setb@(c@, "Features", "darkMode", dark)

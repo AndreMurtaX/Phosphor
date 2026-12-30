@@ -173,7 +173,7 @@ them as numbers: `2023-02-29` is refused because that February has 28 days, whil
 `9999-12-31`.
 
 ```basic
-rem the last day of any month, without a table of month lengths
+' the last day of any month, without a table of month lengths
 function month_end(y, m)
   return encodedate(y, m, daysinamonth(y, m))
 end function
@@ -285,7 +285,7 @@ weekend. Every date here starts as ISO text so the program reads the same on any
 machine, and the only helper is defined in the program itself.
 
 ```basic
-rem A ticket opened at a known moment, due 30 days later, never on a weekend.
+' A ticket opened at a known moment, due 30 days later, never on a weekend.
 
 function next_workday(d)
   wd = dayoftheweek(d)
@@ -301,7 +301,7 @@ println "opened " + datetimetostr$(opened) + " (" + formatdatetime$("dddd", open
 println "due    " + datetimetostr$(due) + " (" + formatdatetime$("dddd", due) + ")"
 println "gap    " + str$(daysbetween(opened, due)) + " whole days, " + str$(hourspan(opened, due)) + " hours"
 
-rem February's length is a fact about a year, not about a date.
+' February's length is a fact about a year, not about a date.
 println "February " + str$(yearof(opened)) + " has " + str$(daysinamonth(yearof(opened), monthof(opened))) + " days"
 if isinleapyear(opened) = 1 then println "because " + str$(yearof(opened)) + " is a leap year"
 

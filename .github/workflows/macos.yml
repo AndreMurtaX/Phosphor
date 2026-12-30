@@ -2,11 +2,10 @@
 # machines are few: a run can wait fifteen minutes, find none and be cancelled,
 # and inside ci.yml that turned the whole of ci red and closed the release gate.
 # Here it says only what it knows. The Mac mini's runs are the ones that decide.
+# Since 2026-12-30 it runs only when asked, as before a release: gh workflow run macos
 name: macos
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:

@@ -32,8 +32,9 @@ Nothing is done on a claim. An increment is complete when:
   NEM" in its log) and stalls for seconds: **never judge a timed test on it**
   (2026-10-09).
 - Green on **macOS** as well, since 2026-12-28: `export LAZARUSDIR=...; bash
-  scripts/build.sh`, then every `.sh` runner, on the Mac mini. `.github/workflows/macos.yml` tries
-  the same on GitHub, which often has no Mac to give: cancelled there is not red. The GUI runners open windows on that desktop. It has found what the other two
+  scripts/build.sh`, then every `.sh` runner, on the Mac mini. `.github/workflows/macos.yml` does
+  the same on GitHub when asked (`gh workflow run macos`, before a release), which often has no Mac to
+  give: cancelled there is not red. It also refuses a SKIP: read the mini's log for one. The GUI runners open windows on that desktop. It has found what the other two
   cannot: every rule about paths, locks, signals, alignment and FPU traps differs
   there (docs/architecture.md, "macOS").
 - Committed **and pushed** as `--author="AndreMurtaX <11147122+AndreMurtaX@users.noreply.github.com>"`

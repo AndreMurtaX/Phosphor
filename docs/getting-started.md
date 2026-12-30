@@ -58,6 +58,7 @@ phosphor pack --assets <dir> ...      ...with a folder of pictures and sounds be
 phosphor debug <file.bas>             step through a program; see debugging.md
 phosphor profile <file.bas>           run it, then list the lines that cost the most
 phosphor serve <file.bas>             answer HTTP requests with it; see libraries/web.md
+phosphor look <file.bas> --to <dir>   pictures of its window, which nobody sees; see look.md
 phosphor <file.bas> one "two words"   give the program arguments: paramstr$(1), (2)
 phosphor <file.bas> -- --verbose      ...including ones that start with "-"
 phosphor --version | --help

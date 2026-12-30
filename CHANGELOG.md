@@ -5,6 +5,9 @@
 How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a game:
 [docs/game-tutorial.md](docs/game-tutorial.md).
 
+- **`phosphor look <file> --to <folder>`** runs a program with a window, or a game, that nobody
+  sees, does the steps it is given (`--do "key right 0.5; click 60 57; picture"`), saves the
+  pictures, and ends it ([docs/look.md](docs/look.md)).
 - **`phosphor --no-network`** runs a program whose every request to the network fails, with
   `http_error()` 7, for one you did not write. It goes with `--sandbox`, which is about files.
 - **Arrays of every kind.** `idim@` makes an array of int% and `bdim@` one of booleans, beside

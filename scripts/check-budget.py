@@ -342,6 +342,17 @@ ALLOWED = {
         'one pass over a file that `phosphor pack` is asked to copy',
     'PhosphorPackFiles.pas:CopyLevel':
         'the folder given to `phosphor pack --assets`, at most 32 levels deep',
+    # `phosphor look`: its command line, and what it does to the program from outside.
+    # The run ends at --for, and TLimit is what counts it.
+    'PhosphorLook.pas:LookAsk': 'the steps of the command line, before any program',
+    'PhosphorLook.pas:LookBegin': 'one look in the name of a desktop, before any program',
+    'PhosphorLook.pas:Leave': 'waits for the process to end, which another thread has begun',
+    'PhosphorLook.pas:TLimit.Execute': 'the thread that ends the run at --for',
+    'PhosphorLook.pas:Focus': 'the controls of one window, at a click of the command line',
+    'PhosphorLook.pas:WindowClick': 'goes in from a window to the one inside it, as deep as the form is',
+    'PhosphorLook.pas:Innermost': 'goes in from a window to the one inside it, as deep as the form is',
+    'PhosphorLook.pas:Tick': 'takes a step of the command line at each turn, at most 200',
+    'PhosphorLook.pas:OneLine': 'one pass over the words of a dialog, already in memory',
     'phosphor.lpr:RegisterGamePackage':
         'looks once in the path of this executable',
     'phosphor.lpr:GameNeeds':

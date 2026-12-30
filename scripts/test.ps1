@@ -2291,7 +2291,19 @@ else {
     (Read-Text $amOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
 }
 
-if ($okAM -and $okA -and $okB -and $okC -and $okD -and $okE -and $okF -and $okG -and $okR1a -and $okR1b -and
+# --- AO: phosphor look ----------------------------------------------------------
+$aoOut = Join-Path $tmp 'ao.out'
+cmd /c "python `"$root\tests\look_test.py`" `"$exe`" > `"$aoOut`" 2>&1"
+$okAO = ($LASTEXITCODE -eq 0)
+if ($okAO) {
+    Write-Host 'PASS  AO:phosphor look pictures a game and a window that nobody sees, and ends them' -ForegroundColor Green
+    (Read-Text $aoOut) -split "`r?`n" | Where-Object { $_ -like 'SKIP*' } | ForEach-Object { Write-Host $_ -ForegroundColor Yellow }
+} else {
+    Write-Host 'FAIL  AO:phosphor look' -ForegroundColor Red
+    (Read-Text $aoOut) -split "`r?`n" | ForEach-Object { if ($_) { Write-Host "        $_" -ForegroundColor DarkGray } }
+}
+
+if ($okAO -and $okAM -and $okA -and $okB -and $okC -and $okD -and $okE -and $okF -and $okG -and $okR1a -and $okR1b -and
     $okH -and $okI -and $okJ -and $okK -and $okL -and $okM -and $okN -and $okO -and
     $okP -and $okQ -and $okR -and $okS -and $okT -and $okU -and $okV -and $okW -and
     $okX -and $okY -and $okZ -and $okAA -and $okAB -and $okAC -and $okAD -and $okAE -and $okAF -and $okAG -and $okAH -and $okAI -and $okAJ -and $okAK -and $okAL) { exit 0 } else { exit 1 }

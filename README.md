@@ -192,6 +192,7 @@ phosphor --no-console <file.bas>    run with no console window (see below)
 phosphor debug <file.bas>           step through it (docs/debugging.md)
 phosphor profile <file.bas>         run it, then list the lines that cost the most
 phosphor serve <file.bas>           an HTTP server: the program runs once per request
+phosphor look <file.bas> --to <folder>        pictures of its window, which nobody sees (docs/look.md)
 phosphor compile [--check] <in.bas> <out.pbc> compile to portable .pbc bytecode
 phosphor pack [--no-console] [--assets <folder>] <in.pbc> <out>   standalone executable
 phosphor --sandbox <dir> <file.bas> confine every path the script names to <dir>
@@ -319,6 +320,8 @@ window; to embed the engine in your own Pascal program, see
 - **[docs/gallery.md](docs/gallery.md)** — every program in `examples/`: its picture, what
   it teaches, its keys, and something to change in it.
 - **[docs/game-tutorial.md](docs/game-tutorial.md)** — a small game, step by step.
+- **[docs/look.md](docs/look.md)** — `phosphor look`: pictures of a program with a window, or
+  of a game, without showing it.
 - **[docs/debugging.md](docs/debugging.md)** — `phosphor debug`: stepping, the call
   stack and variables in the terminal, the socket protocol an editor attaches to,
   and five things to try with the output each should produce.
@@ -391,7 +394,7 @@ level over. `check-boundary.py` joined on 2026-09-15 and made it ten.
 | ---------------- | ---------------------------------------------------------------- |
 | `engine/`        | the interpreter library. Host-agnostic, GUI-free.                |
 | `engine/libs/`   | the standard built-in libraries (Str, Num, Array, Dict, Json, …).|
-| `host/console/`  | the `phosphor` CLI: run / debug / profile / serve / compile / pack / REPL. |
+| `host/console/`  | the `phosphor` CLI: run / debug / profile / serve / look / compile / pack / REPL. |
 | `host/gui/`      | the 21 LCL GUI packages under `libs/`, and `phosphorguitest`, the headless runner for the GUI suite. The GUI *host* is `phosphor` itself. |
 | `host/embed/`    | an example of embedding the engine.                              |
 | `host/packages/` | opt-in packages: base64, zip, gzip, http, sqlite, crt, web, game, game-audio. |

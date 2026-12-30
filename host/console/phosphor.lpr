@@ -16,6 +16,7 @@
     phosphor debug [--stop-at-entry] [--break N,N] <file.bas>   step through it
     phosphor profile [--top N] <file>   run it, then list its dearest lines on stderr
     phosphor serve [--port N] <file>    answer HTTP requests with it
+    phosphor look <file> --to <folder>  picture its window, which nobody sees
     phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>   compile to portable bytecode
     phosphor pack <in.pbc> <out>     make a standalone executable (stub + payload).
                                      Takes COMPILED bytecode, not source: compile
@@ -6835,6 +6836,11 @@ begin
       Writeln('              it prints is the page. This machine only, on port 8080,');
       Writeln('              confined to the program''s directory, 10 s a request,');
       Writeln('              unless told otherwise. docs/libraries/web.md');
+      Writeln('       phosphor look <file.bas|file.pbc> --to <folder> [--do "<steps>"]');
+      Writeln('                      [--for <seconds>] [--sandbox DIR] [--no-network]');
+      Writeln('              pictures of its window, or of its game, which nobody sees;');
+      Writeln('              steps: wait 1; picture; key left; click 9 9; type words.');
+      Writeln('              docs/look.md');
       Writeln('       phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>');
       Writeln('              --check warns about calls with a count of arguments that');
       Writeln('              nobody takes, about function names this host does not');

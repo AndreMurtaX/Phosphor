@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test-look.py [phosphor] -- `phosphor look`, on any of the three systems.
+"""look_test.py [phosphor] -- `phosphor look`, on any of the three systems.
 
 Each case runs the built host on a program of tests/look and asks what it said, how it
 ended, and the colour of a place in a picture. On Linux a window needs a display: run it
@@ -109,17 +109,26 @@ def front():
 BLUE, RED, BLACK = (0, 0, 255), (255, 0, 0), (0, 0, 0)
 GAME, WINDOW, DRAWN, MODAL = (os.path.join(ROOT, 'tests', 'look', n) for n in ('game.bas', 'window.bas', 'drawn.bas', 'modal.bas'))
 
+def games():
+    code, said, out, pics, _ = look(GAME, '--do', 'wait 0.5; picture; key right 0.5; picture; click 5 5; picture')
+    check('a game: exit 0', code == 0, (code, said))
+    check('  three pictures of its size', [(p.w, p.h) for p in pics] == [(160, 120)] * 3, said)
+    if len(pics) == 3:
+        check('  before: blue, at 10', pics[0].at(12, 60) == BLUE and pics[0].at(35, 60) == BLACK, pics[0].at(12, 60))
+        check('  half a second of a key: 30 to the right', pics[1].at(39, 60) == BLACK and pics[1].at(41, 60) == BLUE
+              and pics[1].at(59, 60) == BLUE and pics[1].at(61, 60) == BLACK)
+        check('  a click: red', pics[2].at(45, 60) == RED, pics[2].at(45, 60))
+    check('  it says each', 'look: 1.png, "Square", 160 by 120\n' in said, said)
+    check('  the program was ended', 'never here' not in out, out)
+    code, said, out, pics, _ = look(GAME, '--do', 'wait 9', '--for', '1')
+    check('--for ends a game too, and says where', code == 1 and 'at step 1' in said, (code, said))
+
+
 before = front()
-code, said, out, pics, _ = look(GAME, '--do', 'wait 0.5; picture; key right 0.5; picture; click 5 5; picture')
-check('a game: exit 0', code == 0, (code, said))
-check('  three pictures of its size', [(p.w, p.h) for p in pics] == [(160, 120)] * 3, said)
-if len(pics) == 3:
-    check('  before: blue, at 10', pics[0].at(12, 60) == BLUE and pics[0].at(35, 60) == BLACK, pics[0].at(12, 60))
-    check('  half a second of a key: 30 to the right', pics[1].at(39, 60) == BLACK and pics[1].at(41, 60) == BLUE
-          and pics[1].at(59, 60) == BLUE and pics[1].at(61, 60) == BLACK)
-    check('  a click: red', pics[2].at(45, 60) == RED, pics[2].at(45, 60))
-check('  it says each', 'look: 1.png, "Square", 160 by 120\n' in said, said)
-check('  the program was ended', 'never here' not in out, out)
+if any(os.path.exists(os.path.join(os.path.dirname(HOST), n)) for n in ('SDL3.dll', 'libSDL3.so.0', 'SDL3.framework')):
+    games()
+else:
+    print('SKIP  a game  (SDL is not in bin/: scripts/get-sdl)')
 
 # Where the client area begins: the title is in the picture on two of the systems.
 code, said, out, pics, _ = look(DRAWN, '--do', 'wait 0.3; picture')
@@ -156,8 +165,6 @@ code, said, out, pics, _ = look(GAME, '--do', 'jump')
 check('a step that is none is refused before anything runs', code == 2 and 'not "jump"' in said and not pics, (code, said))
 code, said, out, pics, _ = look(GAME, '--do', 'key nosuch')
 check('  and so is a key', code == 2, (code, said))
-code, said, out, pics, _ = look(GAME, '--do', 'wait 9', '--for', '1')
-check('--for ends a game too, and says where', code == 1 and 'at step 1' in said, (code, said))
 
 print('%s' % ('all green' if not failed else '%d failed' % failed))
 sys.exit(1 if failed else 0)

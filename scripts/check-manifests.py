@@ -74,6 +74,7 @@ TEST_RUNNERS = [os.path.join('scripts', 'test.ps1'), os.path.join('scripts', 'te
 GUI_RUNNERS = [os.path.join('scripts', 'test-gui.ps1'), os.path.join('scripts', 'test-gui.sh')]
 GAME_RUNNERS = [os.path.join('scripts', 'test-games.ps1'), os.path.join('scripts', 'test-games.sh')]
 FIXED_RUNNERS = {
+    os.path.join('tests', 'look'): [os.path.join('tests', 'look_test.py')],
     os.path.join('tests', 'games', 'pack'): GAME_RUNNERS,
     os.path.join('tests', 'skeleton'): TEST_RUNNERS,
     os.path.join('tests', 'gui', 'watchdog'): GUI_RUNNERS,
@@ -82,6 +83,9 @@ FIXED_RUNNERS = {
 }
 
 FIXED = {
+    os.path.join('tests', 'look'): (
+        ['drawn', 'game', 'modal', 'window'],
+        'look_test.py runs each of these by name, and test.{ps1,sh} run it'),
     os.path.join('tests', 'games', 'pack'): (
         ['packed'],
         'test-games.{ps1,sh} pack packed.bas with its pictures and run what comes out'),

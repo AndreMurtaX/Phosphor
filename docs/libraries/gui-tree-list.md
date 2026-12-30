@@ -117,7 +117,7 @@ function row@(lv@, name$, size$, kind$) local it@
   listitem_subitem@(it@, size$)
   listitem_subitem@(it@, kind$)
   return it@
-endfunction
+end function
 ```
 
 Two things worth noticing:

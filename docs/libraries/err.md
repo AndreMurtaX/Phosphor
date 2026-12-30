@@ -49,7 +49,7 @@ function complain(code, msg$)
   println "config: " + msg$ + "  (code " + str$(code) + ")"
   failed? = true
   return 0                       rem 0 resumes at the next statement
-endfunction
+end function
 
 function port_or_default(path$, fallback)
   on error call complain
@@ -67,7 +67,7 @@ function port_or_default(path$, fallback)
   on error goto 0
   if failed? = true then return fallback
   return n
-endfunction
+end function
 
 port = port_or_default("server.ini", 8080)
 println "listening on " + str$(port)

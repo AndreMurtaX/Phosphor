@@ -961,7 +961,7 @@ Every accessor answers for an index it was not given rather than faulting: a hos
 loops over counts, and an out-of-date count must never be able to take the process
 down. `TProgram.StoppableLines` completes the picture for an editor — the ascending,
 de-duplicated set of source lines a statement boundary actually lands on, which is
-*not* every line of the file: `rem`, `next`, `endfunction`, `endselect`, a `case`
+*not* every line of the file: `rem`, `next`, `end function`, `end select`, a `case`
 label and a blank line carry none, `a = 1 : b = 2` is one line with two, and a
 function's header line is left out because its boundary runs once at startup and
 never when the function is called.
@@ -1222,8 +1222,8 @@ line nobody armed, out of a run that is over. The same holds between REPL lines.
 A `callfunc` the SCRIPT makes is the same run continuing and a step travels
 straight through it, which is what makes step-into work across one.
 
-**Block terminators can never be stopped on.** `next`, `endwhile`, `endif` and
-`endfunction` emit no statement boundary, so no breakpoint can live there and no
+**Block terminators can never be stopped on.** `next`, `end while`, `end if` and
+`end function` emit no statement boundary, so no breakpoint can live there and no
 step will ever land there. `StoppableLines` omits them for that reason.
 
 **A `for` header's boundary runs once.** It executes before the loop top, so a

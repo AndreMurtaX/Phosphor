@@ -15,7 +15,7 @@ run `phosphor mygame.bas` there.
 g@ = game_open@("My game", 320, 240)
 while game_step?(g@)
   draw_text@(g@, 100, 110, "HELLO, PLAYER", 16777215)
-endwhile
+end while
 game_close@(g@)
 ```
 
@@ -39,7 +39,7 @@ while game_step?(g@)
   if key_down?("left") then way = -1
   if key_down?("right") then way = 1
   sprite_moveby@(ship@, way * 160 * game_delta(g@), 0)
-endwhile
+end while
 game_close@(g@)
 ```
 
@@ -57,7 +57,7 @@ A picture that is missing does not stop the program. It is a sprite that does no
 ```basic
 type thing
   pic@, speed
-endtype
+end type
 
 g@ = game_open@("My game", 320, 240)
 ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 220)
@@ -78,12 +78,12 @@ while game_step?(g@)
   if wait_ <= 0 then
     drop_one()
     wait_ = 0.5
-  endif
+  end if
   for each t@ in falling@
     sprite_moveby@(t@.pic@, 0, t@.speed * dt)
     if sprite_y(t@.pic@) > 250 then forget(t@)
   next
-endwhile
+end while
 game_close@(g@)
 end
 
@@ -92,13 +92,13 @@ sub drop_one() local t@
   sprite_move@(t@.pic@, 10 + rnd(300), -10)
   sprite_visible@(t@.pic@, true)
   arr_push@(falling@, t@)
-endsub
+end sub
 
 sub forget(t@)
   arr_removeitem@(falling@, t@)
   sprite_free@(t@.pic@)
   record_free(t@)
-endsub
+end sub
 ```
 
 Three things at once:
@@ -120,7 +120,7 @@ Two lines more before the loop, and the end of the loop is new:
 ```basic
 type thing
   pic@, speed
-endtype
+end type
 
 g@ = game_open@("My game", 320, 240)
 ship@ = sprite_move@(sprite@(g@, "stars/ship.png"), 160, 220)
@@ -143,7 +143,7 @@ while game_step?(g@)
   if wait_ <= 0 then
     drop_one()
     wait_ = 0.5
-  endif
+  end if
   for each t@ in falling@
     sprite_moveby@(t@.pic@, 0, t@.speed * dt)
     if sprite_y(t@.pic@) > 250 then forget(t@)
@@ -156,9 +156,9 @@ while game_step?(g@)
     for each t@ in falling@
       if t@.pic@ = hit@ then forget(t@)
     next
-  endif
+  end if
   draw_text@(g@, 6, 6, "SCORE " + str$(score), 16777215)
-endwhile
+end while
 game_close@(g@)
 end
 
@@ -167,13 +167,13 @@ sub drop_one() local t@
   sprite_move@(t@.pic@, 10 + rnd(300), -10)
   sprite_visible@(t@.pic@, true)
   arr_push@(falling@, t@)
-endsub
+end sub
 
 sub forget(t@)
   arr_removeitem@(falling@, t@)
   sprite_free@(t@.pic@)
   record_free(t@)
-endsub
+end sub
 ```
 
 A copy of a sprite is like it in everything, its **tag** included, so every star is a
@@ -222,7 +222,7 @@ while game_step?(g@)
   draw_fillrect@(g@, 0, 0, 320, 26, 4194304)             : rem one sees the stars through it
   draw_opacity@(g@, 255)
   draw_text@(g@, 6, 9, "ARROWS FLY", 16777215)
-endwhile
+end while
 game_close@(g@)
 end
 
@@ -234,7 +234,7 @@ sub stars(share, many) local m@, i
   next
   tilemap_animate@(m@, 1, 2, 3)
   tilemap_camera@(tilemap_repeat@(m@, true), share, share)
-endsub
+end sub
 ```
 
 The two maps have no layer, so they are behind every sprite, and the one made first is behind the
@@ -264,8 +264,8 @@ while game_step?(g@)
   if key_hit?("space") then
     particles_move@(sparks@, sprite_x(ship@), sprite_y(ship@) - 30)
     particles_burst@(sparks@, 50)
-  endif
-endwhile
+  end if
+end while
 game_close@(g@)
 ```
 

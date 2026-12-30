@@ -26,9 +26,9 @@ app_run()
 function on_change(sender@)
   form_taskbar@(window@, checkbox_checked(box@) = 1)
   return 0
-endfunction
+end function
 
 function on_close(sender@)
   app_quit()
   return 0
-endfunction
+end function

@@ -118,7 +118,7 @@ function pack@(name$, score) local b@, n, x
   x = buffer_write(b@, 8, name$)           ' payload
   x = buffer_setdbl(b@, 8 + n, score)      ' 8 bytes, little-endian
   return b@
-endfunction
+end function
 
 rec@ = pack@("café", 12.5)
 p$ = path_combine$(temppath$(), "score.bin")

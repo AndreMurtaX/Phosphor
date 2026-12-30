@@ -32,10 +32,10 @@ while running% = 1
         println color$(10) + "'" + k$ + "'" + reset$() + "   code " + str$(c%)
       else
         println color$(11) + "control/extended" + reset$() + "   first code " + str$(c%) + ", length " + str$(len(k$))
-      endif
-    endif
-  endif
-endwhile
+      end if
+    end if
+  end if
+end while
 
 x% = crt_done()
 println

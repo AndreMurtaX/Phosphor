@@ -272,8 +272,8 @@ for i = 1 to count(data$)
     else
       total = total + val(qty$) * price
       println tag$; "  "; rtab$(proper$(name$), 16); ltab$(stri$(val(qty$) * price), 13)
-    endif
-  endif
+    end if
+  end if
 next
 
 println string$(34, asc("-"))

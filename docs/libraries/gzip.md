@@ -81,7 +81,7 @@ file_writealltext(src$, text$)
 if gzip_compressfile(src$, gz$, 9) = 0 then
   println "could not write " + gz$ + " -- gzip_error " + str$(gzip_error())
   end
-endif
+end if
 
 packed$ = gzip_compress$(text$, 9)
 println "plain  "; gzip_size(text$); " bytes"
@@ -98,7 +98,7 @@ println "junk decompress: len="; len(junk$); "  gzip_error="; gzip_error()
 rem The file on disk is a real .gz -- `gunzip app.log.gz` opens it too.
 if gzip_decompressfile(gz$, "app.log.back") = 1 then
   println "unpacked "; len(file_readalltext$("app.log.back")); " bytes back"
-endif
+end if
 ```
 
 It prints 8892 bytes down to 558, "6% of the original", the round trip, then

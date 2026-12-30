@@ -19,7 +19,7 @@ A handle that is not a record is the error *not a valid record handle*.
 ```basic
 type point
   x, y
-endtype
+end type
 a@ = point@(1, 2)
 b@ = record_copy@(a@)
 b@.x = 9

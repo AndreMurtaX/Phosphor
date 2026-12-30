@@ -147,7 +147,7 @@ rem No window has been opened, and the drawing is already checkable.
 gui_clearerror()
 if bitmap_pixel(bm@, 30, 160) = BLUE then
   println "the first bar is really blue -- "; bitmap_width(bm@); "x"; bitmap_height(bm@)
-endif
+end if
 
 f@ = form@("Rainfall", 360, 330)
 pic@ = image@(f@)

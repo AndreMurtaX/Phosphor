@@ -29,7 +29,7 @@ The language is a BASIC with records, arrays that grow and `for each`:
 ```basic
 type enemy
   name$, x = 100, lives = 3
-endtype
+end type
 
 wave@ = pdim@()
 arr_push@(wave@, enemy@("bat", 20))

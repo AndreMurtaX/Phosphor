@@ -60,7 +60,7 @@ token$ = base64_encodefile$("note.txt")
 if base64_error() <> 0 then
   println "cannot read note.txt"
   end
-endif
+end if
 
 println "token    : " + token$
 println "valid    : " + str$(base64_valid(token$))
@@ -70,7 +70,7 @@ if base64_decodefile(token$, "note_copy.txt") = 1 then
   println "restored : " + file_readalltext$("note_copy.txt")
 else
   println "could not write the copy"
-endif
+end if
 
 rem The URL-safe pair strips the '=' padding, so a link never carries one.
 u$ = base64_urlencode$("subject=Sales & Q3?")

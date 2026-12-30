@@ -131,16 +131,16 @@ end
 function onopen(n)
   score = score + n
   return score
-endfunction
+end function
 
 function onhit(n)
   score = score + 10 * n
   return score
-endfunction
+end function
 
 function shout$(t$)
   return ucase$(t$) + "!"
-endfunction
+end function
 ```
 
 It prints:

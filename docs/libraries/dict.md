@@ -115,7 +115,7 @@ for i% = 1 to dict_count(d@)
       if dict_get?(d@, k$) = true then println k$ + " = true"
     case "handle"
       println k$ + " = <handle>"
-  endselect
+  end select
 next
 ```
 
@@ -196,7 +196,7 @@ for i = 1 to len(text$) + 1
     word$ = ""
   else
     word$ = word$ + c$
-  endif
+  end if
 next
 
 println "distinct words: "; dict_count(tally@); " in a "; dict_typename$(tally@); " dict"

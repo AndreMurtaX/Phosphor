@@ -148,7 +148,7 @@ function on_slide(sender@)
   progressbar_position@(bar@, p)
   label_caption@(lbl@, str$(p) + "%")
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

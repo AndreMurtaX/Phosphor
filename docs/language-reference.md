@@ -93,7 +93,7 @@ it. Anywhere else, but in a `{ }` JSON literal, a statement ends with its line.
 ```basic
 function area(w, h)
   return w * h
-endfunction
+end function
 
 println area(12,      ' the width
              5)       ' the height
@@ -301,9 +301,9 @@ logic works
 
 ### IF / ELSEIF / ELSE
 
-A one-line form (`if cond then statement`) and a block form terminated by `endif`
-(the two-word `end if` also works). `elseif` chains extra tests, and `else if` in
-two words is the same chain — not a nested `if` needing a second `endif`.
+A one-line form (`if cond then statement`) and a block form terminated by `end if`
+(`endif` in one word also works). `elseif` chains extra tests, and `else if` in
+two words is the same chain — not a nested `if` needing a second `end if`.
 
 ```basic
 score = 72
@@ -313,7 +313,7 @@ elseif score >= 60 then
   println "pass"
 else
   println "retry"
-endif
+end if
 ```
 
 ```
@@ -352,16 +352,16 @@ second pass
 
 Phosphor has a pre-test loop, a post-test loop, a counted loop, and one over the items
 of a container. `while` ends
-with `endwhile` or `wend`, and the two-word `end while` is accepted too. `for`
+with `end while`; `endwhile` and `wend` are accepted too. `for`
 ends with `next`, `do while` with `loop`, and `repeat` with `until` — those three
-have no two-word form, because their terminator is not the word `end`.
+have no form with the word `end`.
 
 ```basic
 ' pre-test: while
 i = 0
 while i < 3
   i += 1
-endwhile
+end while
 println "while -> "; i
 
 ' post-test: repeat runs at least once
@@ -395,7 +395,7 @@ for each -> Alan
 ```
 
 Notes:
-- `while … endwhile` (and `wend`) is the pre-test loop; `do while <cond> … loop`
+- `while … end while` (or `endwhile`, or `wend`) is the pre-test loop; `do while <cond> … loop`
   is an equivalent spelling.
 - `repeat … until <cond>` is the post-test loop (the body always runs once). There
   is **no** `do … loop until` form.
@@ -412,7 +412,7 @@ Notes:
 ### SELECT CASE
 
 Matches a value against cases; `case else` catches the rest. Works on numbers and
-on strings, and ends with `endselect` or the two-word `end select`. **Each `case`
+on strings, and ends with `end select` or `endselect`. **Each `case`
 takes its own line** — the label is not a statement, so `case 1 : println "x"` is
 a syntax error; put the body on the line below.
 
@@ -425,7 +425,7 @@ select case cmd$
     println "goodbye"
   case else
     println "unknown command"
-endselect
+end select
 ```
 
 ```
@@ -514,8 +514,8 @@ two
 
 ## Functions & LOCAL
 
-Define a function with `function name(args) … return value … endfunction` (the
-two-word `end function` is accepted). The name's suffix is the return type:
+Define a function with `function name(args) … return value … end function`
+(`endfunction` in one word is accepted). The name's suffix is the return type:
 `greet$` returns a string, `factorial` returns a number. Recursion is fine.
 
 Suffixes hold at both ends of a call, by the same rule as an assignment. Each
@@ -537,11 +537,11 @@ function factorial(n) local r
   if n <= 1 then return 1
   r = factorial(n - 1)
   return n * r
-endfunction
+end function
 
 function greet$(who$)
   return "hello " + who$
-endfunction
+end function
 
 println factorial(5)
 println greet$("world")
@@ -556,7 +556,7 @@ hello world
 
 ### SUB: a function that answers nothing
 
-`sub name(args) … endsub` (or `end sub`) is a function with nothing to return. Its
+`sub name(args) … end sub` (or `endsub`) is a function with nothing to return. Its
 parameters, `local` and recursion are a function's; its name takes no suffix, `return`
 takes no value, and using its call as a value is a compile error. *(Since 2026-12-28.)*
 
@@ -564,7 +564,7 @@ takes no value, and using its call as a value is a compile error. *(Since 2026-1
 sub greet(who$)
   if who$ = "" then return
   println "hello "; who$
-endsub
+end sub
 
 greet("world")
 greet("")
@@ -644,7 +644,7 @@ A `type NAME` names the fields of a thing, and `NAME@()` makes one. *(Since 2026
 ```basic
 type point
   x, y
-endtype
+end type
 
 type enemy
   x, y
@@ -653,7 +653,7 @@ type enemy
   alive? = true
   pos@ = point@()
   shots@ = pdim@()
-endtype
+end type
 
 e@ = enemy@()
 b@ = enemy@(100, 50)
@@ -691,7 +691,7 @@ bat 2 7 30
 - **An empty `@` field** is the handle 0: `if ishandle?(e@.target@) then` asks whether
   anything is there, `e@.target@ = pointer@(0)` empties it again (a number is not a handle,
   so `= 0` is refused), and `a@ = b@` between two handles whether they are the same one. So a
-  list is `while ishandle?(n@)` … `n@ = n@.next@` … `wend`.
+  list is `while ishandle?(n@)` … `n@ = n@.next@` … `end while`.
 - **Fields go to any depth**: a field ending in `@` holds a record, an array or any other
   handle, so `e@.target@.pos@.x` and `e@.shots@[1].x` read and assign. `=`, `+=`, `-=`,
   `*=`, `/=` and `swap` take a field; `read`, `input` and a `for` counter do not.
@@ -978,7 +978,7 @@ open "log.txt" for input as #1
 while not eof(1)
   line input #1, line$                ' a whole line
   println line$
-wend
+end while
 close #1
 
 open "log.txt" for input as #1
@@ -1133,9 +1133,9 @@ statement, `resume` retries it, and `on error goto 0` turns handling off.
 
 "Past the failing statement" means where execution would have gone had it
 succeeded, not the next line of text. If the failing statement is the last one in
-a `then` block, that is after the `endif` — never the `else` arm, which is the
+a `then` block, that is after the `end if` — never the `else` arm, which is the
 branch not taken. If it is the last in a `case` arm, that is after the
-`endselect`. If it is the last in a loop body, that is the loop's next pass: the
+`end select`. If it is the last in a loop body, that is the loop's next pass: the
 loop is not abandoned. Until 2026-09-10 each of those three went to the next line
 of text instead, which ran the branch that was excluded and cut loops short.
 
@@ -1155,7 +1155,7 @@ on error goto fix
 d = 2
 while 10 / d > 1        ' passes with d = 2 and 1, then divides by zero
   d -= 1
-endwhile
+end while
 println "after the loop, d = "; d
 end
 
@@ -1231,7 +1231,7 @@ end
 function handler(code, msg$)
   println "caught "; code; ": "; msg$
   return 0
-endfunction
+end function
 ```
 
 ### A jump out of a function body must come back
@@ -1273,12 +1273,12 @@ function risky(n) local z
   on error call rescue        ' a function handler returns into the call
   z = 1 / 0
   return 7
-endfunction
+end function
 
 function rescue(code, msg$)
   println "rescued "; code
   return 0                    ' 0 = resume next, non-zero = abort
-endfunction
+end function
 
 println risky(1)
 ```
@@ -1429,19 +1429,19 @@ mod   and  or  not     =  <>  <  >  <=  >=
 
 ' --- control -----------------------------------------------------------
 if c then …                              ' one line
-if c then … elseif c then … else … endif
-while c … endwhile        do while c … loop        repeat … until c
+if c then … elseif c then … else … end if
+while c … end while        do while c … loop        repeat … until c
 for i = a to b [step k] … next     ' break / continue inside
 for each x in c@ … next            ' an array, a string list, a dictionary's keys
-select case v … case x … case else … endselect
+select case v … case x … case else … end select
 gosub label … return      goto label      on k goto/gosub l1, l2, …
 
 ' --- functions ---------------------------------------------------------
-function f(a, b) local t … return v … endfunction
-sub s(a, b) local t … return … endsub    ' answers nothing
+function f(a, b) local t … return v … end function
+sub s(a, b) local t … return … end sub    ' answers nothing
 
 ' --- records -----------------------------------------------------------
-type point : x, y = 1 : endtype      p@ = point@(5)      p@.x += 1
+type point : x, y = 1 : end type      p@ = point@(5)      p@.x += 1
 '   names not in `local` are GLOBALS; suffix on the name = return type
 
 ' --- strings (1-based) -------------------------------------------------

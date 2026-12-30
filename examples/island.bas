@@ -44,13 +44,13 @@ rem Somebody, or something that lies there to be taken. key$ says where it
 rem is in the map, so that what was taken once is not there again.
 type being
   pic@, name$, key$, homex, homey, vx, vy, wait
-endtype
+end type
 
 g@ = game_open@("Island", WIDE, HIGH)
 if not ishandle?(g@) then
   println game_errmsg$()
   end
-endif
+end if
 game_background@(g@, INK)
 game_smooth@(g@, false)                      : rem square pixels, however large the window
 hero@ = sprite_layer@(sprite_frames@(sprite@(g@, "island/hero.png"), 16, 20), 2)
@@ -74,11 +74,11 @@ if talk$ = "" then
   println "island/talk.txt: it is empty, or not there"
   game_close@(g@)
   end
-endif
+end if
 if game_error() <> 0 then
   println game_errmsg$()
   end
-endif
+end if
 rem After the check above: with no loudspeaker the game is still a game.
 check_talk()
 talk_sound@ = sound@(g@, "island/talk.wav")
@@ -110,13 +110,13 @@ while game_step?(g@)
   read_keys()
   play(game_delta(g@))
   show(game_delta(g@))
-endwhile
+end while
 game_close@(g@)
 end
 
 function hidden@(name$, width, height)
   return sprite_visible@(sprite_frames@(sprite@(g@, "island/" + name$ + ".png"), width, height), false)
-endfunction
+end function
 
 rem --- a place: its two maps, and who is in it ---
 sub enter(name$) local b@, column, row, n
@@ -128,7 +128,7 @@ sub enter(name$) local b@, column, row, n
   if ishandle?(ground@) then
     tilemap_free@(ground@)
     tilemap_free@(things@)
-  endif
+  end if
   place$ = name$
   rem The first map made is the one behind.
   ground@ = map@(name$ + "_ground.csv")
@@ -149,11 +149,11 @@ sub enter(name$) local b@, column, row, n
       if n >= FIRST_MARK then
         tilemap_set@(things@, column, row, 0)
         put(word$(MARKS$, n - FIRST_MARK + 1, " "), column, row)
-      endif
+      end if
     next
   next
   sprite_visible@(dark@, name$ = "cave")
-endsub
+end sub
 
 function map@(file$) local text$, m@
   text$ = file_readalltext$(game_folder$() + "island/" + file$)
@@ -165,13 +165,13 @@ function map@(file$) local text$, m@
   tilemap_load@(m@, text$)
   if game_error() <> 0 then stop_with(file$, game_errmsg$())
   return m@
-endfunction
+end function
 
 sub stop_with(file$, why$)
   println "island/" + file$ + ": " + why$
   game_close@(g@)
   end
-endsub
+end sub
 
 sub put(name$, column, row) local b@, x, y, key$, n
   x = (column - 0.5) * TILE
@@ -184,7 +184,7 @@ sub put(name$, column, row) local b@, x, y, key$, n
     startx = x
     starty = y
     return
-  endif
+  end if
   if dict_get(taken@, key$) > 0 then return
   b@ = being@()
   b@.name$ = name$
@@ -204,13 +204,13 @@ sub put(name$, column, row) local b@, x, y, key$, n
     if left$(name$, 4) = "sign" then tilemap_set@(things@, column, row, 38)
     b@.pic@ = copy@(item@, x, y)
     if left$(name$, 4) = "sign" then sprite_opacity@(b@.pic@, 0) else sprite_frame@(b@.pic@, position(name$, THINGS$))
-  endif
+  end if
   arr_push@(beings@, b@)
-endsub
+end sub
 
 function copy@(model@, x, y)
   return sprite_visible@(sprite_move@(sprite_copy@(model@), x, y), true)
-endfunction
+end function
 
 rem Which word of a list it is; 0, none.
 function position(name$, list$) local i
@@ -218,7 +218,7 @@ function position(name$, list$) local i
     if word$(list$, i, " ") = name$ then return i
   next
   return 0
-endfunction
+end function
 
 rem --- what the player asks for ---
 sub read_keys() local x, y
@@ -234,8 +234,8 @@ sub read_keys() local x, y
   rem Not over a page: it would be turned without being seen.
   if said$ = "" and scene <= 0 then
     if key_hit?("tab") or pad_hit?(1, "north") then chart? = not chart?
-  endif
-endsub
+  end if
+end sub
 
 rem --- one step ---
 sub play(dt) local b@, n
@@ -245,12 +245,12 @@ sub play(dt) local b@, n
     turn_page(dt)
     still()
     return
-  endif
+  end if
   if chart? or scene > 0 then
     scene -= dt
     still()
     return
-  endif
+  end if
   walk(dt)
   move_beings(dt)
 
@@ -258,7 +258,7 @@ sub play(dt) local b@, n
   if act? and ishandle?(near@) then
     talk_to(near@)
     return
-  endif
+  end if
   n = tilemap_get(things@, column_of(sprite_x(hero@)), column_of(sprite_y(hero@)))
   if n = CAVE_IN or n = CAVE_IN + 1 then
     if dict_get(bag@, "lantern") > 0 then
@@ -268,23 +268,23 @@ sub play(dt) local b@, n
     else
       sprite_moveby@(hero@, 0, 6)
       say("It is black in there. Nobody goes in without a light.")
-    endif
+    end if
   elseif n = CAVE_OUT then
     comex = backx
     comey = backy
     enter("island")
-  endif
-endsub
+  end if
+end sub
 
 function column_of(x)
   return int(x / TILE) + 1
-endfunction
+end function
 
 sub walk(dt) local speed, first
   if gox = 0 and goy = 0 then
     still()
     return
-  endif
+  end if
   speed = PACE * dt
   if gox <> 0 and goy <> 0 then speed = speed * 0.71
   go(gox * speed, 0)
@@ -295,31 +295,31 @@ sub walk(dt) local speed, first
   if gox <> 0 then sprite_flip@(hero@, gox < 0, false)
   first = look()
   sprite_play@(hero@, first, first + 1, 7, true)
-endsub
+end sub
 
 sub still()
   sprite_frame@(hero@, look())
-endsub
+end sub
 
 function look()
   return position(facing$, "down up side") * 2 - 1
-endfunction
+end function
 
 rem As far as it can, one direction at a time: along a wall one slides.
 sub go(dx, dy)
   sprite_moveby@(hero@, dx, dy)
   if stopped?() then sprite_moveby@(hero@, -dx, -dy)
-endsub
+end sub
 
 function stopped?() local b@
   if sprite_hitsmap?(hero@, ground@) or sprite_hitsmap?(hero@, things@) then return true
   for each b@ in beings@
     if position(b@.name$, PEOPLE$) > 0 then
       if sprite_hits?(hero@, b@.pic@) then return true
-    endif
+    end if
   next
   return false
-endfunction
+end function
 
 sub move_beings(dt) local b@, gone$
   gone$ = ""
@@ -330,22 +330,22 @@ sub move_beings(dt) local b@, gone$
         sprite_moveby@(b@.pic@, -b@.vx * dt, -b@.vy * dt)
         b@.vx = -b@.vx
         b@.vy = -b@.vy
-      endif
+      end if
       if sprite_hits?(hero@, b@.pic@) then
         sound_play@(ouch_sound@)
         sprite_move@(hero@, startx, starty)
         say("A bat! You run, and are at the door again before you know it.")
         return
-      endif
+      end if
     elseif b@.name$ = "hen" then
       wander(b@, dt)
       if sprite_hits?(hero@, b@.pic@) then gone$ = take$(b@)
     elseif position(b@.name$, THINGS$) > 0 then
       if sprite_hits?(hero@, b@.pic@) then gone$ = take$(b@)
-    endif
+    end if
   next
   if gone$ <> "" then say(gone$)
-endsub
+end sub
 
 rem A hen takes a few steps, thinks, and never goes far.
 sub wander(b@, dt)
@@ -354,11 +354,11 @@ sub wander(b@, dt)
     b@.wait = 0.5 + rnd() * 1.5
     b@.vx = 0
     if rnd(2) = 0 then b@.vx = sgn(b@.homex - sprite_x(b@.pic@) + rnd(30) - 15) * 20
-  endif
+  end if
   sprite_moveby@(b@.pic@, b@.vx * dt, 0)
   if sprite_hitsmap?(b@.pic@, things@) or sprite_hitsmap?(b@.pic@, ground@) then sprite_moveby@(b@.pic@, -b@.vx * dt, 0)
   if b@.vx <> 0 then sprite_flip@(b@.pic@, b@.vx < 0, false)
-endsub
+end sub
 
 function take$(b@) local name$, answer$
   name$ = b@.name$
@@ -371,7 +371,7 @@ function take$(b@) local name$, answer$
   sprite_free@(b@.pic@)
   record_free(b@)
   return answer$
-endfunction
+end function
 
 rem --- talking ---
 function nearest@() local b@, far, best, who@
@@ -383,11 +383,11 @@ function nearest@() local b@, far, best, who@
       if far < best then
         best = far
         who@ = b@
-      endif
-    endif
+      end if
+    end if
   next
   return who@
-endfunction
+end function
 
 sub talk_to(b@) local name$, stage, wants$
   name$ = b@.name$
@@ -408,9 +408,9 @@ sub talk_to(b@) local name$, stage, wants$
     dict_set@(met@, name$, 1)
   else
     tell(name$, "wait:")
-  endif
+  end if
   next_page()
-endsub
+end sub
 
 rem A slip in the text would only be seen at the end, as a story that has
 rem none. So every line is looked at before the beginning.
@@ -438,13 +438,13 @@ sub check_talk() local i, k, line$, first$, n, who$
       next
     elseif position(first$, "hello: wait: thanks: after:") = 0 then
       stop_with("talk.txt, line " + str$(i), "it begins with no word that is known: " + line$)
-    endif
+    end if
   next
-endsub
+end sub
 
 sub check_thing(i, name$)
   if position(name$, THINGS$) = 0 then stop_with("talk.txt, line " + str$(i), "what is " + name$ + "? There are: " + THINGS$)
-endsub
+end sub
 
 rem The lines of somebody that begin with a word, without it.
 function lines$(name$, word$) local i, line$, theirs?, answer$
@@ -456,24 +456,24 @@ function lines$(name$, word$) local i, line$, theirs?, answer$
     if theirs? and left$(line$, len(word$) + 1) = word$ + " " then
       if answer$ <> "" then answer$ = answer$ + chr$(10)
       answer$ = answer$ + mid$(line$, len(word$) + 2, 1000)
-    endif
+    end if
   next
   return answer$
-endfunction
+end function
 
 sub tell(name$, word$) local text$, i
   text$ = lines$(name$, word$)
   for i = 1 to wordcount(text$, chr$(10))
     add_pages(word$(text$, i, chr$(10)))
   next
-endsub
+end sub
 
 function has_all?(wants$) local i
   for i = 1 to wordcount(wants$, " ") step 2
     if dict_get(bag@, word$(wants$, i, " ")) < val(word$(wants$, i + 1, " ")) then return false
   next
   return true
-endfunction
+end function
 
 sub hand_over(wants$) local i, name$
   for i = 1 to wordcount(wants$, " ") step 2
@@ -481,12 +481,12 @@ sub hand_over(wants$) local i, name$
     dict_set@(bag@, name$, dict_get(bag@, name$) - val(word$(wants$, i + 1, " ")))
   next
   helped += 1
-endsub
+end sub
 
 sub say(text$)
   add_pages(text$)
   next_page()
-endsub
+end sub
 
 rem In lines, and four of them to a page: what is longer goes on in the next.
 sub add_pages(text$) local i, page$
@@ -498,10 +498,10 @@ sub add_pages(text$) local i, page$
     if i mod 4 = 0 then
       arr_push@(pages@, page$)
       page$ = ""
-    endif
+    end if
   next
   if page$ <> "" then arr_push@(pages@, page$)
-endsub
+end sub
 
 sub next_page() local i, name$
   said$ = ""
@@ -510,7 +510,7 @@ sub next_page() local i, name$
     said$ = pages@[1]
     arr_remove@(pages@, 1)
     return
-  endif
+  end if
   rem After the last page comes what was promised in it.
   if gift$ <> "" then
     for i = 1 to wordcount(gift$, " ")
@@ -519,14 +519,14 @@ sub next_page() local i, name$
     next
     sound_play@(give_sound@)
     gift$ = ""
-  endif
+  end if
   if ending? then
     ending? = false
     lit? = true
     scene = 9                                : rem seconds in which we look at the light
     sound_play@(light_sound@)
-  endif
-endsub
+  end if
+end sub
 
 rem The letters come one after another; SPACE brings them all, and then
 rem turns the page.
@@ -536,8 +536,8 @@ sub turn_page(dt) local before
   if int(shown / 3) <> int(before / 3) then sound_play@(talk_sound@, 25, 0)
   if act? then
     if shown < len(said$) then shown = len(said$) else next_page()
-  endif
-endsub
+  end if
+end sub
 
 rem --- the camera, and what is over the game ---
 sub show(dt) local x, y, i, n, name$, dusk
@@ -548,7 +548,7 @@ sub show(dt) local x, y, i, n, name$, dusk
     n = min(1, min(9 - scene, scene) / 1.5)
     x += (LAMPX - x) * n
     y += (LAMPY - y) * n
-  endif
+  end if
   camx = int(max(0, min(columns * TILE - WIDE, x - WIDE / 2)))
   camy = int(max(0, min(rows * TILE - HIGH, y - HIGH / 2)))
   game_camera@(g@, camx, camy)
@@ -569,7 +569,7 @@ sub show(dt) local x, y, i, n, name$, dusk
       sprite_move@(icons@[i], 14 + n * 22, 14)
       if dict_get(bag@, name$) > 1 and not chart? then draw_text@(g@, 18 + n * 22, 16, str$(dict_get(bag@, name$)), WHITE)
       n += 1
-    endif
+    end if
   next
 
   if chart? then
@@ -581,12 +581,12 @@ sub show(dt) local x, y, i, n, name$, dusk
     y = int(sprite_y(near@.pic@) - camy) - 26
     draw_fillrect@(g@, x - 22, y - 2, 44, 12, INK)
     draw_text@(g@, x - 20, y, "SPACE", WHITE)
-  endif
+  end if
   if scene > 0 then
     draw_fillrect@(g@, 60, HIGH - 24, 200, 16, INK)
     draw_text@(g@, 84, HIGH - 20, "THE LIGHT IS BACK!", GOLD)
-  endif
-endsub
+  end if
+end sub
 
 sub draw_page()
   draw_opacity@(g@, 220)                     : rem one sees a little through it
@@ -595,7 +595,7 @@ sub draw_page()
   draw_rect@(g@, 10, HIGH - 66, WIDE - 20, 56, WHITE)
   draw_text@(g@, 20, HIGH - 58, left$(said$, int(shown)), WHITE)
   if shown >= len(said$) and int(clock * 3) mod 2 = 0 then draw_fillrect@(g@, WIDE - 24, HIGH - 20, 6, 6, GOLD)
-endsub
+end sub
 
 rem The same text with line breaks for some of its spaces, so that no line
 rem is longer than that. A word that is longer is cut.
@@ -609,7 +609,7 @@ function wrapped$(text$, width) local i, one$, line$, answer$
       answer$ = answer$ + left$(one$, width) + chr$(10)
       one$ = mid$(one$, width + 1, 1000)
       line$ = ""
-    endwhile
+    end while
     if line$ = "" then
       line$ = one$
     elseif len(line$) + 1 + len(one$) > width then
@@ -617,10 +617,10 @@ function wrapped$(text$, width) local i, one$, line$, answer$
       line$ = one$
     else
       line$ = line$ + " " + one$
-    endif
+    end if
   next
   return answer$ + line$
-endfunction
+end function
 
 rem The whole place, two pixels for a tile.
 sub draw_chart() local column, row, n, tint, left, top, b@
@@ -649,4 +649,4 @@ sub draw_chart() local column, row, n, tint, left, top, b@
     if position(b@.name$, PEOPLE$) > 0 then draw_fillrect@(g@, left + int(b@.homex / 8) - 1, top + int(b@.homey / 8) - 1, 3, 3, GOLD)
   next
   if int(clock * 4) mod 2 = 0 then draw_fillrect@(g@, left + int(sprite_x(hero@) / 8) - 2, top + int(sprite_y(hero@) / 8) - 2, 5, 5, RED)
-endsub
+end sub

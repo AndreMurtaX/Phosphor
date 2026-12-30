@@ -12,12 +12,12 @@ type item
   quantity
   price
   tags@ = sdim@()
-endtype
+end type
 
 type store
   name$
   items@ = pdim@()                       : rem an array of records, empty for now
-endtype
+end type
 
 shop@ = store@("The corner shop")
 
@@ -25,7 +25,7 @@ sub add(name$, quantity, price, tag$) local it@
   it@ = item@(name$, quantity, price)
   arr_push@(it@.tags@, tag$)
   arr_push@(shop@.items@, it@)
-endsub
+end sub
 
 rem A line break inside ( ) or [ ] is a space.
 add("Pencil", 120, 0.5, "school")
@@ -39,7 +39,7 @@ add(
 
 function running_low?(it@)
   return it@.quantity < 10
-endfunction
+end function
 
 println shop@.name$ + ": " + str$(ubound(shop@.items@, 1)) + " items"
 total = 0

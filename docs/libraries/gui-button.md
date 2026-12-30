@@ -36,7 +36,7 @@ means a bound handler failed at run time.
 The three `*_onclick@` binders are the only **host-aware** functions here: each is
 handed the executing VM and stores it in the event bridge, so a click that happens
 much later can still run the handler through `CallUserFunc`. The handler is an
-ordinary BASIC function, `function on_click(sender@) … endfunction`, and `sender@`
+ordinary BASIC function, `function on_click(sender@) … end function`, and `sender@`
 is the **live handle** of the button that fired — writing through it changes that
 button. Passing `""` unwires the event. There is one bridge per control and event,
 so binding a second time replaces rather than adds. One thing a caller would
@@ -142,18 +142,18 @@ function on_tool(sender@)
   tool$ = speedbutton_caption$(sender@)
   println "picked " + tool$
   return 0
-endfunction
+end function
 
 function on_apply(sender@)
   println "apply, from " + bitbtn_caption$(sender@)
   return 0
-endfunction
+end function
 
 function on_undo(sender@)
   button_caption@(sender@, "Undone")
   println "the handler renamed its sender to " + button_caption$(sender@)
   return 0
-endfunction
+end function
 ```
 
 It prints:

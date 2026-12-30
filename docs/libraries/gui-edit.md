@@ -154,7 +154,7 @@ function on_edit(sender@)
   rem keep the log bounded; linecount is 1-based, so it is also the last index
   if memo_linecount(log@) > 200 then memo_clear@(log@)
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

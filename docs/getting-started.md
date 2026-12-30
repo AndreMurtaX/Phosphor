@@ -130,12 +130,12 @@ Data that belongs together goes in a `type`; a list of it goes in an array that 
 ```basic
 type enemy
   name$, x = 100, lives = 3
-endtype
+end type
 
 sub hit(e@)
   e@.lives -= 1
   if e@.lives = 0 then println e@.name$ + " is gone"
-endsub
+end sub
 
 wave@ = pdim@()
 arr_push@(wave@, enemy@("bat", 20, 1))

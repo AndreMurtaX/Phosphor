@@ -93,7 +93,7 @@ if image_empty(pic@) = 1 then
   ok = placeholder(pic@, 440, 300)
 else
   println "logo.png is " + str$(image_picwidth(pic@)) + " x " + str$(image_picheight(pic@))
-endif
+end if
 
 rem One strip of 16x16 icons, shared by the toolbar.
 icons@ = imagelist@(16, 16)
@@ -117,7 +117,7 @@ function placeholder(img@, w, h) local bm@
   canvas_textout@(bm@, 20, h / 2, "picture not available")
   image_setbitmap@(img@, bm@)
   return 1
-endfunction
+end function
 ```
 
 Two things worth noticing:

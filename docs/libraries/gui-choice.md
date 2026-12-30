@@ -199,12 +199,12 @@ function on_change(sender@)
   if checkbox_checked(rush@) = 1 then s$ = s$ + "  RUSH"
   label_caption@(msg@, s$)
   return 0
-endfunction
+end function
 
 function on_quit(sender@)
   app_quit()
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

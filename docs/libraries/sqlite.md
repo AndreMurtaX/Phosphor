@@ -240,7 +240,7 @@ else
   cur@ = sqlite_query@(db@, "select name, age from staff order by age desc")
   while sqlite_step(cur@) = 1
     println sqlite_gets$(cur@, "name") + " is " + str$(sqlite_getn(cur@, "age"))
-  endwhile
+  end while
   sqlite_finalize(cur@)
 
   rem The JSON path: the same rows in one handle, read with the json library.
@@ -250,7 +250,7 @@ else
   next
 
   sqlite_close(db@)      rem closes the database and any cursor still open on it
-endif
+end if
 ```
 
 Where the runtime is installed it prints `last id 3, 3 rows`, then the three rows

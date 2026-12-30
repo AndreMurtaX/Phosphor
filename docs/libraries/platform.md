@@ -106,7 +106,7 @@ if os_check(10, 0) = 1 then
   println "fast path: enabled"
 else
   println "fast path: off (needs 10.0 or later)"
-endif
+end if
 
 rem What the machine's locale says, and what an unknown name says.
 println "date separator is '" + formatsettings$("dateseparator") + "'"

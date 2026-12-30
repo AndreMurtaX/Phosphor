@@ -159,9 +159,9 @@ function on_server_tab(sender@)
   else
     primary$ = edit_text$(field@)
     edit_text@(field@, backup$)
-  endif
+  end if
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

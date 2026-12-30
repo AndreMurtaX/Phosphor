@@ -122,18 +122,18 @@ function on_open(sender@)
   opened = opened + 1
   statusbar_text@(sb@, "Open chosen " + str$(opened) + "x")
   return 0
-endfunction
+end function
 
 function on_clear(sender@)
   memo_text@(notes@, "")
   statusbar_text@(sb@, "Notes cleared")
   return 0
-endfunction
+end function
 
 function on_quit(sender@)
   app_quit()
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

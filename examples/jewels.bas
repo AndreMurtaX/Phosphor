@@ -28,19 +28,19 @@ const GOLD = 6610175
 rem A jewel knows where it is and where it belongs; a spark, where it goes.
 type jewel
   pic@, kind, x, y, tox, toy, speed, delay
-endtype
+end type
 type spark
   pic@, vx, vy, life
-endtype
+end type
 type message
   x, y, life, text$
-endtype
+end type
 
 g@ = game_open@("Jewels", 640, 480)
 if not ishandle?(g@) then
   println game_errmsg$()
   end
-endif
+end if
 sprite_layer@(sprite_move@(sprite_svg@(g@, "jewels/night.svg", 640, 480), 320, 240), -1)
 frame@ = sprite_layer@(sprite_svg@(g@, "jewels/frame.svg", CELL, CELL), 2)
 spark_model@ = sprite_visible@(sprite_svg@(g@, "jewels/spark.svg", 22, 22), false)
@@ -57,7 +57,7 @@ next
 if game_error() <> 0 then
   println game_errmsg$()
   end
-endif
+end if
 rem After the check above: with no loudspeaker the game is still a game.
 match@ = sound@(g@, "jewels/match.wav")
 chain@ = sound@(g@, "jewels/chain.wav")
@@ -77,7 +77,7 @@ begin_game()
 while game_step?(g@)
   if key_hit?("esc") then break
   play(game_delta(g@))
-endwhile
+end while
 game_close@(g@)
 end
 
@@ -93,7 +93,7 @@ sub begin_game() local i
     drop(i)
   next
   deal()
-endsub
+end sub
 
 rem A board to begin with has nothing lined up, and at least one move.
 sub deal() local i, again?
@@ -104,8 +104,8 @@ sub deal() local i, again?
     next
     again? = find_lines() > 0
     if not again? then again? = not any_move?()
-  endwhile
-endsub
+  end while
+end sub
 
 rem A new jewel of that kind for a place, that comes from above it.
 sub put(i, kind, from) local j@
@@ -117,45 +117,45 @@ sub put(i, kind, from) local j@
   j@.y = from
   board@[i] = j@
   send(j@, i, 0)
-endsub
+end sub
 
 sub drop(i) local j@
   j@ = board@[i]
   if ishandle?(j@) then
     sprite_free@(j@.pic@)
     record_free(j@)
-  endif
+  end if
   board@[i] = pointer@(0)
-endsub
+end sub
 
 rem With a speed it glides there; with none it falls.
 sub send(j@, i, speed)
   j@.tox = place_x(i)
   j@.toy = place_y(i)
   j@.speed = speed
-endsub
+end sub
 
 function row_of(i)
   return int((i - 1) / SIZE) + 1
-endfunction
+end function
 function column_of(i)
   return (i - 1) mod SIZE + 1
-endfunction
+end function
 function place_x(i)
   return LEFT_ + (column_of(i) - 0.5) * CELL
-endfunction
+end function
 function place_y(i)
   return TOP_ + (row_of(i) - 0.5) * CELL
-endfunction
+end function
 function neighbours?(a, b)
   return abs(row_of(a) - row_of(b)) + abs(column_of(a) - column_of(b)) = 1
-endfunction
+end function
 
 rem One step. The rules wait until every jewel is where it belongs.
 sub play(dt)
   if move_jewels?(dt) then
     settle()
-  endif
+  end if
   if playing? then
     left -= dt
     if left <= 0 then
@@ -163,13 +163,13 @@ sub play(dt)
       playing? = false
       taken = 0
       sound_play@(over@)
-    endif
+    end if
   elseif key_hit?("space") or pad_hit?(1, "south") or mouse_hit?(1) then
     begin_game()
-  endif
+  end if
   move_sparks(dt)
   show(dt)
-endsub
+end sub
 
 function move_jewels?(dt) local j@, still?, way, far
   still? = true
@@ -183,17 +183,17 @@ function move_jewels?(dt) local j@, still?, way, far
       else
         j@.speed += FALL * dt
         j@.y = min(j@.toy, j@.y + j@.speed * dt)
-      endif
-    endif
+      end if
+    end if
     sprite_move@(j@.pic@, j@.x, j@.y)
   next
   return still?
-endfunction
+end function
 
 function toward(from, target, way)
   if from < target then return min(target, from + way)
   return max(target, from - way)
-endfunction
+end function
 
 sub settle() local n
   n = find_lines()
@@ -203,14 +203,14 @@ sub settle() local n
     take_away(n)
     fill_board()
     return
-  endif
+  end if
   if first > 0 then
     rem The swap lined nothing up: they go back.
     swap_places(first, second)
     first = 0
     sound_play@(no@)
     return
-  endif
+  end if
   chains = 0
   if playing? then
     if any_move?() then
@@ -218,9 +218,9 @@ sub settle() local n
     else
       say(LEFT_ + 208, 230, "NO MOVES LEFT: A NEW BOARD")
       deal()
-    endif
-  endif
-endsub
+    end if
+  end if
+end sub
 
 rem Marks in gone@ every jewel of a line of three or more, and counts them.
 function find_lines() local i, n
@@ -235,20 +235,20 @@ function find_lines() local i, n
     n += gone@[i]
   next
   return n
-endfunction
+end function
 
 sub mark(i, beside)
   if kind_at(i) = kind_at(i + beside) and kind_at(i) = kind_at(i + 2 * beside) then
     gone@[i] = 1
     gone@[i + beside] = 1
     gone@[i + 2 * beside] = 1
-  endif
-endsub
+  end if
+end sub
 
 function kind_at(i) local j@
   j@ = board@[i]
   return j@.kind
-endfunction
+end function
 
 sub take_away(n) local i, x, y, points
   points = n * 10 * chains
@@ -261,7 +261,7 @@ sub take_away(n) local i, x, y, points
       y += place_y(i) / n
       burst(place_x(i), place_y(i), colors@[kind_at(i)])
       drop(i)
-    endif
+    end if
   next
   say(x, y, "+" + str$(points))
   if chains > 1 then
@@ -269,8 +269,8 @@ sub take_away(n) local i, x, y, points
     sound_play@(chain@, 80, 0)
   else
     sound_play@(match@, 70, 0)
-  endif
-endsub
+  end if
+end sub
 
 rem Those above an empty place come down, and new ones after them.
 sub fill_board() local column, row, to_, i, j@
@@ -285,15 +285,15 @@ sub fill_board() local column, row, to_, i, j@
           i = (to_ - 1) * SIZE + column
           board@[i] = j@
           send(j@, i, 0)
-        endif
+        end if
         to_ -= 1
-      endif
+      end if
     next
     for row = to_ to 1 step -1
       put((row - 1) * SIZE + column, rnd(6) + 1, TOP_ - (to_ - row + 0.5) * CELL)
     next
   next
-endsub
+end sub
 
 rem Whether some swap would line three up: each is tried and taken back.
 function any_move?() local i, found?
@@ -303,7 +303,7 @@ function any_move?() local i, found?
     if found? then return true
   next
   return false
-endfunction
+end function
 
 function lines_up?(a, b) local yes?
   if kind_at(a) = kind_at(b) then return false
@@ -311,11 +311,11 @@ function lines_up?(a, b) local yes?
   yes? = in_line?(a) or in_line?(b)
   exchange(a, b)
   return yes?
-endfunction
+end function
 
 function in_line?(i)
   return run_through(i, 1, column_of(i)) >= 3 or run_through(i, SIZE, row_of(i)) >= 3
-endfunction
+end function
 
 rem How many alike touch the place i, along a row or along a column.
 function run_through(i, beside, where) local n, k
@@ -325,27 +325,27 @@ function run_through(i, beside, where) local n, k
     if kind_at(i - k * beside) <> kind_at(i) then break
     n += 1
     k += 1
-  endwhile
+  end while
   k = 1
   while where + k <= SIZE
     if kind_at(i + k * beside) <> kind_at(i) then break
     n += 1
     k += 1
-  endwhile
+  end while
   return n
-endfunction
+end function
 
 sub exchange(a, b) local j@
   j@ = board@[a]
   board@[a] = board@[b]
   board@[b] = j@
-endsub
+end sub
 
 sub swap_places(a, b)
   exchange(a, b)
   send(board@[a], a, 340)
   send(board@[b], b, 340)
-endsub
+end sub
 
 rem The mouse, the keys and the pad: all say a place, and whether to take it.
 sub choose() local i, take?, dx, dy
@@ -353,43 +353,43 @@ sub choose() local i, take?, dx, dy
   if i > 0 and mouse_hit?(1) then
     at = i
     take? = true
-  endif
+  end if
   if taken > 0 and i > 0 and mouse_down?(1) then
     if neighbours?(i, taken) then
       try_swap(taken, i)
       return
-    endif
-  endif
+    end if
+  end if
   dx = pushed("right") - pushed("left")
   dy = pushed("down") - pushed("up")
   if dx <> 0 or dy <> 0 then
     if column_of(at) + dx < 1 or column_of(at) + dx > SIZE then dx = 0
     if row_of(at) + dy < 1 or row_of(at) + dy > SIZE then dy = 0
     at += dx + dy * SIZE
-  endif
+  end if
   if key_hit?("space") or pad_hit?(1, "south") then take? = true
   if taken > 0 and at <> taken then
     if neighbours?(at, taken) then
       try_swap(taken, at)
     elseif take? then
       taken = at
-    endif
+    end if
   elseif take? then
     if taken = at then taken = 0 else taken = at
-  endif
-endsub
+  end if
+end sub
 
 function pushed(name$)
   if key_hit?(name$) or pad_hit?(1, name$) then return 1
   return 0
-endfunction
+end function
 
 function mouse_place() local column, row
   column = int((mouse_x() - LEFT_) / CELL) + 1
   row = int((mouse_y() - TOP_) / CELL) + 1
   if column < 1 or column > SIZE or row < 1 or row > SIZE then return 0
   return (row - 1) * SIZE + column
-endfunction
+end function
 
 sub try_swap(a, b)
   taken = 0
@@ -397,7 +397,7 @@ sub try_swap(a, b)
   second = b
   swap_places(a, b)
   sound_play@(swap@, 60, 0)
-endsub
+end sub
 
 sub burst(x, y, tint) local i, s@, way
   for i = 1 to 7
@@ -410,7 +410,7 @@ sub burst(x, y, tint) local i, s@, way
     s@.life = 0.5 + rnd(40) / 100
     arr_push@(sparks@, s@)
   next
-endsub
+end sub
 
 sub move_sparks(dt) local s@
   for each s@ in sparks@
@@ -424,9 +424,9 @@ sub move_sparks(dt) local s@
       sprite_turn@(sprite_moveby@(s@.pic@, s@.vx * dt, s@.vy * dt), 300 * dt)
       sprite_opacity@(s@.pic@, min(255, s@.life * 500))
       sprite_scale@(s@.pic@, 0.4 + s@.life)
-    endif
+    end if
   next
-endsub
+end sub
 
 sub say(x, y, text$) local m@
   m@ = message@()
@@ -435,7 +435,7 @@ sub say(x, y, text$) local m@
   m@.life = 1.1
   m@.text$ = text$
   arr_push@(messages@, m@)
-endsub
+end sub
 
 sub show(dt) local m@
   sprite_move@(frame@, place_x(at), place_y(at))
@@ -445,7 +445,7 @@ sub show(dt) local m@
   else
     sprite_tint@(frame@, LILAC)
     sprite_scale@(frame@, 1)
-  endif
+  end if
   sprite_visible@(frame@, playing?)
 
   draw_text@(g@, 24, 34, "J E W E L S", WHITE)
@@ -465,7 +465,7 @@ sub show(dt) local m@
     if m@.life <= 0 then
       arr_removeitem@(messages@, m@)
       record_free(m@)
-    endif
+    end if
   next
 
   if not playing? then
@@ -473,5 +473,5 @@ sub show(dt) local m@
     draw_rect@(g@, LEFT_ + 94, 206, 228, 66, LILAC)
     draw_text@(g@, LEFT_ + 164, 222, "TIME IS UP", WHITE)
     draw_text@(g@, LEFT_ + 124, 246, "SPACE TO PLAY AGAIN", LILAC)
-  endif
-endsub
+  end if
+end sub

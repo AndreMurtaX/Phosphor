@@ -226,7 +226,7 @@ else
   rmdir(logs$)
   rmdir(work$)
   println "directory still there: " + str$(dir_exists(work$))
-endif
+end if
 
 rem Colours are a table this library carries itself; the numbers are in
 rem TColor byte order, so Red is 255 and Blue is not.

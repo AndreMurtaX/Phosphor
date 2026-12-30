@@ -13,7 +13,7 @@ rem ===============================================================
 type region
   name$
   sales@ = dim@()
-endtype
+end type
 
 regions@ = pdim@()          : rem an array of handles
 
@@ -21,7 +21,7 @@ function add_region@(name$) local r@
   r@ = region@(name$)
   arr_push@(regions@, r@)
   return r@
-endfunction
+end function
 
 north@ = add_region@("North")
 south@ = add_region@("South")
@@ -68,7 +68,7 @@ if environ$("PHOSPHOR_SELFTEST") = "1" then
   println "passed: "; passed
   println "failed: "; 1 - passed
   end
-endif
+end if
 
 bitmap_save@(picture@, "sales_chart.png")
 if gui_error() <> 0 then msgbox("The picture could not be saved.")

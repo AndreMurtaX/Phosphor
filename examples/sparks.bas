@@ -24,7 +24,7 @@ g@ = game_open@("Sparks", WIDE, HIGH)
 if not ishandle?(g@) then
   println game_errmsg$()
   end
-endif
+end if
 randomize()
 names$ = "FIREWORKS FIRE SNOW FOUNTAIN"
 sources@ = pdim@()
@@ -37,20 +37,20 @@ while game_step?(g@)
     if key_hit?(str$(i)) then
       scene = i
       begin_scene()
-    endif
+    end if
   next
   if key_hit?("space") or pad_hit?(1, "south") then
     scene = scene mod 4 + 1
     begin_scene()
-  endif
+  end if
   if scene = 1 then fly_rocket(works@, game_delta(g@))
   if scene = 2 and mouse_down?(1) then
     firex = mouse_x()
     firey = min(mouse_y(), 158)                 : rem lower, the ground would hide it
     carry_fire@(sources@, firex, firey)
-  endif
+  end if
   show()
-endwhile
+end while
 game_close@(g@)
 end
 
@@ -61,11 +61,11 @@ sub begin_scene()
   if scene = 1 then
     works@ = make_fireworks@()
     sources@ = works@.sources@
-  endif
+  end if
   if scene = 2 then sources@ = make_fire@(firex, firey)
   if scene = 3 then sources@ = make_snow@()
   if scene = 4 then sources@ = make_fountain@(WIDE / 2, 160)
-endsub
+end sub
 
 rem What is drawn stands in front of every particle.
 sub show()
@@ -73,14 +73,14 @@ sub show()
     draw_fillrect@(g@, 0, 170, WIDE, HIGH - 170, EARTH)
     light_ground(firex, 170, 1 - (158 - firey) / 70)
     draw_fire(firex, firey)
-  endif
+  end if
   if scene = 3 then draw_fillrect@(g@, 0, HIGH - 14, WIDE, 14, 16771260)
   if scene = 4 then
     draw_fillrect@(g@, 0, 166, WIDE, HIGH - 166, EARTH)
     draw_fountain(sources@, WIDE / 2, 160)
-  endif
+  end if
   draw_text@(g@, 6, HIGH - 11, str$(scene) + " " + word$(names$, scene, " "), 8421504)
-endsub
+end sub
 
 rem The glow is behind the ground, so its light on the ground is drawn:
 rem lines that are shorter and weaker the nearer they come.
@@ -94,7 +94,7 @@ sub light_ground(x, y, strong) local row, part, half
     next
   next
   draw_opacity@(g@, 255)
-endsub
+end sub
 
 rem --- fireworks ----------------------------------------------------
 rem Before the loop:   works@ = make_fireworks@()
@@ -106,7 +106,7 @@ rem They fly in the window, wherever a camera is.
 type fireworks
   sources@                                     : rem the tail and the burst
   x, y, top, rest, rising?                     : rem the rocket, and how long until the next
-endtype
+end type
 
 function make_fireworks@() local tail@, bang@
   tail@ = particles_blend@(particles_camera@(particles@(g@), 0, 0), "light")
@@ -116,7 +116,7 @@ function make_fireworks@() local tail@, bang@
   particles_scale@(particles_life@(bang@, 0.8, 1.8), 0.65, 0.25)
   particles_pull@(bang@, 0, 40)
   return fireworks@(arr_push@(arr_push@(pdim@(), tail@), bang@), 0, 0, 0, 0.3)
-endfunction
+end function
 
 sub fly_rocket(works@, dt) local tail@, bang@, tint
   tail@ = works@.sources@[1]
@@ -135,9 +135,9 @@ sub fly_rocket(works@, dt) local tail@, bang@, tint
       particles_burst@(bang@, 110)
       particles_speed@(particles_tint@(bang@, 16777215, tint), 0, 35)
       particles_burst@(bang@, 40)
-    endif
+    end if
     return
-  endif
+  end if
   works@.rest -= dt
   if works@.rest > 0 and not mouse_down?(1) then return
   works@.rising? = true
@@ -146,10 +146,10 @@ sub fly_rocket(works@, dt) local tail@, bang@, tint
   if mouse_down?(1) then
     works@.x = mouse_x()
     works@.top = min(mouse_y(), game_height(g@) - 40)
-  endif
+  end if
   works@.y = game_height(g@)
   particles_flow@(particles_move@(tail@, works@.x, works@.y), 120)
-endsub
+end sub
 
 rem --- a fire -------------------------------------------------------
 rem Before the loop:   fire@ = make_fire@(x, y)
@@ -184,7 +184,7 @@ function make_fire@(x, y) local smoke@, glow@, flame@, ember@, fire@
   fire@ = arr_push@(arr_push@(pdim@(), smoke@), glow@)
   arr_push@(arr_push@(fire@, flame@), ember@)
   return carry_fire@(fire@, x, y)
-endfunction
+end function
 
 function carry_fire@(fire@, x, y)
   particles_move@(fire@[1], x, y - 20)
@@ -192,14 +192,14 @@ function carry_fire@(fire@, x, y)
   particles_move@(fire@[3], x, y)
   particles_move@(fire@[4], x, y - 10)
   return fire@
-endfunction
+end function
 
 sub draw_fire(x, y) local i
   for i = -1 to 1
     draw_line@(g@, x - 16, y + 8 + i, x + 16, y + 2 + i, 2375258)
     draw_line@(g@, x - 16, y + 2 + i, x + 16, y + 8 + i, 2375258)
   next
-endsub
+end sub
 
 rem --- snow ---------------------------------------------------------
 rem Before the loop:   snow@ = make_snow@()
@@ -207,7 +207,7 @@ rem It snows in the window, wherever a camera is.
 rem Far flakes are small and slow. To begin with, some are everywhere at once.
 function make_snow@()
   return arr_push@(arr_push@(pdim@(), flakes@(26, 0.25, 130)), flakes@(48, 0.5, 200))
-endfunction
+end function
 
 function flakes@(speed, size, light) local p@, life, across, down
   across = game_width(g@)
@@ -221,7 +221,7 @@ function flakes@(speed, size, light) local p@, life, across, down
   particles_burst@(p@, 90)
   particles_area@(particles_move@(p@, across / 2 - 15, -4), across + 60, 0)
   return particles_flow@(p@, 180 / life)
-endfunction
+end function
 
 rem --- a fountain ---------------------------------------------------
 rem Before the loop:   fountain@ = make_fountain@(x, y)
@@ -241,14 +241,14 @@ function make_fountain@(x, y) local jet@, spray@
   particles_pull@(particles_angle@(spray@, -90, 100), 0, 120)
   particles_scale@(particles_tint@(spray@, 16771260, 16754752), 0.3, 0.2)
   return arr_push@(arr_push@(pdim@(), jet@), spray@)
-endfunction
+end function
 
 sub draw_fountain(fountain@, x, y)
   rem 260 drops a second for 1.35 seconds: the first are back, and it splashes.
   if particles_count(fountain@[1]) > 350 then particles_flow@(fountain@[2], 160)
   draw_fillrect@(g@, x - 3, y - 24, 6, 26, 6312010)
   draw_fillrect@(g@, x - 62, y - 2, 124, 8, 6312010)
-endsub
+end sub
 
 rem --- any of them, to end it ---------------------------------------
 rem What is written at every step is then not said any more.
@@ -257,4 +257,4 @@ sub put_out(all@) local p@
     particles_free@(p@)
   next
   arr_clear@(all@)
-endsub
+end sub

@@ -154,17 +154,17 @@ function on_click(sender@)
   form_caption@(f@, "Notes (saved)")
   form_close@(f@)                           rem ask, exactly as the X asks
   return 0
-endfunction
+end function
 
 function on_query?(sender@)
   if dirty? = true then println "refusing to close: unsaved work"
   return not dirty?
-endfunction
+end function
 
 function on_close(sender@)
   println "closing " + form_caption$(sender@)
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

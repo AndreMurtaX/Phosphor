@@ -17,7 +17,7 @@ if web_path$() = "/" then
 else
   previous = web_status(404)
   println "Not here."
-endif
+end if
 ```
 
 **Whatever came from the client goes through `http_htmlencode$` before it is
@@ -80,5 +80,5 @@ itself. Serve only from a directory kept for it:
 ```basic
 if left$(web_path$(), 8) = "/public/" then
   if web_file("." + web_path$()) < 0 then previous = web_status(404)
-endif
+end if
 ```

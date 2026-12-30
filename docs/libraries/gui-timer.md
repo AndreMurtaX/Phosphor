@@ -107,14 +107,14 @@ function on_tick(sender@)
     app_quit()
   else
     label_caption@(msg@, "closing in " + str$(remaining) + "s")
-  endif
+  end if
   return 0
-endfunction
+end function
 
 function on_idle(sender@)
   swept = swept + 1
   return 0
-endfunction
+end function
 ```
 
 Two things worth noticing:

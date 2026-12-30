@@ -131,14 +131,14 @@ function haversine(lat1, lon1, lat2, lon2) local a, dlat, dlon
   rem rounding can push a a hair past 1, and asin outside -1..1 is an error;
   rem min makes that impossible instead of catching it afterwards.
   return 2 * 6371.0088 * asin(sqr(min(a, 1)))
-endfunction
+end function
 
 function bearing(lat1, lon1, lat2, lon2) local x, y, dlon
   dlon = degtorad(lon2 - lon1)
   y = sin(dlon) * cos(degtorad(lat2))
   x = cos(degtorad(lat1)) * sin(degtorad(lat2)) - sin(degtorad(lat1)) * cos(degtorad(lat2)) * cos(dlon)
   return radtodeg(atan2(y, x))
-endfunction
+end function
 
 d = haversine(38.7223, -9.1393, 41.1579, -8.6291)   rem Lisbon -> Porto
 println "distance " + str$(round(d)) + " km"

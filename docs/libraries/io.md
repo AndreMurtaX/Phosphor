@@ -239,11 +239,11 @@ else
     ok = file_copy(src$, path_combine$(arch$, name$), 0)
     println name$ + "  " + str$(file_getsize(src$)) + " bytes  copied=" + str$(ok)
     i = i + 1
-  wend
+  end while
   println "archived " + str$(total) + " bytes"
 
   if dir_delete(work$, 1) = 0 then println "cleanup failed: " + iostrerror$()
-endif
+end if
 ```
 
 Three things it relies on:

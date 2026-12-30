@@ -132,13 +132,14 @@ a constant is replaced by its value before the program runs.
    first use. This includes a use inside a routine written above. In the REPL each entry stands
    alone, so a name printed before may still be declared.
 6. A name that is a constant of some routine, and outside is read and never given a value, is refused:
-   `K is a constant of f, and is not known here`.
+   `'K' is a constant of 'f', and is not known outside it`.
 7. The value stays one number or one text, and there must be one.
 
 ### What changes for programs that exist
 
 Programs that the rules refuse declared a constant twice, got a value other than the one written, or used
-a routine's constant outside it. They stop at compile time, with the line. **One case changes its answer
+a routine's constant outside it. They stop at compile time, with the line. So does a header that
+declares one name twice, as `f(a, a)` or a local called as a parameter: the second was ignored. **One case changes its answer
 without a message:** a global variable `K` given a value *before* a routine whose header declares
 `const K`, and read after it. It answered the constant; it will answer the variable. No `.bas` file in this
 repository has a `const` inside a routine.

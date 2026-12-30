@@ -964,7 +964,9 @@ catchable runtime error.
 Calls a BASIC **user function** chosen at run time by name — the language face of
 the engine's re-entrant host-callback seam. The routine runs over the caller's
 globals and handles. The suffix on the spelling only reads as the expected return
-type; all spellings run the same primitive. An unknown name is a runtime error.
+type; all spellings run the same primitive. An unknown name is a runtime error, and so is
+a count of arguments that the routine does not take; an argument that has a default value
+may be left out.
 
 The entry count is the widest gap on this page between names and registry entries,
 and it is arithmetic, not surprise: each of the five `callfunc` spellings is

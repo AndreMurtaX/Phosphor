@@ -8,7 +8,7 @@ Everything runs from the top folder of the repository. On Windows the program is
 `bin\phosphor.exe` and on Linux and macOS `bin/phosphor`; it is written `phosphor` below.
 To build it: `powershell -NoProfile -File scripts\build.ps1`, or `bash scripts/build.sh`.
 
-## The language: records, growing arrays, `for each`, `sub`
+## The language: records, growing arrays, `for each`, `sub`, default values
 
 ```
 phosphor examples/inventory.bas
@@ -18,7 +18,23 @@ It prints three items, marks the coffee "buy more", and ends with "and the coffe
 the second". Then break it, to see what is caught before anything runs: change one
 `it@.quantity` to `it@.quantty`, and the compiler names the line and the field.
 
-Reference: [records](language-reference.md#records-type), [arrays](language-reference.md#arrays),
+Then a header with default values, a local and a constant of its own. Save it as `header.bas`:
+
+```basic
+function price(amount, count = 1)
+local gross = amount * count
+const TAX = 0.2
+  return gross * (1 + TAX)
+end function
+
+println price(50); " "; price(50, 2)
+```
+
+It prints `60 120`. Add the line `println TAX` at the end and run it again: the compiler says that
+`TAX` is a constant of `price`, and is not known outside it.
+
+Reference: [the header of a routine](language-reference.md#the-header-of-a-routine),
+[CONST](language-reference.md#const-in-detail), [records](language-reference.md#records-type), [arrays](language-reference.md#arrays),
 [loops](language-reference.md#loops).
 
 ## Charts

@@ -223,6 +223,10 @@ println GREETING$; ", score = "; score
 Hi, score = 30
 ```
 
+A constant is declared once, above the lines that use it, and may belong to one routine
+only. [CONST in detail](#const-in-detail) has every rule, every message, and a table for
+who comes from another BASIC.
+
 ### SWAP
 
 `swap a, b` exchanges two values. Each side is a variable or an array element
@@ -515,23 +519,10 @@ two
 
 ## Functions & LOCAL
 
-Define a function with `function name(args) … return value … end function`
+Define a function with `function name(parameters) … return value … end function`
 (`endfunction` in one word is accepted). The name's suffix is the return type:
-`greet$` returns a string, `factorial` returns a number. Recursion is fine.
-
-Suffixes hold at both ends of a call, by the same rule as an assignment. Each
-argument is stored into its parameter as `n% = 2.5` would store it — coerced
-(a parameter `n%` given `2.5` holds `2`, as that assignment makes it) or refused at the
-call with a type mismatch (`123` for a parameter `a$`), before the body runs. The
-value a `return` hands back is stored into the function's name the same way:
-`avg%` returning `1.5` answers the `int%` that `k% = 1.5` holds, and a `$`
-function returning a number is refused at that `return`. A parameter with no
-suffix keeps what it is given, an `int%` or a Double. Until 2026-10-11 neither end
-was checked.
-
-Variables listed after `local` are private to the call. **Any name you use that
-is *not* in the `local` list refers to a global** — so declare your scratch
-variables as locals unless you deliberately want to share one.
+`greet$` returns a string, `factorial` returns a number. Recursion is fine, and a
+function may be called above the line that declares it.
 
 ```basic
 function factorial(n) local r
@@ -553,13 +544,251 @@ println greet$("world")
 hello world
 ```
 
----
+Names listed after `local` are private to the call. Each begins at `0`, `""` or
+`false`, or with [the value it is given](#local-with-a-value), and nothing in it is
+kept for the next call. **Any name you use that is neither a parameter nor a `local`
+is a global**, so declare your scratch variables as locals unless you mean to share
+one with the rest of the program.
+
+Suffixes hold at both ends of a call, by the same rule as an assignment. Each
+argument is stored into its parameter as `n% = 2.5` would store it — coerced
+(a parameter `n%` given `2.5` holds `2`, as that assignment makes it) or refused at the
+call with a type mismatch (`123` for a parameter `a$`), before the body runs. The
+value a `return` hands back is stored into the function's name the same way:
+`avg%` returning `1.5` answers the `int%` that `k% = 1.5` holds, and a `$`
+function returning a number is refused at that `return`. A parameter with no
+suffix keeps what it is given, an `int%` or a Double. Until 2026-10-11 neither end
+was checked.
+
+**Arguments are copied, and a handle's copy leads to the same object.** Changing a
+parameter that holds a number, a string or a boolean changes nothing for the caller.
+An array, a record, a dictionary or a list is a handle, so what a routine puts into it
+is seen by everybody who has that handle. There is no `BYREF` or `BYVAL` to write. To
+answer several values, return a [record](#records-type).
+
+```basic
+sub change(n, list@)
+  n = 100
+  list@[1] = 100
+end sub
+
+x = 5
+a@ = dim@(3)
+change(x, a@)
+println x; " "; a@[1]
+```
+
+```
+5 100
+```
+
+### Default values
+
+A parameter may have a default value, for a call that leaves it out. *(Since
+2026-12-30.)*
+
+```basic
+sub greet(name$, greeting$ = "Hello", times% = 1) local i%
+  for i% = 1 to times%
+    println greeting$; ", "; name$; "!"
+  next
+end sub
+
+greet("Ana")
+greet("Ana", "Good morning")
+greet("Ana", "Hi", 2)
+```
+
+```
+Hello, Ana!
+Good morning, Ana!
+Hi, Ana!
+Hi, Ana!
+```
+
+- **Arguments are left out from the end.** There is no way to skip one in the middle,
+  so the parameters that have a default come after those that have none. `sub f(a = 1,
+  b)` is refused: *parameter b needs a default value too: a, before it, has one*.
+- **A default value is an expression**: a number, a text, `true`, a call, a formula. It
+  is worked out **at each call** that leaves the argument out, from left to right, and
+  not at all when the argument is given. `function stamp$(at$ = time$())` has the time
+  of the call, not the time the program began.
+- **It may use the parameters before it**, the constants of the routine's
+  [header](#the-header-of-a-routine), and globals. It may not use itself or a parameter
+  after it: *'b' has no value yet here: values are given from left to right*.
+- **It is stored as an assignment stores.** `n% = 2.5` gives 2. A literal that could
+  never be stored is refused before the program runs: *cannot store int into string
+  parameter s$*.
+
+```basic
+function area(width, height = width)
+  return width * height
+end function
+
+base = 5
+function tenfold(n = base * 10)
+  return n
+end function
+
+println area(4); " "; area(4, 2)
+println tenfold()
+base = 6
+println tenfold()
+```
+
+```
+16 8
+50
+60
+```
+
+**The defaults hold however the routine is called**: by its name,
+through [callfunc](libraries/call.md), by a window's event, by `on error call`, or by the
+host program. An event that gives a handler one argument can call a handler of two when
+the second has a default.
+
+Two routines may share a name when they take different counts of arguments. A routine
+with defaults takes several counts, and none of them may belong to another one:
+
+```text
+function f(a)
+  return a
+end function
+
+function f(a, b = 2)
+  return a + b
+end function
+```
+
+```
+line 5: 'f' on line 1 can be called with 1 argument already, and so could this one
+```
+
+A call with a count that nobody takes says which there are: *greet takes 1 to 3
+arguments, and was given 4*. As every call, it is checked when it is run and not when
+the program is compiled; `phosphor compile --check` reports it before that.
+
+### LOCAL with a value
+
+A `local` may begin with a value, by the same `=`. *(Since 2026-12-30.)*
+
+```basic
+function average(list@) local n = ubound(list@, 1), total = 0, i
+  for i = 1 to n
+    total += list@[i]
+  next
+  return total / n
+end function
+
+a@ = dim@(4)
+for i = 1 to 4 : a@[i] = i * 10 : next
+println average(a@)
+```
+
+```
+25
+```
+
+The values are worked out at **every call**, after the parameters have theirs, from left
+to right, so each may use the parameters and the locals before it: `local n = 5, half =
+n / 2`. A local without a value begins at `0`, `""` or `false`. It is not the `STATIC`
+of other BASICs: what must be kept from one call to the next belongs in a global.
+
+**A local's value cannot call its own routine.** It is worked out before any `if` that
+could stop, so such a call would never end, and the compiler refuses it:
+
+```text
+function average(list@) local n = average(list@), total = 0
+  return total / n
+end function
+```
+
+```
+line 1: calling 'average' would call it again, without end: the value of local 'n'
+```
+
+It refuses a ring too, in which the header of one routine calls a second whose header
+calls the first, also when a [record type](#records-type) stands in between. A default
+value is refused only when it would really never end: `function f(a = f())` is, and
+`function f(a, b = f(a, 1))` is not, because the call inside gives both arguments.
+Recursion in the **body** is never refused, for there an `if` can stop it.
+
+### The header of a routine
+
+The **header** is everything a routine declares: its parameters, its `local`s and its
+[constants](#const-in-detail). It can be written on one line, or continue on the lines
+below. *(The lines below, and `const`, since 2026-12-30.)*
+
+```basic
+function price(amount, count = 1) local gross = amount * count, off
+const TAX = 0.2, FREE_FROM = 100
+
+  if gross >= FREE_FROM then off = 10
+  return (gross - off) * (1 + TAX)
+end function
+
+function price2(amount, count = 1)
+' The same, with a line for each part.
+local gross = amount * count
+local off
+const TAX = 0.2
+const FREE_FROM = 100
+
+  if gross >= FREE_FROM then off = 10
+  return (gross - off) * (1 + TAX)
+end function
+
+println price(50); " "; price(50, 2)
+println price2(50); " "; price2(50, 2)
+```
+
+```
+60 108
+60 108
+```
+
+1. **It ends at the first statement.** Empty lines and comments may stand in between; they
+   are not statements. After the first statement, `local` and `const` are refused:
+   *'local' belongs in the header of a function or a sub, before its first statement*.
+2. **The order is parameters, `local`, `const`.** There may be several lines of each, but
+   no `local` after the first `const`: *in the header of a 'function', every 'local' comes
+   before the first 'const'*.
+3. **A name is declared once in it**, be it as parameter, local or constant: *'a' is
+   declared twice in the header of 'f'*.
+4. **Its constants are known in all of it**, above their own line too. `local r = PI * 2`
+   may stand above `const PI = 3.1415`, and a default value may use `PI` as well.
+
+The grammar, for tools that read Phosphor. Words in quotes are written as they are (in any
+mixture of capitals), `[ ]` is optional, `{ }` is repeated or absent, `|` is a choice. `eol`
+is the end of a line, with the comment before it, if any. Inside the parentheses, and inside
+any `( )` or `[ ]` of an expression, a line break is a space.
+
+```text
+routine    = ("function" | "sub") name "(" [ parameter { "," parameter } ] ")"
+             header body ("end function" | "endfunction" | "end sub" | "endsub")
+parameter  = name [ "=" expression ]          once one has a value, all after it do
+
+header     = { gap | locals } { gap | consts }
+gap        = ":" | eol
+locals     = "local" local { "," local }
+local      = name [ "=" expression ]
+consts     = "const" constant { "," constant }
+constant   = name "=" [ "+" | "-" ] number  |  name "=" text
+```
+
+`local` and `const` begin a declaration only when a name follows; `local = 3` is an assignment
+to a variable called `local`, and so the first statement of the body. After a `locals` whose
+last name has a value, and after every `consts`, comes a `gap`, a `const`, or nothing: a
+statement on the same line needs a `:` before it. A list does not continue on the next
+line after its comma; begin another `local` or `const` there. A label or a line number is no
+part of a header.
 
 ### SUB: a function that answers nothing
 
-`sub name(args) … end sub` (or `endsub`) is a function with nothing to return. Its
-parameters, `local` and recursion are a function's; its name takes no suffix, `return`
-takes no value, and using its call as a value is a compile error. *(Since 2026-12-28.)*
+`sub name(parameters) … end sub` (or `endsub`) is a function with nothing to return. Its
+header is a function's, with default values, `local` and `const`, and so is recursion; its
+name takes no suffix, `return` takes no value, and using its call as a value is a compile
+error. *(Since 2026-12-28.)*
 
 ```basic
 sub greet(who$)
@@ -577,6 +806,164 @@ hello world
 
 `sub` and `endsub` are words only there: a variable or a label may have those names,
 except that inside a `sub` the word `endsub` always ends it.
+
+---
+
+## CONST in detail
+
+`const` gives a name to a value that never changes. **It is not a variable with a lock on
+it.** The compiler knows the value, writes it wherever the name stands, and no name is left in
+the running program: a constant costs nothing, `if` and loops mean nothing to it, and there
+is no moment at which it "is executed".
+
+```basic
+const MAXLIVES = 3, TITLE$ = "Cave"
+const STEP_ = -0.5
+
+println TITLE$; ": "; MAXLIVES; " lives, step "; STEP_
+```
+
+```
+Cave: 3 lives, step -0.5
+```
+
+### What may be one
+
+**One number or one text, written out**, with a sign before the number if it needs one.
+Several constants may share a line, with commas *(since 2026-12-30)*. The suffix is part of
+the name, and the value is stored by the rule of an assignment: `const N% = 1.5` is 2, and
+`const S$ = 5` is refused. `A` and `A$` are two constants, as they would be two variables.
+Capitals are a habit and not a rule: `MAX`, `Max` and `max` are one name.
+
+What cannot be one, and what to write:
+
+| you want | write |
+| --- | --- |
+| a formula, `const AREA = 3 * 4` | its result, `const AREA = 12`, or a variable, `area = W * H` |
+| the value of another constant | the literal again, or a variable |
+| `true` or `false` | a number (`const DEBUG = 0`, then `if DEBUG = 1 then`), or a variable `debug? = false` |
+| an array, a record, any handle | a variable: `colours@ = dim@(3)` |
+| the answer of a function | a variable |
+
+### Where it is known
+
+There are two places for a `const`, and they are the two answers to "who sees it?".
+
+**In the program itself, outside every routine: the whole program**, from its line to the
+end, the routines included. It is the same if the line is inside an `if`, a loop, or an
+[included file](#several-files-include).
+
+**In the [header of a routine](#the-header-of-a-routine): that routine and nobody else.**
+*(Since 2026-12-30.)* It hides a constant or a variable of the program with the same name;
+those are as they were, outside. Two routines may each have one of the same name.
+
+```basic
+const RATE = 0.1
+
+function normal(price)
+  return price * RATE
+end function
+
+function reduced(price)
+const RATE = 0.05
+  return price * RATE
+end function
+
+println normal(200); " "; reduced(200); " "; RATE
+```
+
+```
+20 10 0.1
+```
+
+The other way round holds too: a parameter or a `local` with the name of a constant of the
+program hides it in that routine, and may be changed there.
+
+```basic
+const LEVEL = 10
+
+function deeper(level)
+  level = level + 1
+  return level
+end function
+
+println deeper(1); " "; LEVEL
+```
+
+```
+2 10
+```
+
+A `const` **after the first statement** of a routine is refused. It would look as if it
+began to be true at that point, and it would not.
+
+### What is refused
+
+Each of these is found when the program is compiled, before its first line runs, with the
+line at fault.
+
+| message | what happened, and what to do |
+| --- | --- |
+| *'MAX' is already a constant, declared on line 2* | A second `const` for one name in the program, **with the same value or another**. Remove one. A file included twice is read once, so it does not do this. |
+| *'K' is declared twice in the header of 'f'* | The name is already a parameter, a local or a constant of this routine. Give it another. |
+| *'MAX' is used on line 3, before this 'const' declares it* | A name read above its `const` would be a variable there, holding 0. Move the `const` up. A routine written above counts as well: constants of the program belong at its top. |
+| *'SIZE' is a constant of 'draw', and is not known outside it* | A routine's constant, read outside. If both need it, declare it in the program. A variable of that name is allowed outside: give it a value and it is one. |
+| *in a function or a sub, 'const' belongs in the header, before the first statement* | Move it up, under the `function` or `sub` line. |
+| *in the header of a 'sub', every 'local' comes before the first 'const'* | Exchange the two. |
+| *cannot assign to constant MAX* | `=`, `+=`, `read`, `swap`, `input` or a `for` would change it. If it changes, it is a variable: take the word `const` away. |
+| *constant g needs a value: '=' and a number or a string literal* | `const g` on its own declares nothing. |
+| *const value must be a number or a string literal* | A name, `true`, or a call stands there. See the table above. |
+| *const value must be a single number or string literal, not an expression* | Something follows the value: a formula, or a statement that wants a `:` before it. |
+| *cannot store int into string constant S$* | The suffix of the name and the kind of the value disagree. |
+
+Two of them, whole:
+
+```text
+const MAX = 10
+const MAX = 10
+```
+
+```
+line 2: 'MAX' is already a constant, declared on line 1
+```
+
+```text
+println LIMIT
+const LIMIT = 5
+```
+
+```
+line 2: 'LIMIT' is used on line 1, before this 'const' declares it
+```
+
+At the [prompt](#your-first-program) each entry is compiled by itself. A name printed in an
+earlier entry may still be declared; one that is a constant already may not be declared again.
+
+### Coming from another BASIC
+
+| there | here |
+| --- | --- |
+| `CONST` inside a `SUB` belongs to that `SUB` (QuickBASIC, Visual Basic) | the same, but it stands in the header, before the first statement |
+| `CONST A = 2 * PI` | one literal and no formula |
+| `CONST A = 1, B = 2` | the same |
+| `CONST X AS INTEGER = 5` | the suffix is the type: `const X% = 5` |
+| `CONST DEBUG = TRUE` | a number, or a boolean variable |
+| `DIM X AS INTEGER = 5` in a routine | `local x% = 5` in its header |
+| `STATIC` | a global variable |
+| `OPTIONAL x = 5` | `x = 5` between the parentheses |
+| `BYVAL` | numbers, texts and booleans are always copied |
+| `BYREF` | arrays, records, dictionaries and lists are always shared; return a value, or a record of several |
+
+### What changed on 2026-12-30
+
+Before that date a `const` was accepted anywhere, and three things went wrong without a word: a
+second one for the same name was ignored, one inside a routine was known to the whole program
+from there on, and a name read above its `const` was 0. Now the first and the last are errors, and
+the middle one is a routine's own.
+
+A program that runs into one of these errors had the fault already. **One case changes its answer
+with no message**: a global variable `K` that is given a value above a routine with a `const K`,
+and read below it. It answered the constant, and answers the variable now.
 
 ---
 
@@ -682,7 +1069,8 @@ bat 2 7 30
 - **A field's suffix is its kind**, as a variable's is, and it takes what a variable of
   that name would take. Fields are separated by commas or lines.
 - **The constructor** `enemy@(…)` gives its values to the first fields, in order; the
-  rest get their defaults. It is an ordinary function: `callfunc@("enemy@")` calls it.
+  rest get their defaults, as [a function's parameters](#default-values) do. It is an ordinary
+  function: `callfunc@("enemy@")` calls it.
 - **A default** is an expression, worked out for each record made, in the program and not
   in the record: `x` in it is the variable `x`, not the field. With no default, a field
   starts at 0, `""`, `false` or the handle 0.
@@ -1112,7 +1500,8 @@ so a library can include its own parts wherever the program is started from.
 - **Top level only**: inside a block or a function it is refused. The file is part of
   the program's text, not something an `if` chooses. A block opened in an included
   file must be closed in that file.
-- The file shares the program's variables, functions, labels, constants and `DATA`.
+- The file shares the program's variables, functions, labels, constants and `DATA`. A
+  constant of the program that the file declares again is refused, with the place of the first.
 - An error names the file and the line in it: `phosphor: app/lib/shapes.bas:7: …`. In
   a handler, `errfile$()` is the file and `erl()` its line; `errfile$()` is `""` for
   the program itself.
@@ -1210,16 +1599,20 @@ with that default; nothing written after the `return` runs. Until 2026-10-11 it
 continued at the next line of text: the line after the `return`, the code meant
 for the other case of the `if`, or the loop's next pass.
 
+**A default value or a local's value that fails counts as a statement of its own.** After
+`resume next` the header goes on with the next value, and the name whose value failed holds
+`0`, `""` or `false`.
+
 Error codes: `1`
 integer overflow, `2` division by zero, `3` type mismatch, `4` unknown function,
 `5` syntax, `6` runtime. You can raise your own with `error("message")`, clear the
-state with `err_clear()`, or route faults to a function with `on error call fn`. **That function must take
-exactly two arguments** — the error code and the message, in that order — because
-that is what the VM passes. A one-argument handler fails with *no BASIC function
-… taking 2 argument(s)* and the program stops. So does a handler whose parameters
+state with `err_clear()`, or route faults to a function with `on error call fn`. **That function is
+called with two arguments** — the error code and the message, in that order — so it must
+accept two; a third is possible only with a [default value](#default-values). A handler of one
+fails with *handler takes 1 argument, and was given 2* and the program stops. So does a handler whose parameters
 do not take a number and a string: `function handler(code, msg)` is refused at
 `msg`, because an argument is stored into its parameter as an assignment would
-store it (see Functions & LOCAL). Either way the message also names the fault
+store it (see [Functions & LOCAL](#functions--local)). Either way the message also names the fault
 the handler was called for — *… -- while handling: division by zero (line 2)*.
 The shape that works:
 
@@ -1420,7 +1813,7 @@ the full catalog of every function is in
 n   = 3.14        ' number (Double)      i% = 7      ' integer
 s$  = "text"      ' string               b? = 1 < 2  ' boolean (true/false)
 h@  = dim@(3)     ' handle (array/dict/file/json/…)
-const PI = 3.14159                       ' fixed, assignment is an error
+const PI = 3.14159, NAME$ = "Ana"        ' one literal each; once, above its use
 swap a, b                                ' exchange; all-or-nothing
 
 ' --- operators ---------------------------------------------------------
@@ -1438,12 +1831,15 @@ select case v … case x … case else … end select
 gosub label … return      goto label      on k goto/gosub l1, l2, …
 
 ' --- functions ---------------------------------------------------------
-function f(a, b) local t … return v … end function
-sub s(a, b) local t … return … end sub    ' answers nothing
+function f(a, b = 2) … return v … end function    ' f(1) is f(1, 2)
+sub s(a, b) … return … end sub                    ' answers nothing
+function f(a, b = a * K)      ' the header: parameters, then `local`, then `const`,
+local t, n = a + b            '   on one line or on lines right below, before the
+const K = 10                  '   first statement; K is known in this function only
+'   names not in the header are GLOBALS; suffix on the name = return type
 
 ' --- records -----------------------------------------------------------
 type point : x, y = 1 : end type      p@ = point@(5)      p@.x += 1
-'   names not in `local` are GLOBALS; suffix on the name = return type
 
 ' --- strings (1-based) -------------------------------------------------
 s$[[n]]  ' n-th character      s$[n]  ' n-th line       count(s$) ' #lines
@@ -1487,9 +1883,9 @@ include "lib.bas"      ' top level; relative to this file; once per file
   `next`, `endif`, `wend`, `loop`, `until`, `case`, `endselect`,
   `endfunction`, `endsub` or `endtype`
   used to be accepted and do nothing, so deleting a `for` line by accident left a
-  program that still ran with the loop gone. The same goes for `then`, `to`,
-  `step` and `local`, which belong in the middle of a line rather than at the
-  start of one. *(Since 2026-09-06.)*
+  program that still ran with the loop gone. The same goes for `then`, `to` and
+  `step`, which belong in the middle of a line rather than at the start of one, and
+  for a `local` outside a routine's header. *(Since 2026-09-06.)*
 - **And an opener with no terminator is reported where it OPENED.** The mirror of
   the rule above, in the same words: a `for` that is never closed says *"'for' on
   line 12 without a matching 'next'"*, and the error's line is 12. It used to point
@@ -1541,4 +1937,7 @@ include "lib.bas"      ' top level; relative to this file; once per file
   own names for both checks.
 - **Undeclared names inside a function are globals.** List scratch variables after
   `local` so they don't leak.
+- **`local` and `const` go straight below the `function` or `sub` line**, before anything is
+  done: they are part of [its header](#the-header-of-a-routine). A `const` there is known in that
+  routine only, and a `const` of the program goes above the lines that use it.
 - **`sqr` is square root.** For x², write `x * x` or `x ^ 2`.

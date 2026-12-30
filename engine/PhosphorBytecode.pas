@@ -257,7 +257,7 @@ function UnresolvedCalls(AProg: TProgram; AReg: TPhosphorRegistry;
 var
   i, j: Integer;
   ins: TInstr;
-  name, lit: String;
+  name, lit, count: String;
   seen: array of String;
   isNew: Boolean;
 begin
@@ -286,8 +286,10 @@ begin
           SetLength(seen, Length(seen) + 1);
           seen[High(seen)] := lit;
           Inc(Result);
+          count := AProg.WrongCount(lit, ins.B - 1);
+          if count <> '' then count := ': ' + count;
           AReport := AReport + '    ' + lit + '   (named at line ' +
-                     AProg.LineText(ins.Line) + ', called indirectly)' + LineEnding;
+                     AProg.LineText(ins.Line) + ', called indirectly' + count + ')' + LineEnding;
         end;
       end;
       Continue;   // the callfunc name itself is real; the callee has been judged
@@ -304,8 +306,10 @@ begin
     SetLength(seen, Length(seen) + 1);
     seen[High(seen)] := name;
     Inc(Result);
+    count := AProg.WrongCount(name, ins.B);
+    if count <> '' then count := ': ' + count;
     AReport := AReport + '    ' + name + '   (first called at line ' +
-               AProg.LineText(ins.Line) + ')' + LineEnding;
+               AProg.LineText(ins.Line) + count + ')' + LineEnding;
   end;
 end;
 

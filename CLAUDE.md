@@ -78,8 +78,11 @@ Same names with `.sh` on Linux.
 - **External integrations are opt-in host packages** under `host/packages/`, each with a
   byte-exact test, a manifest line, and a deterministic library gate.
 - **`print` emits no newline; `println` does.** Load-bearing for exact output.
-- **An undeclared variable inside a function resolves to a GLOBAL.** Only names in the
-  `local` list are frame slots. Do not "fix" this.
+- **An undeclared variable inside a function resolves to a GLOBAL.** Only the parameters and
+  the names in the `local` list are frame slots. Do not "fix" this.
+- **A routine's header is parameters, `local`, `const`, in that order**, on its line or right
+  below it, and it ends at the first statement. The grammar is written once, in
+  `docs/language-reference.md` ("The header of a routine"); the PhosphorIDE follows it.
 
 ## Writing a `.bas` test
 

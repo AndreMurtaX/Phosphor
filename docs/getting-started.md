@@ -125,16 +125,17 @@ drawings, with those for `.bas` and `.pbc` files, are in
 ## A first program with some shape to it
 
 Data that belongs together goes in a `type`; a list of it goes in an array that grows;
-`for each` walks the list; a `sub` is a function that answers nothing.
+`for each` walks the list; a `sub` is a function that answers nothing. A parameter with a
+value of its own, `power = 1`, may be left out of the call.
 
 ```basic
 type enemy
   name$, x = 100, lives = 3
 end type
 
-sub hit(e@)
-  e@.lives -= 1
-  if e@.lives = 0 then println e@.name$ + " is gone"
+sub hit(e@, power = 1)
+  e@.lives -= power
+  if e@.lives <= 0 then println e@.name$ + " is gone"
 end sub
 
 wave@ = pdim@()

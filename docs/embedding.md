@@ -77,6 +77,13 @@ numbers, arrays, dictionaries, JSON, date/time, regex, I/O, config, `callfunc`,
   Each `CallFunction` runs over the same live globals and handles the script set
   up. A second `Prepare` (or `Finish`) discards the previous one.
 
+  Arguments that have a [default value](language-reference.md#default-values) in the script
+  may be left out: when the script says `function total(price, rate = 20)`,
+  `CallFunction('total', [ValInt(3)])` runs it with a `rate` of 20. A count that the routine does not take leaves
+  `peUnknownFunction` in `eng.LastError`, and the message says which it takes: *total takes 1
+  to 2 arguments, and was given 0*. A script's author can so add a parameter to a routine that
+  your program calls, and your program need not change.
+
   **Handles are process-wide.** The table a `@` value indexes is one per
   process, like the sandbox root and the library budget, because a library
   function is a plain callback with no engine to ask. Every `Run`,
@@ -964,7 +971,8 @@ de-duplicated set of source lines a statement boundary actually lands on, which 
 *not* every line of the file: a comment, `next`, `end function`, `end select`, a `case`
 label and a blank line carry none, `a = 1 : b = 2` is one line with two, and a
 function's header line is left out because its boundary runs once at startup and
-never when the function is called.
+never when the function is called. The default values and the locals' values written on that
+line do not bring it back; a `local` with a value on a line of its own below is in the set.
 
 Names are **not** written to a `.pbc`, and `HasNames` is how a program says so.
 Only a script compiled in-process carries them; one from `RunBytecode` or

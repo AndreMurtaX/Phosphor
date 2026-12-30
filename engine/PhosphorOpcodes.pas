@@ -221,6 +221,8 @@ type
                          const ALocalTypes: array of TVarType;
                          const ALocalNames: array of String; ARetType: TVarType): Integer;
     function FindUserFunc(const AName: String; AArgCount: Integer): Integer;
+    { `f takes 1 to 3 arguments, and was given 4`; '' when no routine has this name. }
+    function WrongCount(const AName: String; AGiven: Integer): String;
     { Replace a function's local table. The compiler registers a function BEFORE
       parsing its body -- recursion needs the name to exist -- and the body can add
       locals the table did not have (a FOR bound is one). The NAMES travel through
@@ -757,6 +759,42 @@ function TProgram.FindUserFunc(const AName: String; AArgCount: Integer): Integer
 begin
   // '/' cannot occur in an identifier, so name and arity cannot run together.
   Result := FFuncIdx.Find(LowerCase(AName) + '/' + IntToStr(AArgCount));
+end;
+
+function TProgram.WrongCount(const AName: String; AGiven: Integer): String;
+var
+  i, k, last, most, found: Integer;
+  takes: String;
+begin
+  Result := '';
+  most := -1;
+  found := -1;
+  for i := 0 to UserFuncCount - 1 do
+    if SameText(UserFuncs[i].Name, AName) then
+    begin
+      if found < 0 then found := i;
+      if UserFuncs[i].ParamCount > most then most := UserFuncs[i].ParamCount;
+    end;
+  if found < 0 then Exit;
+  // `1`, `1 to 3`, `1 to 3 or 5`
+  takes := '';
+  k := 0;
+  while k <= most do
+  begin
+    if FindUserFunc(AName, k) >= 0 then
+    begin
+      last := k;
+      while FindUserFunc(AName, last + 1) >= 0 do Inc(last);
+      if takes <> '' then takes := takes + ' or ';
+      takes := takes + IntToStr(k);
+      if last > k then takes := takes + ' to ' + IntToStr(last);
+      k := last;
+    end;
+    Inc(k);
+  end;
+  Result := UserFuncSpelling(found) + ' takes ' + takes + ' argument';
+  if takes <> '1' then Result := Result + 's';
+  Result := Result + ', and was given ' + IntToStr(AGiven);
 end;
 
 procedure TProgram.AddData(const V: TValue);

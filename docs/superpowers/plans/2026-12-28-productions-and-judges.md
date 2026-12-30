@@ -214,3 +214,20 @@ gallery were made and run where no window is needed.
 **By the way**: GitHub's Mac, which seldom has a machine to give, had one, and a check of a short MP3
 failed there. It added the length of the steps in which something was heard, and one step of 26 ms held it
 all. What is heard is measured now.
+
+## Default values, the header and CONST, 2026-12-30
+
+One phase, for the parts lean on one another. Written before any judge has read it, and done when:
+
+- Every rule of `docs/superpowers/specs/2026-12-29-defaults-and-const-design.md` holds, for `function` and
+  `sub`, in every way a routine is called, on the `.bas` and on its `.pbc`; and every refusal has its
+  words, its line and its negative test.
+- A program that uses nothing new compiles to the same bytes and runs as fast.
+- Nothing that is not in the design's list of changes was refused before and is accepted now, or the reverse.
+- A person who has only `docs/language-reference.md` can write each form, and knows what each message wants.
+  The grammar there says exactly what the compiler takes: a program made from it compiles, and one that
+  compiles can be made from it. No page of the documentation says something that is no longer true.
+
+Judges: one of the language, one of errors and the debugger and hosts, one of old programs and cost, one
+who reads the documentation with nothing else, and one who writes the grammar's reader from the page alone.
+A sentence of the documentation that is false is a **major** here, by the owner's word of 2026-12-29.

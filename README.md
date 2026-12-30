@@ -103,11 +103,16 @@ conversion step.
 `tests/classic` (byte-exact, both OSes): the `INPUT` / `LINE INPUT` statements and the
 `INPUT$` function; classic `#`-number file I/O (`OPEN … FOR input|output|append AS #n`,
 `PRINT #`, `INPUT #`, `LINE INPUT #`, `CLOSE`, and `EOF`/`LOF`/`LOC`); `PRINT USING`;
-`SWAP`; and `while … wend`. These live alongside the IOUtils-style Io functions
+`SWAP`; and `while … wend`. The file commands live alongside the IOUtils-style Io functions
 (`file_writealltext`, `file_readalltext$`, `savetext$`, `dir_*`/`path_*`), so a file can
 be worked either way. The `phosphor` host links **every** function package, so a program
 it runs, compiles or packs reaches the whole library surface.
 [docs/language-reference.md](docs/language-reference.md) documents it all.
+
+**Functions and subs** take default values, begin their locals with a value, and may have
+constants of their own: [the header of a
+routine](docs/language-reference.md#the-header-of-a-routine) and
+[CONST in detail](docs/language-reference.md#const-in-detail).
 
 What it is, precisely: an **engine-as-library** (`engine/`) that does no I/O of its
 own and never names a host or GUI unit — the build fails if it does. Everything a

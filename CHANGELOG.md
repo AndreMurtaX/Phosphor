@@ -5,6 +5,19 @@
 How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a game:
 [docs/game-tutorial.md](docs/game-tutorial.md).
 
+- **Routines say more in their first lines.** A parameter may have a default value (`sub
+  greet(name$, greeting$ = "Hello")`), a `local` may begin with a value, and the header of a
+  `function` or `sub` may go on in the lines right below it, `local` first and `const` after
+  ([docs/language-reference.md](docs/language-reference.md#the-header-of-a-routine)). A value that
+  would call its own routine without end is refused before the program runs, and a call with the
+  wrong count of arguments is told which counts there are.
+- **`const` means one thing in one place** ([CONST in
+  detail](docs/language-reference.md#const-in-detail)). In the header of a routine it belongs to
+  that routine; `const A = 1, B = 2` declares two. **Now refused**, where the wrong value was used
+  without a word: a second `const` for the same name, a name used above its `const`, a routine's
+  constant read outside it, and a `const` after a routine's first statement. A name twice in one
+  header (`f(a, a)`, or a local called as a parameter) is refused too. A global given a value above
+  a routine with a `const` of the same name, and read below it, answers its own value now.
 - **Five more games to play and to read**: `examples/jewels.bas`, a puzzle;
   `examples/garden.bas`, a maze; `examples/factory.bas`, a platform game with two levels;
   `examples/swarm.bas`, a ship against waves read from a text; `examples/island.bas`, an

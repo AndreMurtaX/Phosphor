@@ -156,6 +156,11 @@ function on_key(sender@, key%, mods$)   ' TKeyEvent: key code + "S C A" modifier
 function on_mouse(sender@, button%, x%, y%, mods$)  ' TMouseEvent: button 0/1/2
 ```
 
+A handler may have more parameters than its event gives when they have
+[default values](language-reference.md#default-values), so that the program can call it with
+more: `sub on_click(sender@, many = 1)`. One with fewer than the event gives is not found, and
+`gui_error()` is `2`.
+
 **All eight are built.** Each of the LCL signatures — `TNotifyEvent`, `TKeyEvent`,
 `TKeyPressEvent`, `TMouseEvent`, `TMouseMoveEvent`, `TMouseWheelEvent`,
 `TCloseEvent`, `TCloseQueryEvent` — has a `TGuiEventBridge` variant packing its

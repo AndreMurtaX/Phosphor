@@ -711,6 +711,7 @@ const
 var
   e: TPhosphorEngine;
   v: TValue;
+  said: String;
 begin
   e := TPhosphorEngine.Create();
   try
@@ -723,6 +724,10 @@ begin
     CheckStr(e.ErrorMessage, 'add takes 1 to 2 arguments, and was given 0', 'header values: too few');
     CheckStr(LinesToStr(e.PreparedProgram.StoppableLines), '1,3,4',
              'header values: neither the header nor a field''s default is a line to stop on');
+    Report(e.Prepare(Script + 'x = add()' + #10) = 0, 'header values: a wrong count that nothing reaches does not stop it');
+    CheckInt(UnresolvedCalls(e.PreparedProgram, e.Registry, said), 1, 'header values: and listed before it');
+    CheckStr(Trim(said), 'add   (first called at line 9: add takes 1 to 2 arguments, and was given 0)',
+             'header values: with the counts it takes');
   finally
     e.Free;
   end;

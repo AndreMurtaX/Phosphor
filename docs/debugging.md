@@ -185,7 +185,10 @@ variables. Values are rendered as `print` would render them.
 
 **Stopping on a line you did not ask for, or not stopping on one you did.** A line
 with no executable statement — a comment, a blank line, `end if` — has nowhere to
-stop, and a `--break` on it simply never fires.
+stop, and a `--break` on it simply never fires. Neither has a `function` or `sub` line, even
+when default values are worked out there. A `local n = …` on a line of its own below it is a
+line like any other: the debugger stops on it once a call, before the value is stored. A
+`const` line does nothing when the program runs, and has nowhere to stop.
 
 **A `.pbc` being accepted.** Bytecode carries no source and no variable names, so
 `phosphor debug x.pbc` is refused with that reason rather than run half-blind.

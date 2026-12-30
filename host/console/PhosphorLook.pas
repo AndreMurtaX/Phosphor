@@ -48,7 +48,7 @@ uses
   {$ifdef darwin} CocoaAll, LCLMessageGlue, {$endif}
   {$if defined(unix) and not defined(darwin)} glib2, gdk2, gdk2pixbuf, gtk2, {$endif}
   SysUtils, Classes, Math, Types, Controls, Forms, StdCtrls, ExtCtrls, Dialogs, Graphics, LCLType,
-  System.UITypes, PhosphorGameLib, PhosphorDialogLib;
+  System.UITypes, PhosphorGameLib, PhosphorDialogLib, PhosphorMiscLib;
 
 type
   TStepKind = (skWait, skPicture, skKey, skClick, skType);
@@ -908,6 +908,7 @@ var
 begin
   GameUnseen := True;
   GameLooked := @GameStep;
+  TrayUnseen := True;
   { Read by SDL when it comes: no window and no sound of a game. }
   {$ifdef windows}
   SetEnvironmentVariableW('SDL_VIDEO_DRIVER', 'dummy');

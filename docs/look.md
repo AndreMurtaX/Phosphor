@@ -86,4 +86,5 @@ A game needs SDL beside `phosphor`, as in any run ([libraries/game.md](libraries
 ## What it does not do
 
 Menus, dragging, the wheel, the other buttons of the mouse, game pads, sound, and a video.
+An icon in the notification area is not shown.
 A program made with `phosphor pack` has no `look`: look at its source.

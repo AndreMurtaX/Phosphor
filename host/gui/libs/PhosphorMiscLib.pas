@@ -21,6 +21,10 @@ uses
   SysUtils, Classes, Controls, Calendar, Dialogs, ExtCtrls, Graphics,
   PhosphorValue, PhosphorErrors, PhosphorRegistry, PhosphorGuiCore;
 
+var
+  { For a host whose windows nobody sees: an icon would be on the desktop of the person. }
+  TrayUnseen: Boolean = False;
+
 procedure RegisterMiscFuncs(Reg: TPhosphorRegistry);
 
 implementation
@@ -93,7 +97,7 @@ var c: TComponent; begin E := NoError; Result := ValInt(0);
   if GuiResolve(A[0].Hnd, TTrayIcon, c) then Result := ValInt(Ord(TTrayIcon(c).Visible)); end;
 function f_ti_show(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TComponent; begin E := NoError; Result := A[0];
-  if GuiResolve(A[0].Hnd, TTrayIcon, c) then TTrayIcon(c).Visible := True; end;
+  if GuiResolve(A[0].Hnd, TTrayIcon, c) and not TrayUnseen then TTrayIcon(c).Visible := True; end;
 function f_ti_hide(const A: array of TValue; out E: TPhosphorError): TValue;
 var c: TComponent; begin E := NoError; Result := A[0];
   if GuiResolve(A[0].Hnd, TTrayIcon, c) then TTrayIcon(c).Visible := False; end;

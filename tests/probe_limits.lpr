@@ -4273,14 +4273,15 @@ begin
 
   { AND IT MUST NOT TAKE OVER A DIAGNOSTIC THAT WAS ALREADY BETTER. The refusal
     fires only when the statement ENDS at the expression -- OrphanKeyword's
-    restriction, for OrphanKeyword's reason. `local v` on a line of its own is
-    still `expected end of line`; answering it with "a call needs parentheses:
-    local()" would send the author somewhere worse than the silence did. And the
+    restriction, for OrphanKeyword's reason. `local v` after the first statement
+    says where a local belongs; answering it with "a call needs parentheses:
+    local()" would send the author somewhere worse than the silence did. (Straight
+    below the header it is a declaration since 2026-12-29.) And the
     typo'd case label is the shape tests/classic/15_repl_bad_case.repl exists
     for: it must keep the message the REPL discriminates on. }
   CheckRejected('local on a line of its own keeps its own message',
-                'function g()' + LF + '  local v' + LF + '  return 0' + LF +
-                'endfunction' + LF + 'x = g()' + LF, 'expected end of line');
+                'function g()' + LF + '  x = 0' + LF + '  local v' + LF + '  return 0' + LF +
+                'endfunction' + LF + 'x = g()' + LF, '''local'' belongs in the header');
   { `local v` cannot break: `v` is not one of the fifteen, so the follower test
     never looked at it. `local step` is the one that CAN, and did -- a first
     version of this check took all fifteen of OrphanKeyword's words as
@@ -4288,11 +4289,14 @@ begin
     eleven that do are the block terminators, and OrphanKeyword now answers
     which is which so the two lists cannot drift apart. }
   CheckRejected('local before a name that is a contextual keyword',
-                'function g()' + LF + '  local step' + LF + '  return 0' + LF +
-                'endfunction' + LF + 'x = g()' + LF, 'expected end of line');
+                'function g()' + LF + '  x = 0' + LF + '  local step' + LF + '  return 0' + LF +
+                'endfunction' + LF + 'x = g()' + LF, '''local'' belongs in the header');
+  CheckAccepted('and in the header it is a local of that name',
+                'function g()' + LF + '  local step, to' + LF + '  return 0' + LF +
+                'endfunction' + LF + 'x = g()' + LF);
   CheckRejected('local before to keeps its own message',
-                'function g()' + LF + '  local to' + LF + '  return 0' + LF +
-                'endfunction' + LF + 'x = g()' + LF, 'expected end of line');
+                'function g()' + LF + '  x = 0' + LF + '  local to' + LF + '  return 0' + LF +
+                'endfunction' + LF + 'x = g()' + LF, '''local'' belongs in the header');
   CheckRejected('a name followed by step keeps its own message',
                 'x = 1' + LF + 'x step' + LF, 'expected end of line');
   { And when a contextual keyword DOES reach the expression statement -- the one
@@ -4300,7 +4304,7 @@ begin
     is the word's own. `local` is not a function that parentheses would rescue. }
   CheckRejected('a stranded local before a terminator keeps ITS sentence',
                 'for i = 1 to 2' + LF + 'local next' + LF,
-                '''local'' belongs on the ''function'' line');
+                '''local'' belongs in the header');
   CheckRejected('a stranded step before a terminator keeps ITS sentence',
                 'for i = 1 to 2' + LF + 'step next' + LF,
                 '''step'' belongs on a ''for'' line');

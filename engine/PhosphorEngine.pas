@@ -95,7 +95,7 @@ type
     FReplSource: String;    // every line accepted so far
     FReplPC: Integer;       // first instruction of the NEXT line
     procedure SetErrorLine(ALine: Integer);
-    function CompileSource(const ASource: String; out AProg: TProgram): Boolean;
+    function CompileSource(const ASource: String; out AProg: TProgram; AEntryLine: Integer): Boolean;
     procedure ClearErrorState;
     procedure ConfigureVM(AVM: TPhosphorVM);
     function GetHalted: Boolean;
@@ -597,7 +597,8 @@ begin
 end;
 
 { Compile ASource; on failure fill the engine error state and return False. }
-function TPhosphorEngine.CompileSource(const ASource: String; out AProg: TProgram): Boolean;
+function TPhosphorEngine.CompileSource(const ASource: String; out AProg: TProgram;
+  AEntryLine: Integer): Boolean;
 var
   comp: TPhosphorCompiler;
 begin
@@ -605,6 +606,7 @@ begin
   try
     comp.OnInclude := FOnInclude;
     comp.OnIsLibraryName := @FRegistry.HasName;
+    comp.EntryLine := AEntryLine;
     Result := comp.Compile(ASource, AProg);
     FFiles := comp.IncludeFiles;
     if not Result then
@@ -724,7 +726,7 @@ begin
   Finish();         // a one-shot run discards any prepared state
   ClaimHandles();   // no handles leak between programs; see GHandleOwner
 
-  if not CompileSource(ASource, prog) then Exit(FErrorLine);
+  if not CompileSource(ASource, prog, 1) then Exit(FErrorLine);
 
   vm := TPhosphorVM.Create();
   try
@@ -819,7 +821,7 @@ begin
   Finish();         // discard a previous preparation
   ClaimHandles();
 
-  if not CompileSource(ASource, FProg) then Exit(FErrorLine);
+  if not CompileSource(ASource, FProg, 1) then Exit(FErrorLine);
 
   FVM := TPhosphorVM.Create();
   ConfigureVM(FVM);
@@ -962,13 +964,16 @@ function TPhosphorEngine.ReplRun(const ALine: String): Integer;
 var
   cand: String;
   prog, old: TProgram;
-  startPC: Integer;
+  startPC, i, entry: Integer;
   savedLive: TPhosphorVM;
 begin
   ClearErrorState();
+  entry := 1;                        // the line of cand that ALine begins on
+  for i := 1 to Length(FReplSource) do
+    if FReplSource[i] = #10 then Inc(entry);
   cand := FReplSource + ALine + #10;
   // A line that does not compile never joins the session.
-  if not CompileSource(cand, prog) then Exit(FErrorLine);
+  if not CompileSource(cand, prog, entry) then Exit(FErrorLine);
 
   if FReplVM = nil then
   begin

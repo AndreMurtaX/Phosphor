@@ -97,3 +97,28 @@
 81_read_into_a_field|READ takes a variable
 82_for_over_a_field|FOR takes a variable
 83_type_never_closed_then_a_program|'type' on line 2 without a matching 'endtype'
+84_const_twice|'MAX' is already a constant, declared on line 2
+85_const_twice_in_a_header|'K' is declared twice in the header of 'f'
+86_const_after_its_use|'MAX' is used on line 2, before this 'const' declares it
+87_const_after_its_use_in_a_routine|'K' is used on line 3, before this 'const' declares it
+88_routine_const_read_outside|'SIZE' is a constant of 'draw', and is not known outside it
+89_const_in_a_body|'const' belongs in the header, before the first statement
+90_local_in_a_body|'local' belongs in the header of a function or a sub
+91_const_without_a_value|constant e needs a value
+92_no_default_after_one|parameter b needs a default value too: a, before it, has one
+93_default_of_the_wrong_kind|cannot store int into string parameter s$
+94_local_of_the_wrong_kind|cannot store string into int local n%
+95_default_makes_a_second_f1|'f' on line 2 can be called with 1 argument already, and so could this one
+96_default_already_takes_f1|'f' on line 2 can be called with 1 argument already, and so could this one
+97_local_after_const|every 'local' comes before the first 'const'
+98_name_twice_in_a_header|'a' is declared twice in the header of 'f'
+99_const_named_as_a_parameter|'a' is declared twice in the header of 'f'
+100_default_uses_a_later_name|'b' has no value yet here
+101_local_uses_itself|'a' has no value yet here
+102_local_calls_its_routine|calling 'average' would call it again, without end: the value of local 'n%'
+103_locals_in_a_ring|calling 'f' would call it again, without end: the value of local 'b'
+104_default_calls_its_routine|calling 'f' would call it again, without end: the default of 'a'
+105_type_and_local_in_a_ring|making one 'p' would make another, without end: the value of local 'q@'
+106_statement_after_a_value|expected a comma or the end of the line after the value of a local
+107_local_outside_a_routine|'local' belongs in the header of a function or a sub
+108_assign_a_routine_const|cannot assign to constant a

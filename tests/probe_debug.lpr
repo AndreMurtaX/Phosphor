@@ -696,6 +696,38 @@ begin
   end;
 end;
 
+{ A host may leave out what a routine has a default for, and the lines a breakpoint can be
+  set on do not include the header's, although a value is worked out there. }
+procedure CheckHeaderValues;
+const
+  Script = 'end' + #10 +
+           'function add(n, m = 4) local t = 1' + #10 +
+           'local u = 2' + #10 +
+           '  return t + n + m + u' + #10 +
+           'end function' + #10 +
+           'type p' + #10 +
+           '  x = 1' + #10 +
+           'end type' + #10;
+var
+  e: TPhosphorEngine;
+  v: TValue;
+begin
+  e := TPhosphorEngine.Create();
+  try
+    Report(e.Prepare(Script) = 0, 'header values: prepares');
+    v := e.CallFunction('add', [ValInt(3)]);
+    CheckStr(ValToStr(v), '10', 'header values: a host leaves the second out, 1 + 3 + 4 + 2');
+    v := e.CallFunction('add', [ValInt(3), ValInt(1)]);
+    CheckStr(ValToStr(v), '7', 'header values: and gives it');
+    v := e.CallFunction('add', []);
+    CheckStr(e.ErrorMessage, 'add takes 1 to 2 arguments, and was given 0', 'header values: too few');
+    CheckStr(LinesToStr(e.PreparedProgram.StoppableLines), '1,3,4',
+             'header values: neither the header nor a field''s default is a line to stop on');
+  finally
+    e.Free;
+  end;
+end;
+
 { WHAT THE PREPARED PAIR ANSWERS AFTER SOMETHING ELSE RAN. Run, RunBytecode and the
   next Prepare all open by calling Finish, which frees the prepared VM and the
   prepared program. A host that cached the program pointer is holding a freed
@@ -1088,6 +1120,7 @@ begin
   CheckPreparationDiscarded();
   CheckSpellings();
   CheckTwoEnginesDoNotAlias();
+  CheckHeaderValues();
 
   Writeln('ok: ', Ok);
   Writeln('fail: ', Failed);

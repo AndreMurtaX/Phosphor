@@ -1,8 +1,8 @@
 # Default values, LOCAL with a value, and CONST in a routine — design
 
-Status: **for the owner's review; nothing is built.** The rules for default values and `local`, and
-leaving `BYREF` and `BYVAL` out, were agreed on 2026-12-29. The part on `const` answers his question of the
-same day and is a proposal.
+Status: **approved by the owner on 2026-12-29, being built on the branch `defaults`.** Default values,
+the header of a routine, `const` in it and the refusal of endless calls were settled with him one by one.
+Nothing goes to `main` before he says so.
 
 ## Intent
 
@@ -11,8 +11,7 @@ or called with four numbers nobody reads. A scratch variable that begins at 10 t
 own. And `const` in a routine does something no other BASIC does, without saying so.
 
 ```
-function test(a%, b, c?, s$ = "Test") local v% = 10
-sub routine(a% = 10, b = 37.45, s$ = "Test 1 2 3") local i%, j%
+function test$(age, name$ = "Stranger") local i, j const PI = 3.1415, GREET$ = "Hello "
 ```
 
 **Non-goals.** Leaving out an argument in the middle (`f(1, , 3)`), arguments by name, `BYREF`,
@@ -46,12 +45,48 @@ section says so. A mistake that is silent.
 7. An error in a default is an error on the routine's line. `resume next` goes on with the next
    default, as in a record type.
 
+## The header of a routine
+
+What belongs to a routine is declared in its header: the parameters, then its locals, then its
+constants. The last two may be on the line of the `function` or `sub`, or on lines of their own right
+below it, or some here and some there.
+
+```
+sub routine(a, b)
+' the size of the screen
+local x, y
+local count% = 0
+const WIDTH = 320
+const HEIGHT = 200
+
+  x = a
+end sub
+```
+
+1. The header ends at the first statement. Empty lines and comments are not statements. After it,
+   `local` and `const` are refused, with words that say where they belong.
+2. There may be several lines of each. All of `local` comes before all of `const`.
+3. A name is declared once in a header, whether as parameter, local or constant.
+4. The constants hold in the whole header, above their line too, for the compiler knows their values:
+   `local r = PI * 2` may stand above `const PI = 3.1415`. The parameters' default values may use them.
+
 ## LOCAL with a value
 
 `local` takes the same `= value`, for any of its names. The values are stored at each call, after the
-parameters, from left to right, and may use the parameters and the locals before them. Using a later
-local is refused. A name without a value begins at 0, `""` or false, as today. It is not a `STATIC`:
-nothing is kept from one call to the next.
+parameters, from left to right, and may use the parameters and the locals before them. Using itself or a
+later local is refused. A name without a value begins at 0, `""` or false, as today. It is not a
+`STATIC`: nothing is kept from one call to the next.
+
+## A call without end
+
+The value of a local is worked out in every call, before any `if` that could stop. So a local whose value
+calls its own routine can never end, and the compiler refuses it: `calling 'average' would call it again,
+without end: the value of local 'n%'`. The same goes for a ring, where the header of `f` calls `g` and the
+header of `g` calls `f`; the constructors of record types have this check already.
+
+A default value counts only when the call leaves its argument out: `function f(a, b = f(a, 1))` ends, and
+is accepted. A call in the body of a routine is never refused, for an `if` may stop it. What the compiler
+cannot see (`callfunc`, or a ring that goes through a body) meets the limit of call depth, as today.
 
 ## A clearer message
 
@@ -84,28 +119,29 @@ inside a `sub` belongs to that `sub`, so that is what a person expects. The choi
 refusing it and making it true; making it true costs the compiler a little and the machine nothing, for
 a constant is replaced by its value before the program runs.
 
-### The rules proposed
+### The rules
 
-1. Outside a routine, a constant is of the whole program from its line on, routines included.
-2. Inside a `function` or `sub`, it is of that routine only, from its line to the end of the routine. It
-   hides a global constant or variable of the same name there.
-3. A second `const` for the same name in the same place is refused, with the line of the first, whatever
-   its value (the owner's word, 2026-12-29). So is the name of a parameter or `local` of the routine. A
-   file included twice is read once, so its constants are not declared again.
-4. A name used first and declared `const` afterwards is refused, with the line of the first use. This
-   includes a use inside a routine written above. In the REPL each entry stands alone, so a
-   name printed before may still be declared.
-5. A name that is a constant of some routine, and outside is read and never given a value, is refused:
+1. Outside a routine, a constant is of the whole program from its line on, routines included. One `const`
+   may declare several, with commas: `const A = 1, B = 2`.
+2. In the header of a `function` or `sub`, it is of that routine only. It hides a global constant or
+   variable of the same name there.
+3. A `const` in the body of a routine is refused.
+4. A second `const` for the same name in the same place is refused, with the line of the first, whatever
+   its value. A file included twice is read once, so its constants are not declared again.
+5. A name used first and declared `const` afterwards, outside a routine, is refused with the line of the
+   first use. This includes a use inside a routine written above. In the REPL each entry stands
+   alone, so a name printed before may still be declared.
+6. A name that is a constant of some routine, and outside is read and never given a value, is refused:
    `K is a constant of f, and is not known here`.
-6. The value stays one number or one text.
+7. The value stays one number or one text, and there must be one.
 
 ### What changes for programs that exist
 
-Those that rule 3, 4 or 5 refuses declared a constant twice, were getting a value other than the one
-written, or used a routine's constant outside it. They stop at compile time, with the line. **One case changes its answer without a
-message:** a global variable `K` given a value *before* a routine that declares `const K`, and read after
-it. It answered the constant; it will answer the variable. No `.bas` file in this repository
-has a `const` inside a routine.
+Programs that the rules refuse declared a constant twice, got a value other than the one written, or used
+a routine's constant outside it. They stop at compile time, with the line. **One case changes its answer
+without a message:** a global variable `K` given a value *before* a routine whose header declares
+`const K`, and read after it. It answered the constant; it will answer the variable. No `.bas` file in this
+repository has a `const` inside a routine.
 
 ## Documentation
 
@@ -116,7 +152,10 @@ has a `const` inside a routine.
 - In it, a table for who comes from another BASIC: `const` in a `sub`, expressions, several in one
   line, `static`, and what `BYREF` and `BYVAL` become here: plain values are copied, while arrays,
   records and dictionaries are shared, and a record returns several answers.
-- *Functions & LOCAL* and *SUB* gain the default values; the quick reference, `docs/embedding.md`
+- **Every page that shows or explains a routine is read again**, not only searched: the owner's word of
+  2026-12-29 is that these pages must be without fault before the PhosphorIDE is taken up. The grammar
+  of the header is written once, exactly, for the IDE to follow.
+- *Functions & LOCAL* and *SUB* gain the header and the default values; the quick reference, `docs/embedding.md`
   (a host may call with fewer arguments), the tutorial, the changelog and the playbook follow.
 
 ## What must be proven
@@ -133,7 +172,8 @@ has a `const` inside a routine.
 
 ## Order
 
-1. Default values and `local` with a value, with the clearer message.
+1. The header on several lines, default values and `local` with a value, with the clearer message and the
+   refusal of a call without end.
 2. `const`.
 3. The documentation is finished with each, and a last reading compares it with what runs.
 

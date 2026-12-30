@@ -730,7 +730,9 @@ begin
   n := 0;
   for i := 0 to FCount - 1 do
   begin
-    if (FInstrs[i].Op <> opStmt) or skip[i] or (FInstrs[i].Line <= 0) then Continue;
+    // B = 1 is a boundary the debugger does not stop at. A loop's has its line from the
+    // loop's own; the default of a field or of a parameter has none, and is no such line.
+    if (FInstrs[i].Op <> opStmt) or (FInstrs[i].B <> 0) or skip[i] or (FInstrs[i].Line <= 0) then Continue;
     raw[n] := FInstrs[i].Line;
     Inc(n);
   end;

@@ -542,6 +542,53 @@ begin
   end;
 end;
 
+{ A HEADER WITH VALUES. The `function` line is no place in the body, whatever it works
+  out on the way in, and offers no stop; a `local` line below it is a line like any
+  other, and does. The same for each count of arguments, since one enters by a jump. }
+procedure CheckStepIntoAHeader;
+const
+  Fix = 'y = add(3)'                          + #10 +
+        'y = y * 100 + add(3, 1)'             + #10 +
+        'println y'                           + #10 +
+        'end'                                 + #10 +
+        'function add(n, m = 4) local t = 1'  + #10 +
+        'local u = 2'                         + #10 +
+        '  t = t + n + m + u'                 + #10 +
+        '  return t'                          + #10 +
+        'end function'                        + #10;
+var
+  eng: TPhosphorEngine;
+  d: TDrive;
+  rc: Integer;
+begin
+  eng := TPhosphorEngine.Create();
+  d := NewDrive(eng, [daStepInto]);
+  try
+    eng.ArmDebug([], True);
+    rc := eng.Run(Fix);
+    CheckInt(rc, 0, 'a header with values: the fixture runs to the end');
+    CheckStr(d.Trace, Want('E1@0 S6@1 S7@1 S8@1 S2@0 S6@1 S7@1 S8@1 S3@0 S4@0'),
+             'step into stops at the local line and not at the function line');
+    CheckStr(d.Text, '1007' + #10, '1 + 3 + 4 + 2, then 1 + 3 + 1 + 2');
+  finally
+    eng.Free;
+    d.Free;
+  end;
+  { A breakpoint on the local line fires once a call; one asked for on the header does
+    not fire at all. }
+  eng := TPhosphorEngine.Create();
+  d := NewDrive(eng, [daRun]);
+  try
+    eng.ArmDebug([5, 6], False);
+    rc := eng.Run(Fix);
+    CheckInt(rc, 0, 'a header with values: and with breakpoints');
+    CheckStr(d.Trace, Want('B6@1 B6@1'), 'a breakpoint on a local line, once a call');
+  finally
+    eng.Free;
+    d.Free;
+  end;
+end;
+
 { STEP OVER, the same fixture, the same stop-at-entry.
 
     stop 1  E1@0   entry
@@ -3560,6 +3607,7 @@ begin
   ProveFail := (ParamCount >= 1) and (ParamStr(1) = '--fail');
 
   CheckStepInto();
+  CheckStepIntoAHeader();
   CheckStepOver();
   CheckStepOut();
   CheckStepOverOutOfBody();

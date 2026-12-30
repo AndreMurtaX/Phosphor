@@ -2417,6 +2417,55 @@ begin
     Result := Result + TPhosphorRegistry.CodeOf(AArgs[i].Kind);
 end;
 
+{ `f takes 1 to 3 arguments, and was given 4`; '' when the program has no routine AName. }
+function WrongCount(AProg: TProgram; const AName: String; AGiven: Integer): String;
+var
+  i, k, last, most, found: Integer;
+  takes: String;
+begin
+  Result := '';
+  if AProg = nil then Exit;
+  most := -1;
+  found := -1;
+  for i := 0 to AProg.UserFuncCount - 1 do
+    if SameText(AProg.UserFuncs[i].Name, AName) then
+    begin
+      if found < 0 then found := i;
+      if AProg.UserFuncs[i].ParamCount > most then most := AProg.UserFuncs[i].ParamCount;
+    end;
+  if found < 0 then Exit;
+  // `1`, `1 to 3`, `1 to 3 or 5`
+  takes := '';
+  k := 0;
+  while k <= most do
+  begin
+    if AProg.FindUserFunc(AName, k) >= 0 then
+    begin
+      last := k;
+      while AProg.FindUserFunc(AName, last + 1) >= 0 do Inc(last);
+      if takes <> '' then takes := takes + ' or ';
+      takes := takes + IntToStr(k);
+      if last > k then takes := takes + ' to ' + IntToStr(last);
+      k := last;
+    end;
+    Inc(k);
+  end;
+  Result := AProg.UserFuncSpelling(found) + ' takes ' + takes + ' argument';
+  if takes <> '1' then Result := Result + 's';
+  Result := Result + ', and was given ' + IntToStr(AGiven);
+end;
+
+{ What to say of a call that finds nothing. When the program has a routine of that name and
+  the library has none, the count of arguments is what is wrong. }
+function NoFunction(AProg: TProgram; AReg: TPhosphorRegistry; const AName: String;
+                    const AArgs: array of TValue): String;
+begin
+  Result := '';
+  if (AReg = nil) or not AReg.HasName(AName) then
+    Result := WrongCount(AProg, AName, Length(AArgs));
+  if Result = '' then Result := 'no function ' + SignatureOf(AName, AArgs);
+end;
+
 { The clock is read when the line changes. It ticks every 1 to 16 ms, so one line's
   time is not exact; but a tick lands on a line as often as the program is there, and
   that is what adds up. The counts are exact. }
@@ -4461,7 +4510,7 @@ begin
           if not res.Found then
           begin
             if Fault(MakeError(peUnknownFunction,
-              'no function ' + SignatureOf(FProg.Consts.Get(ins.A).Str, args))) then Continue else Exit(False);
+              NoFunction(FProg, Registry, FProg.Consts.Get(ins.A).Str, args))) then Continue else Exit(False);
           end;
           e := NoError();
           // Cleared HERE, at the dispatch, not at the check: a library that calls
@@ -5751,7 +5800,7 @@ begin
   begin
     // Neither a routine of this program nor a library function. One message for
     // both, because from the caller's side there is one question.
-    Err := MakeError(peUnknownFunction, 'no function ' + SignatureOf(AName, Args));
+    Err := MakeError(peUnknownFunction, NoFunction(FProg, Registry, AName, Args));
     Exit;
   end;
   Err := NoError();
@@ -5845,8 +5894,9 @@ begin
   ufi := FProg.FindUserFunc(AName, Length(Args));
   if ufi < 0 then
   begin
-    Err := MakeError(peUnknownFunction,
-      'no BASIC function ' + AName + ' taking ' + IntToStr(Length(Args)) + ' argument(s)');
+    Err := MakeError(peUnknownFunction, WrongCount(FProg, AName, Length(Args)));
+    if Err.Message = '' then
+      Err.Message := 'no BASIC function ' + AName + ' taking ' + IntToStr(Length(Args)) + ' argument(s)';
     Exit;
   end;
   // Push an activation frame, mirroring opCall's user-function path, then run the

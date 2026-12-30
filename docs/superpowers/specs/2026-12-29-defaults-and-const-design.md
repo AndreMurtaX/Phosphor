@@ -89,8 +89,9 @@ a constant is replaced by its value before the program runs.
 1. Outside a routine, a constant is of the whole program from its line on, routines included.
 2. Inside a `function` or `sub`, it is of that routine only, from its line to the end of the routine. It
    hides a global constant or variable of the same name there.
-3. The same name twice in one place with another value is refused, and so is the name of a parameter or
-   `local` of the routine. The same name with the same value is accepted, as today.
+3. A second `const` for the same name in the same place is refused, with the line of the first, whatever
+   its value (the owner's word, 2026-12-29). So is the name of a parameter or `local` of the routine. A
+   file included twice is read once, so its constants are not declared again.
 4. A name used first and declared `const` afterwards is refused, with the line of the first use. This
    includes a use inside a routine written above. In the REPL each entry stands alone, so a
    name printed before may still be declared.
@@ -100,8 +101,8 @@ a constant is replaced by its value before the program runs.
 
 ### What changes for programs that exist
 
-Those that rule 3, 4 or 5 refuses were getting a value other than the one written, or used a routine's
-constant outside it. They stop at compile time, with the line. **One case changes its answer without a
+Those that rule 3, 4 or 5 refuses declared a constant twice, were getting a value other than the one
+written, or used a routine's constant outside it. They stop at compile time, with the line. **One case changes its answer without a
 message:** a global variable `K` given a value *before* a routine that declares `const K`, and read after
 it. It answered the constant; it will answer the variable. No `.bas` file in this repository
 has a `const` inside a routine.

@@ -169,6 +169,9 @@ var
     budgeted test runner could not otherwise reach that path, and the generated
     sweep (tests/http_sweep.py) found the defect that lived only there. }
   HttpDeadlineMs: Integer = 0;
+  { SET BY THE HOST, NEVER BY A SCRIPT (`phosphor --no-network`): every request is
+    refused before a name is looked up, status 0 and http_error() 7. }
+  HttpNetworkOff: Boolean = False;
 
 { Whether a host is written as an address, and which family -- what decides the
   certificate check and SNI. Exported for a sweep in the package tests. }
@@ -1319,6 +1322,7 @@ const
   HTTP_ETIME   = 4;   // the run's time ran out mid-handshake or mid-response
   HTTP_EBROKEN = 5;   // reached, and the answer broke off before it was complete
   HTTP_EFIELD  = 6;   // a header, cookie or url carries a control character
+  HTTP_EOFF    = 7;   // the host turned the network off; nothing was sent
 
 var
   { What http_error() answers: the last configuration op's result, and since m5
@@ -2215,6 +2219,11 @@ begin
   gCutShort := False;
   gIncomplete := False;
   gBudgetOut := False;
+  if HttpNetworkOff then
+  begin
+    gHttpErr := HTTP_EOFF;
+    Exit;
+  end;
   { A RUN THAT HAS SPENT ITS BUDGET DIALS NOTHING. See the charge below. }
   if BudgetActive() and BudgetSpent() then
   begin
@@ -3497,6 +3506,7 @@ begin
     HTTP_ETIME:   Result := ValStr('the run''s time ran out before the answer was complete');
     HTTP_EBROKEN: Result := ValStr('the answer broke off before it was complete');
     HTTP_EFIELD:  Result := ValStr('a header, cookie or url carries a control character');
+    HTTP_EOFF:    Result := ValStr('the network is turned off for this run');
   else
     Result := ValStr('unknown error');
   end;

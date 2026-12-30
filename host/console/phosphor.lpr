@@ -6657,7 +6657,7 @@ begin
         Break;
       end;
       if (arg <> '--out') and (arg <> '--sandbox') and (arg <> '--no-console') and
-         (arg <> '--gui') then
+         (arg <> '--gui') and (arg <> '--no-network') then
       begin
         // "-" alone is a word (the usual name for standard input), not an option
         if (Length(arg) > 1) and (arg[1] = '-') then
@@ -6700,7 +6700,7 @@ begin
       Writeln('usage: phosphor [run] <file.bas|file.pbc> [--out <path>] [args...]');
       Writeln('              everything after the file is the program''s: paramstr$(1..n)');
       Writeln('              and paramcount() read it, paramstr$(0) is the file. The run');
-      Writeln('              options --out, --sandbox, --no-console and --gui still work');
+      Writeln('              options --out, --sandbox, --no-network, --no-console and --gui work');
       Writeln('              there; any other word that starts with "-" is refused unless');
       Writeln('              it comes after --: phosphor app.bas -- --verbose');
       Writeln('              (and phosphor -- -name.bas runs a file named like an option)');
@@ -6750,6 +6750,8 @@ begin
       Writeln('              is refused, and no output may name the program');
       Writeln('              a GUI program needs no flag: this binary brings the');
       Writeln('              widgetset up when a graphical session is reachable');
+      Writeln('       phosphor --no-network <file.bas>');
+      Writeln('              every request to the network fails: http_error() is 7');
       Writeln('       phosphor            (REPL)');
       Writeln('       phosphor --diag     (console/UTF-8 self-check)');
       Writeln('       phosphor --version');
@@ -6789,6 +6791,8 @@ begin
       // reads none of these options, so a program that wants this baked in calls
       // crt_hideconsole() itself -- the same one rule.
       GHideConsole := True
+    else if arg = '--no-network' then
+      HttpNetworkOff := True
     else if arg = '--sandbox' then
     begin
       Inc(i);

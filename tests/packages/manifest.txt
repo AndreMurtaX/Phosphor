@@ -82,3 +82,4 @@
 31_sqlite_json_integers
 32_sqlite_fpu_and_nesting
 33_web
+36_http_no_network

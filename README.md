@@ -195,11 +195,13 @@ phosphor serve <file.bas>           an HTTP server: the program runs once per re
 phosphor compile [--check] <in.bas> <out.pbc> compile to portable .pbc bytecode
 phosphor pack [--no-console] [--assets <folder>] <in.pbc> <out>   standalone executable
 phosphor --sandbox <dir> <file.bas> confine every path the script names to <dir>
+phosphor --no-network <file.bas>    every request to the network fails
 phosphor                            an interactive REPL (state persists)
 phosphor --version | --help | --diag
 ```
 
-**`--sandbox` is the only bound this host puts on a script, and it fails closed.**
+**`--sandbox` is the bound this host puts on a script's files, and it fails closed.**
+`--no-network` is the other one: every request fails, with `http_error()` `7`.
 A root that will not bind is never an unconfined run: `phosphor` prints `cannot
 establish the sandbox root <dir> -- refusing to run unconfined` and exits 2. That
 covers the empty string as well as whitespace, so `phosphor --sandbox "$RUNDIR"

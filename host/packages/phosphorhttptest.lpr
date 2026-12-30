@@ -472,6 +472,14 @@ begin
   Result := ValInt(GRawHits);
 end;
 
+{ http_test_network(on) -> on. What `phosphor --no-network` sets. }
+function f_http_test_network(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin
+  Err := NoError();
+  HttpNetworkOff := AsDouble(Args[0]) = 0;
+  Result := Args[0];
+end;
+
 { raw_location$(loc$) -> loc$. The raw server's /b/c/d;p?q answers 302 with
   exactly these bytes as its Location from now on. }
 function f_raw_location(const Args: array of TValue; out Err: TPhosphorError): TValue;
@@ -1549,6 +1557,7 @@ begin
     eng.Registry.Add('http_is_ipv6:$', @f_http_is_ipv6);
     eng.Registry.Add('http_same_origin:$$', @f_http_same_origin);
     eng.Registry.Add('raw_hits:', @f_raw_hits);
+    eng.Registry.Add('http_test_network:n', @f_http_test_network);
     eng.Registry.Add('raw_location$:$', @f_raw_location);
     eng.Registry.Add('server_url_raw$:', @f_server_url_raw);
     eng.Registry.Add('http_resolve_ref$:$$', @f_http_resolve_ref);

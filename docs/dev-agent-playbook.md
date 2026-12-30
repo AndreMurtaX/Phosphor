@@ -1525,6 +1525,18 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-30 · arrays of every kind.** Two constructors looked like the whole of it, and two
+  constructs that only pass elements along were the work.
+  **A proof that rests on a list of kinds ends when the list grows.** `swap` of two elements was
+  safe as two stores because a kind that took the other's value was always taken by it, and a comment
+  said so. An integer array takes some numbers and not others, so the proof was gone and nothing
+  failed. When a kind is added, search for each place that reasons about ALL kinds, comments
+  included: `else` branches (`for each` would have copied a boolean as the number it is not) and
+  arguments such as "these are the only three".
+  **One call instead of two is not faster by itself.** The new call was right and made the swap in
+  a sorting loop take twice as long, since the two it replaced had in-place versions and it had
+  none. Measure the path that a change replaces, even when it does less.
+
 - **2026-12-30 · default values, the header of a routine, and `const`.** Three rounds of judges: no
   blocker, 26 majors counted with their repetitions, and in most of them a page and the compiler
   did not say the same.

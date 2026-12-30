@@ -42,7 +42,7 @@ implementation
 
 type
   { What: 0 a Double, 1 an int, 2 a handle, 3 a handle of 0 with what the call that
-    failed left in Int (PhosphorGameLib, Nothing); -1 - length for a string, whose Bits is
+    failed left in Int (PhosphorGameLib, Nothing), 4 a boolean, 0 or 1; -1 - length for a string, whose Bits is
     then where its text starts, counted from the string's first byte. }
   TEntry = record
     What: Int64;
@@ -62,6 +62,7 @@ begin
       if (V.Hnd = 0) and (V.Int <> 0) then begin Result.What := 3; Result.Bits := V.Int; end
       else begin Result.What := 2; Result.Bits := V.Hnd; end;
     vkString: Result.What := -1 - Int64(Length(V.Str));
+    vkBool:   begin Result.What := 4; Result.Bits := Ord(V.Bl); end;
   else
     Result.What := 0;
     Move(V.Num, Result.Bits, SizeOf(V.Num));
@@ -175,9 +176,10 @@ begin
     1: Result := ValInt(e.Bits);
     2: Result := ValHandle(e.Bits);
     3: begin Result := ValHandle(0); Result.Int := e.Bits; end;
+    4: if (e.Bits = 0) or (e.Bits = 1) then Result := ValBool(e.Bits = 1) else Err := NotItems();
   else
     // Compared by subtraction: a forged length near the end of the range cannot wrap.
-    if e.What > 3 then begin Err := NotItems(); Exit; end;
+    if e.What > 4 then begin Err := NotItems(); Exit; end;
     len := -1 - e.What;
     if (e.Bits < 0) or (e.Bits > Length(Args[0].Str)) or (len > Length(Args[0].Str) - e.Bits) then
     begin
@@ -189,7 +191,7 @@ begin
   end;
 end;
 
-// t_each_item in place, for a number or a handle: (items, index) -> the item.
+// t_each_item in place, for all but a string: (items, index) -> the item.
 function d_each_item(ABase: PPhosphorValue; ACount: Integer): Boolean;
 var
   n, i: Int64;
@@ -213,6 +215,13 @@ begin
     end;
     1: begin ABase^.Str := ''; ABase^.Kind := vkInt; ABase^.Int := e.Bits; end;
     2: begin ABase^.Str := ''; ABase^.Kind := vkHandle; ABase^.Hnd := e.Bits; end;
+    4:
+    begin
+      if (e.Bits <> 0) and (e.Bits <> 1) then Exit;
+      ABase^.Str := '';
+      ABase^.Kind := vkBool;
+      ABase^.Bl := e.Bits = 1;
+    end;
   else
     Exit;
   end;

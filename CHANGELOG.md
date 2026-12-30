@@ -5,6 +5,12 @@
 How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a game:
 [docs/game-tutorial.md](docs/game-tutorial.md).
 
+- **Arrays of every kind.** `idim@` makes an array of int% and `bdim@` one of booleans, beside
+  `dim@`, `sdim@` and `pdim@`, and all five take one to three dimensions, where strings and handles
+  had one. An element of an array of booleans is a condition (`if seen@[x, y] then`), and
+  `arr_fill@` puts one value in every element ([docs/libraries/array.md](docs/libraries/array.md)).
+  A record type can no longer be called `idim`, `bdim`, `arr_fill`, `iarr_set` or `barr_set`; a
+  function of the program with one of these names is still the one that is called.
 - **Routines say more in their first lines.** A parameter may have a default value (`sub
   greet(name$, greeting$ = "Hello")`), a `local` may begin with a value, and the header of a
   `function` or `sub` may go on in the lines right below it, `local` first and `const` after

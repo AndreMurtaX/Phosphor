@@ -54,7 +54,7 @@ type
 
   { The element/value kind of a handle-based collection (array, dict). Shared by
     the library packages under engine/libs. }
-  TArrayKind = (akNumeric, akString, akPointer);
+  TArrayKind = (akNumeric, akString, akPointer, akInteger, akBoolean);
 
   TValue = record
     Kind: TValueKind;

@@ -308,8 +308,9 @@ const
                                     '4294967297', '"1"');
   Values: array[0..6] of String = ('5', '2.5', '"s"', '(1 = 1)', 'other@',
                                    'x%', '1e300 * 1e300');
-  Makers: array[0..4] of String = ('dim@(3)', 'sdim@(3)', 'pdim@(3)', 'dict@()',
-                                   'dim@(3, 3)');
+  Makers: array[0..6] of String = ('dim@(3)', 'sdim@(3)', 'pdim@(3)', 'idim@(3)',
+                                   'bdim@(3)', 'dict@()', 'dim@(3, 3)');
+  Kept: array[0..5] of String = ('5', '2.5', '1e300', '"s"', '(1 = 1)', 'other@');
 var
   i, j, k: Integer;
   x, y, body: String;
@@ -362,6 +363,22 @@ begin
              'h:' + LF + 'println err(); " "; errmsg$()' + LF + 'resume next' + LF,
              'gen', 'trapped: ' + Makers[i] + ' [' + Indexes[j] + '] = ' + Values[k], 0);
       end;
+  // SWAP of two elements: maker x maker x what the second holds. The first pass finds
+  // the call, the second takes it from the cache, and both arrays are printed after.
+  for i := 0 to 4 do
+    for j := 0 to 4 do
+      for k := 0 to High(Kept) do
+        Both('on error goto h' + LF + 'other@ = dim@(1)' + LF +
+             'a@ = ' + Makers[i] + LF + 'b@ = ' + Makers[j] + LF +
+             'b@[3] = ' + Kept[k] + LF +
+             'for n = 1 to 2' + LF +
+             '  swap a@[2], b@[3]' + LF +
+             '  println a@[2]; " "; b@[3]' + LF +
+             '  swap b@[1], a@[n + 2]' + LF +
+             '  println b@[1]; " "; a@[3]' + LF +
+             'next' + LF + 'end' + LF +
+             'h:' + LF + 'println err(); " "; errmsg$()' + LF + 'resume next' + LF, 'gen',
+             'swap: ' + Makers[i] + ' with ' + Makers[j] + ' holding ' + Kept[k], 0);
   Both('g@ = dim@(2, 3)' + LF + 'c@ = dim@(2, 3, 2)' + LF +
        'for i = 1 to 2' + LF + ' for j = 1 to 3' + LF +
        '  g@[i, j] = i * 10 + j' + LF + '  c@[i, j, 2] = g@[i, j] / 2' + LF +

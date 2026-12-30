@@ -115,3 +115,4 @@
 115_records
 116_routine_header
 117_const_places
+118_array_kinds

@@ -5,7 +5,8 @@
 
   Registers the array functions through the ':' registry. Arrays are handle
   objects (TPhosphorArray, minted into the core PhosphorHandles registry):
-  dim@/sdim@/pdim@ create one and return a handle; narr_*/sarr_*/parr_* and the
+  dim@/sdim@/pdim@/idim@/bdim@ create one and return a handle; narr_*/sarr_*/parr_*/
+  iarr_*/barr_* and the
   bracket-sugar arr_get/arr_set@ read and write elements. Element get/set is
   kind-agnostic (one implementation each, registered under every typed name),
   because the array already knows its own element kind. All errors are RETURNED,
@@ -27,7 +28,7 @@ uses
 
 type
   { An N-dimensional, 1-based array of TValue whose element kind is numeric,
-    string, or pointer (a handle). }
+    string, pointer (a handle), integer or boolean. }
   TPhosphorArray = class
   public
     Kind: TArrayKind;
@@ -47,6 +48,10 @@ type
     procedure DeleteAt(AZero: Int64);
     procedure Clear;
   end;
+
+const
+  { What `swap` of two elements compiles to; no program can write the name. }
+  ArraySwap = '#arr_swap@';
 
 procedure RegisterArrayFuncs(Reg: TPhosphorRegistry);
 
@@ -71,6 +76,8 @@ begin
   case AKind of
     akString:  def := ValStr('');
     akPointer: def := ValHandle(0);
+    akInteger: def := ValInt(0);
+    akBoolean: def := ValBool(False);
   else
     def := ValDouble(0);
   end;
@@ -99,6 +106,8 @@ begin
   case Kind of
     akString:  Result := 'string';
     akPointer: Result := 'pointer';
+    akInteger: Result := 'integer';
+    akBoolean: Result := 'boolean';
   else
     Result := 'numeric';
   end;
@@ -280,12 +289,15 @@ end;
 // V as an element of A, by the rule an assignment uses; see t_arr_set.
 function AsElement(A: TPhosphorArray; const V: TValue; out AElem: TValue): TPhosphorError;
 const
-  ElemType: array[TArrayKind] of TVarType = (vtNumber, vtString, vtHandle);
+  ElemType: array[TArrayKind] of TVarType = (vtNumber, vtString, vtHandle, vtInt, vtBool);
 begin
   Result := StoreCheck(ElemType[A.Kind], V, AElem);
-  if IsError(Result) and (Result.Code = peTypeMismatch) then
+  if not IsError(Result) then Exit;
+  if Result.Code = peTypeMismatch then
     Result := MakeError(peTypeMismatch, 'cannot store ' + KindName(V.Kind) +
-      ' into ' + A.TypeName() + ' array');
+      ' into ' + A.TypeName() + ' array')
+  else if (A.Kind = akInteger) and IsFiniteD(V.Num) then
+    Result := MakeError(Result.Code, ValToStr(V) + ' is out of range for an integer array');
 end;
 
 // A position in 1..ALast, answered 0-based.
@@ -363,8 +375,13 @@ var
 begin
   Result := Args[0];
   if not GetRow('arr_removeitem@', Args[0], a, Err) then Exit;
-  Err := AsElement(a, Args[1], e);
-  if IsError(Err) then Exit;
+  // 2.5 is stored in an integer array as 3, and it is not equal to 3.
+  if (a.Kind = akInteger) and (Args[1].Kind = vkDouble) then e := Args[1]
+  else
+  begin
+    Err := AsElement(a, Args[1], e);
+    if IsError(Err) then Exit;
+  end;
   if not BudgetLinearOk('arr_removeitem@', a.Dims[0], BudgetMilliItem, Err) then Exit;
   for i := 0 to a.Dims[0] - 1 do
   begin
@@ -387,7 +404,7 @@ end;
   another kind is refused rather than answered in a kind the name denies. }
 function DoPop(const AName: String; AKind: TArrayKind; const V: TValue; out Err: TPhosphorError): TValue;
 const
-  PopName: array[TArrayKind] of String = ('arr_pop', 'arr_pop$', 'arr_pop@');
+  PopName: array[TArrayKind] of String = ('arr_pop', 'arr_pop$', 'arr_pop@', 'arr_pop%', 'arr_pop?');
 var
   a: TPhosphorArray;
   last: Int64;
@@ -395,6 +412,7 @@ begin
   case AKind of
     akString:  Result := ValStr('');
     akPointer: Result := ValHandle(0);
+    akBoolean: Result := ValBool(False);
   else
     Result := ValInt(0);
   end;
@@ -421,6 +439,10 @@ function t_arr_pop_str(const Args: array of TValue; out Err: TPhosphorError): TV
 begin Result := DoPop('arr_pop$', akString, Args[0], Err); end;
 function t_arr_pop_ptr(const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin Result := DoPop('arr_pop@', akPointer, Args[0], Err); end;
+function t_arr_pop_int(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin Result := DoPop('arr_pop%', akInteger, Args[0], Err); end;
+function t_arr_pop_bool(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin Result := DoPop('arr_pop?', akBoolean, Args[0], Err); end;
 
 function t_arr_clear(const Args: array of TValue; out Err: TPhosphorError): TValue;
 var
@@ -436,6 +458,26 @@ function t_dim_str(const Args: array of TValue; out Err: TPhosphorError): TValue
 begin Result := DoDim(akString, Args, Err); end;
 function t_dim_ptr(const Args: array of TValue; out Err: TPhosphorError): TValue;
 begin Result := DoDim(akPointer, Args, Err); end;
+function t_dim_int(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin Result := DoDim(akInteger, Args, Err); end;
+function t_dim_bool(const Args: array of TValue; out Err: TPhosphorError): TValue;
+begin Result := DoDim(akBoolean, Args, Err); end;
+
+function t_arr_fill(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  a: TPhosphorArray;
+  e: TValue;
+  i, n: Int64;
+begin
+  Result := Args[0];
+  if not GetArr(Args[0], a, Err) then Exit;
+  Err := AsElement(a, Args[1], e);
+  if IsError(Err) then Exit;
+  n := a.TotalSize();
+  if not BudgetLinearOk('arr_fill@', n, BudgetMilliItem, Err) then Exit;
+  for i := 0 to n - 1 do
+    a.Data[i] := e;
+end;
 
 { Generic element write: (handle, index..., value). The value is the last arg.
 
@@ -455,7 +497,8 @@ begin Result := DoDim(akPointer, Args, Err); end;
   bracket sugar, its compound form and SWAP all call it -- so the rule lives
   here once. A numeric array holds what a suffix-less name holds (an int% or a
   Double, kept as given), a string array what a `$` name holds, a pointer
-  array what an `@` name holds; anything else is refused with the type-mismatch
+  array what an `@` name holds, an integer array what a `%` name holds (rounded,
+  or refused out of range), a boolean array what a `?` name holds; anything else is refused with the type-mismatch
   code a `s$ = 5` gets, and nothing is written. Until 2026-10-12 the value was
   stored as given: `a@[1] = "hi"` put a string into a dim@ array and
   sarr_get$ could answer an int. }
@@ -477,6 +520,41 @@ begin
   Err := AsElement(a, Args[High(Args)], v);
   if IsError(Err) then Exit;
   a.Data[flat] := v;
+end;
+
+{ `swap a@[i], b@[j]`: (handle, index..., handle, index...). Both values are tried
+  before either is written: an integer array takes some of a numeric array's numbers
+  and refuses others, so the second store could fail with the first one done. }
+function t_arr_swap(const Args: array of TValue; out Err: TPhosphorError): TValue;
+var
+  a: array[0..1] of TPhosphorArray;
+  flat: array[0..1] of Int64;
+  idx: array of Int64;
+  side, i: Integer;
+  toA, toB: TValue;
+begin
+  Result := Args[0];
+  i := 0;
+  for side := 0 to 1 do
+  begin
+    if not GetArr(Args[i], a[side], Err) then Exit;
+    Inc(i);
+    SetLength(idx, 0);
+    while (i <= High(Args)) and (Args[i].Kind <> vkHandle) do
+    begin
+      SetLength(idx, Length(idx) + 1);
+      idx[High(idx)] := ArgI32(Args[i]);
+      Inc(i);
+    end;
+    Err := a[side].FlatIndex(idx, flat[side]);
+    if IsError(Err) then Exit;
+  end;
+  Err := AsElement(a[0], a[1].Data[flat[1]], toA);
+  if IsError(Err) then Exit;
+  Err := AsElement(a[1], a[0].Data[flat[0]], toB);
+  if IsError(Err) then Exit;
+  a[0].Data[flat[0]] := toA;
+  a[1].Data[flat[1]] := toB;
 end;
 
 // Generic element read: (handle, index...).
@@ -551,10 +629,37 @@ begin
   case a.Kind of
     akString:  if v^.Kind <> vkString then Exit(False);
     akPointer: if v^.Kind <> vkHandle then Exit(False);
+    akInteger: if v^.Kind <> vkInt then Exit(False);
+    akBoolean: if v^.Kind <> vkBool then Exit(False);
   else
     if not ((v^.Kind = vkInt) or ((v^.Kind = vkDouble) and IsFiniteD(v^.Num))) then Exit(False);
   end;
   CopyCell(cell, v);
+  Result := True;
+end;
+
+{ t_arr_swap in place, for two arrays of one kind: what one holds the other takes.
+  The cells change places as raw bytes, so no string's reference count is touched. }
+function d_arr_swap(ABase: PPhosphorValue; ACount: Integer): Boolean;
+var
+  a, b: TPhosphorArray;
+  one, two: PPhosphorValue;
+  second: Integer;
+  held: array[0..SizeOf(TValue) - 1] of Byte;
+begin
+  Result := False;
+  second := 1;
+  while (second < ACount) and (ABase[second].Kind <> vkHandle) do Inc(second);
+  if second >= ACount then Exit;
+  one := PlainCell(ABase, second - 1, a);
+  if one = nil then Exit;
+  two := PlainCell(@ABase[second], ACount - second - 1, b);
+  if (two = nil) or (a.Kind <> b.Kind) then Exit;
+  if (one^.Kind = vkDouble) and not IsFiniteD(one^.Num) then Exit;
+  if (two^.Kind = vkDouble) and not IsFiniteD(two^.Num) then Exit;
+  Move(one^, held, SizeOf(TValue));
+  Move(two^, one^, SizeOf(TValue));
+  Move(held, two^, SizeOf(TValue));
   Result := True;
 end;
 
@@ -597,7 +702,7 @@ function t_arraytype(const Args: array of TValue; out Err: TPhosphorError): TVal
 var a: TPhosphorArray;
 begin
   Result := ValInt(0);
-  if GetArr(Args[0], a, Err) then Result := ValInt(Ord(a.Kind));  // 0 num, 1 str, 2 ptr
+  if GetArr(Args[0], a, Err) then Result := ValInt(Ord(a.Kind));  // 0 num, 1 str, 2 ptr, 3 int, 4 bool
 end;
 
 function t_arraytypename(const Args: array of TValue; out Err: TPhosphorError): TValue;
@@ -636,12 +741,14 @@ end;
 procedure RegisterArrayFuncs(Reg: TPhosphorRegistry);
 const
   GetSigs: array[0..2] of String = ('arr_get:@n', 'arr_get:@nn', 'arr_get:@nnn');
-  SetSigs: array[0..8] of String = (
+  SetSigs: array[0..11] of String = (
     'arr_set@:@nn',   'arr_set@:@n$',   'arr_set@:@n@',
     'arr_set@:@nnn',  'arr_set@:@nn$',  'arr_set@:@nn@',
-    'arr_set@:@nnnn', 'arr_set@:@nnn$', 'arr_set@:@nnn@');
+    'arr_set@:@nnnn', 'arr_set@:@nnn$', 'arr_set@:@nnn@',
+    'arr_set@:@n?',   'arr_set@:@nn?',  'arr_set@:@nnn?');
+  Indices: array[1..3] of String = ('n', 'nn', 'nnn');
 var
-  i: Integer;
+  i, k: Integer;
 begin
   Reg.Add('dim@:',     @t_dim_num);
   Reg.Add('sdim@:',    @t_dim_str);
@@ -650,21 +757,42 @@ begin
   Reg.Add('dim@:nn',   @t_dim_num);
   Reg.Add('dim@:nnn',  @t_dim_num);
   Reg.Add('sdim@:n',   @t_dim_str);
+  Reg.Add('sdim@:nn',  @t_dim_str);
+  Reg.Add('sdim@:nnn', @t_dim_str);
   Reg.Add('pdim@:n',   @t_dim_ptr);
+  Reg.Add('pdim@:nn',  @t_dim_ptr);
+  Reg.Add('pdim@:nnn', @t_dim_ptr);
+  Reg.Add('idim@:',    @t_dim_int);
+  Reg.Add('idim@:n',   @t_dim_int);
+  Reg.Add('idim@:nn',  @t_dim_int);
+  Reg.Add('idim@:nnn', @t_dim_int);
+  Reg.Add('bdim@:',    @t_dim_bool);
+  Reg.Add('bdim@:n',   @t_dim_bool);
+  Reg.Add('bdim@:nn',  @t_dim_bool);
+  Reg.Add('bdim@:nnn', @t_dim_bool);
 
   Reg.Add('arr_push@:@n',        @t_arr_push);
   Reg.Add('arr_push@:@$',        @t_arr_push);
   Reg.Add('arr_push@:@@',        @t_arr_push);
+  Reg.Add('arr_push@:@?',        @t_arr_push);
   Reg.Add('arr_insert@:@nn',     @t_arr_insert);
   Reg.Add('arr_insert@:@n$',     @t_arr_insert);
   Reg.Add('arr_insert@:@n@',     @t_arr_insert);
+  Reg.Add('arr_insert@:@n?',     @t_arr_insert);
   Reg.Add('arr_remove@:@n',      @t_arr_remove);
   Reg.Add('arr_removeitem@:@n',  @t_arr_removeitem);
   Reg.Add('arr_removeitem@:@$',  @t_arr_removeitem);
   Reg.Add('arr_removeitem@:@@',  @t_arr_removeitem);
+  Reg.Add('arr_removeitem@:@?',  @t_arr_removeitem);
   Reg.Add('arr_pop:@',           @t_arr_pop);
   Reg.Add('arr_pop$:@',          @t_arr_pop_str);
   Reg.Add('arr_pop@:@',          @t_arr_pop_ptr);
+  Reg.Add('arr_pop%:@',          @t_arr_pop_int);
+  Reg.Add('arr_pop?:@',          @t_arr_pop_bool);
+  Reg.Add('arr_fill@:@n',        @t_arr_fill);
+  Reg.Add('arr_fill@:@$',        @t_arr_fill);
+  Reg.Add('arr_fill@:@@',        @t_arr_fill);
+  Reg.Add('arr_fill@:@?',        @t_arr_fill);
   Reg.Add('arr_clear@:@',        @t_arr_clear);
 
   Reg.Add('ndims:@',            @t_ndims);
@@ -682,9 +810,29 @@ begin
   Reg.Add('narr_get:@nnn',   @t_arr_get);
 
   Reg.Add('sarr_set@:@n$',   @t_arr_set);
+  Reg.Add('sarr_set@:@nn$',  @t_arr_set);
+  Reg.Add('sarr_set@:@nnn$', @t_arr_set);
   Reg.Add('sarr_get$:@n',    @t_arr_get);
+  Reg.Add('sarr_get$:@nn',   @t_arr_get);
+  Reg.Add('sarr_get$:@nnn',  @t_arr_get);
   Reg.Add('parr_set@:@n@',   @t_arr_set);
+  Reg.Add('parr_set@:@nn@',  @t_arr_set);
+  Reg.Add('parr_set@:@nnn@', @t_arr_set);
   Reg.Add('parr_get@:@n',    @t_arr_get);
+  Reg.Add('parr_get@:@nn',   @t_arr_get);
+  Reg.Add('parr_get@:@nnn',  @t_arr_get);
+  Reg.Add('iarr_set@:@nn',   @t_arr_set);
+  Reg.Add('iarr_set@:@nnn',  @t_arr_set);
+  Reg.Add('iarr_set@:@nnnn', @t_arr_set);
+  Reg.Add('iarr_get%:@n',    @t_arr_get);
+  Reg.Add('iarr_get%:@nn',   @t_arr_get);
+  Reg.Add('iarr_get%:@nnn',  @t_arr_get);
+  Reg.Add('barr_set@:@n?',   @t_arr_set);
+  Reg.Add('barr_set@:@nn?',  @t_arr_set);
+  Reg.Add('barr_set@:@nnn?', @t_arr_set);
+  Reg.Add('barr_get?:@n',    @t_arr_get);
+  Reg.Add('barr_get?:@nn',   @t_arr_get);
+  Reg.Add('barr_get?:@nnn',  @t_arr_get);
 
   // Generic bracket sugar a@[i, ...]. One index (existing) plus the 2- and
   // 3-index forms the multi-dimensional bracket emits. The impls are variadic and
@@ -702,13 +850,23 @@ begin
   Reg.Add('arr_set@:@nnnn',@t_arr_set);   // 3 indices, numeric value
   Reg.Add('arr_set@:@nnn$',@t_arr_set);   // 3 indices, string value
   Reg.Add('arr_set@:@nnn@',@t_arr_set);   // 3 indices, handle value
+  Reg.Add('arr_set@:@n?',  @t_arr_set);   // and a boolean, with 1, 2 and 3
+  Reg.Add('arr_set@:@nn?', @t_arr_set);
+  Reg.Add('arr_set@:@nnn?',@t_arr_set);
+
+  for i := 1 to 3 do
+    for k := 1 to 3 do
+    begin
+      Reg.Add(ArraySwap + ':@' + Indices[i] + '@' + Indices[k], @t_arr_swap);
+      Reg.AddDirect(ArraySwap + ':@' + Indices[i] + '@' + Indices[k], @d_arr_swap);
+    end;
 
   Reg.Add('ishandle?:@', @t_ishandle);
   Reg.Add('pointer@:n', @t_pointer);   // fabricate a handle (for negative tests)
   Reg.Add('arr_free:@', @t_arr_free);
 
-  // The bracket sugar is the array access every program writes, so it alone has
-  // an in-place version.
+  // The bracket sugar is the array access every program writes, so it and the swap
+  // of two elements have an in-place version.
   for i := 0 to High(GetSigs) do Reg.AddDirect(GetSigs[i], @d_arr_get);
   for i := 0 to High(SetSigs) do Reg.AddDirect(SetSigs[i], @d_arr_set);
 end;

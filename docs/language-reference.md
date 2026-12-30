@@ -347,10 +347,11 @@ second pass
 ```
 
 > **A condition is a comparison, a logical expression or a boolean.** A boolean is
-> `true`, `false`, or a name or call that ends in `?`: `if ready? then`,
-> `while not found?`. A number or a string alone is rejected: `if x then` raises *"a
+> `true`, `false`, a name or call that ends in `?`, or an element of an
+> [array of booleans](#arrays): `if ready? then`, `while not found?`,
+> `if seen@[x, y] then`. A number or a string alone is rejected: `if x then` raises *"a
 > bare value is not a condition"*, because it is far more often `if x = 1 then` cut
-> short. *(Booleans alone since 2026-12-28.)*
+> short. *(Booleans alone since 2026-12-28, elements since 2026-12-30.)*
 
 ### Loops
 
@@ -1003,16 +1004,25 @@ answer with no message:**
 
 ## Arrays
 
-Create an array with `dim@` (numbers), `sdim@` (strings) or `pdim@` (handles); it
-returns a handle. **Indices are 1-based.** Read and write elements with bracket
-sugar `a@[i]`, and query bounds with `lbound` / `ubound` / `ndims`. Arrays can be
-multi-dimensional (`dim@(rows, cols)`), and compound assignment works on elements
-(`a@[i] += 1`). **An element holds its array's kind**, by the rule an assignment
-uses: a `dim@` element takes what a plain name takes (a number or an int%), an
-`sdim@` element what a `$` name takes, a `pdim@` element what an `@` name takes.
-Anything else -- `a@[1] = "hi"` on a `dim@` array -- is refused with a type
-mismatch (`err()` 3, *cannot store string into numeric array*) and the element is
-unchanged.
+There is an array for each kind of value. Each of these makes one and returns a handle:
+
+| | holds | each element begins at | takes what this name takes |
+| --- | --- | --- | --- |
+| `dim@` | numbers | `0` | `x`: a number or an int%, kept as it is |
+| `idim@` | integers | `0` | `x%`: 2.6 is stored as 3 |
+| `sdim@` | strings | `""` | `x$` |
+| `bdim@` | booleans | `false` | `x?` |
+| `pdim@` | handles: records, other arrays, anything with `@` | the handle 0 | `x@` |
+
+**Indices are 1-based.** Read and write elements with bracket sugar `a@[i]`, and query
+bounds with `lbound` / `ubound` / `ndims`. An array has one, two or three dimensions
+(`dim@(rows, cols)`, `sdim@(3, 3, 3)`), whatever it holds, and compound assignment works on
+elements (`a@[i] += 1`). *(`idim@`, `bdim@`, and more than one dimension for strings and
+handles, since 2026-12-30.)*
+
+**An element holds its array's kind.** Anything else -- `a@[1] = "hi"` on a `dim@` array --
+is refused with a type mismatch (`err()` 3, *cannot store string into numeric array*) and
+the element is unchanged. A number too large for an int% is refused by an `idim@` array.
 
 ```basic
 a@ = dim@(5)
@@ -1039,8 +1049,40 @@ grid[2,3] = 99
 Ada and Alan
 ```
 
-**An array of one dimension can grow and shrink.** `dim@()`, `sdim@()` and `pdim@()`
-start empty; `arr_push@`, `arr_insert@`, `arr_remove@`, `arr_removeitem@`, `arr_pop` and
+**An element of a `bdim@` array is a condition**, as a boolean variable is, and
+`arr_fill@(a@, v)` puts one value in every element:
+
+```basic
+board@ = arr_fill@(sdim@(3, 3), "-")
+board@[2, 2] = "X"
+taken@ = bdim@(3, 3)
+taken@[2, 2] = true
+for r = 1 to 3
+  for c = 1 to 3
+    print board@[r, c]
+  next
+  println ""
+next
+if taken@[2, 2] then println "the middle is taken"
+if not taken@[1, 1] then println "a corner is free"
+```
+
+```
+---
+-X-
+---
+the middle is taken
+a corner is free
+```
+
+The compiler cannot know what `a@` will hold, so `if a@[1] then` on an array of another
+kind is found while the program runs: *condition is not a boolean, got number* (`err()` 3).
+
+**`dim@` or `idim@`?** A `dim@` array keeps an int% exact too. `idim@` is for when a
+fraction would be a mistake, or must be rounded: a count, a score, an identifier.
+
+**An array of one dimension can grow and shrink.** `dim@()`, `idim@()`, `sdim@()`, `bdim@()`
+and `pdim@()` start empty; `arr_push@`, `arr_insert@`, `arr_remove@`, `arr_removeitem@`, `arr_pop` and
 `arr_clear@` do the rest ([docs/libraries/array.md](libraries/array.md#grow-and-shrink)).
 `ubound(a@, 1)` is the count, 0 when empty. *(Since 2026-12-28.)*
 
@@ -1811,7 +1853,7 @@ the full catalog of every function is in
 |------|--------------|-------------|
 | Strings | case, slicing, search, replace, radix, words | `ucase$` `mid$` `instr` `replacestr$` `hex$` |
 | Numbers | rounding, roots, logs, trig, random | `abs` `sqr` `round` `sin` `rnd` |
-| Arrays | create, index, grow, bounds, multi-dim | `dim@` `sdim@` `arr_push@` `ubound` `narr_get` |
+| Arrays | create, index, grow, fill, bounds, multi-dim | `dim@` `idim@` `sdim@` `bdim@` `pdim@` `arr_push@` `ubound` |
 | Records | copy, free, name of the type | `record_copy@` `record_free` `record_type$` |
 | Dictionaries | string-keyed maps of any kind | `dict@` `dict_set@` `dict_typeof` |
 | String lists | growable text lists | `strings@` `strings_add` `strings_text$` |
@@ -1847,6 +1889,8 @@ the full catalog of every function is in
 n   = 3.14        ' number (Double)      i% = 7      ' integer
 s$  = "text"      ' string               b? = 1 < 2  ' boolean (true/false)
 h@  = dim@(3)     ' handle (array/dict/file/json/…)
+dim@ idim@ sdim@ bdim@ pdim@             ' an array of numbers, int%, strings, bool?, handles
+                                         '   () to grow, or 1 to 3 sizes: bdim@(8, 8)
 const PI = 3.14159, NAME$ = "Ana"        ' one literal each; once, above its use
 swap a, b                                ' exchange; all-or-nothing
 
@@ -1896,7 +1940,7 @@ include "lib.bas"      ' top level; relative to this file; once per file
 ## Tips & common mistakes
 
 - **A number is not a condition.** `if x then` is rejected. Use a comparison,
-  `if x = 1 then`, or a boolean, `if ok? then`.
+  `if x = 1 then`, or a boolean, `if ok? then`. An element of an array of booleans is one too.
 - **Backslashes in string literals are escapes.** `"C:\temp"` is wrong (`\t` is a
   tab); write `"C:\\temp"` or `"C:/temp"`. This bites file paths most often.
 - **`/` vs `\`.** `/` always gives a float (`10 / 4` → `2.5`); use `\` for integer

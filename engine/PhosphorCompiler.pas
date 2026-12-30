@@ -28,7 +28,7 @@ interface
 
 uses
   SysUtils, PhosphorErrors, PhosphorValue, PhosphorOpcodes, PhosphorLexer, PhosphorNameIndex,
-  PhosphorRecords, PhosphorForEach;
+  PhosphorRecords, PhosphorForEach, PhosphorArrayLib;
 
 type
   { WHERE A STATEMENT'S HIDDEN TEMPORARY LIVES, and it is not a property of the
@@ -1861,8 +1861,9 @@ begin
               Fail('[] indexing needs a handle (@) or string ($) variable', t.Line);
               Exit;
             end;
-            FBool := False;
-            // An element's kind is the array's, so only running it can tell.
+            // An element's kind is the array's, so only running it can tell: it may be a
+            // condition, and opJumpIfFalse refuses one that is not a boolean.
+            FBool := VarTypeOf(t.StrVal) = vtHandle;
             if FLex.Cur().Kind = tkDot then ParseFields(vtAny, t.Line);
           end
           else if FLex.Cur().Kind = tkDot then
@@ -1933,6 +1934,7 @@ begin
       n := ParseIndices(ALine);
       FProg.Emit(opCall, FProg.Consts.Add(ValStr('arr_get')), 1 + n, ALine);
       AType := vtAny;
+      FBool := True;                       // see the element in ParsePrimary
     end
     else if AType = vtString then
     begin
@@ -3747,14 +3749,14 @@ end;
   does (coerced, or refused with the same code). The real store then copies a
   value already of that type, which cannot fail.
 
-  AN ELEMENT target is written next, before any scalar, and cannot fail once
-  the scalars passed: the reads checked the handle and the indices, the writes
-  reuse those same values, and the element-kind rule is the scalar rule with no
-  int% kind in it -- an element kind takes the other side's value exactly when
-  the other side takes the element's (numeric with number or int%, string with
-  string, pointer with handle). So when both targets are elements and the first
-  write is refused, the second would have been too, and nothing was written.
-  The scalar writes come last.
+  AN ARRAY ELEMENT is written first: its kind is its array's, so it is the one
+  store nobody has tried yet, and when it is refused nothing was written. The
+  fields and the variables follow, already tried.
+
+  TWO ARRAY ELEMENTS go in one call, ArraySwap, which tries both. They were two
+  calls while a kind that takes the other's value was always taken by it; an
+  integer array (2026-12-30) takes 2 from a numeric array that holds 1e300 and
+  gives it something that it cannot take back.
 
   NO CHECK WHERE THE SUFFIXES ALREADY DECIDE IT (NeedsSwapCheck): a scalar
   receiving another scalar of its own type, or a plain name receiving an int%,
@@ -3777,7 +3779,7 @@ var tt, tf: TVarType;
 begin
   tt := TargetType(ATo);
   tf := TargetType(AFrom);
-  if tt = vtAny then Exit(False);     // see above: an element write cannot fail last
+  if tt = vtAny then Exit(False);     // see above: an element is written first
   if tf = vtAny then Exit(True);      // an element's kind is known only at run time
   Result := not ((tt = tf) or ((tt = vtNumber) and (tf = vtInt)));
 end;
@@ -3800,7 +3802,7 @@ begin
 end;
 
 procedure TPhosphorCompiler.ParseSwap;
-var m1, m2, mEnd: Integer; t1, t2, c1, c2: THiddenSlot; a1, a2: TSwapTarget;
+var m1, m2, mEnd, i: Integer; t1, t2, c1, c2: THiddenSlot; a1, a2: TSwapTarget;
 begin
   FLex.Advance();   // 'swap'
   m1 := FLex.Mark();
@@ -3820,6 +3822,15 @@ begin
   EmitStoreHidden(t1, a1.Line);
   EmitReadTarget(m2, a2);  if FFailed then Exit;
   EmitStoreHidden(t2, a2.Line);
+  if (TargetType(a1) = vtAny) and (TargetType(a2) = vtAny) then
+  begin
+    for i := 0 to High(a1.Slots) do EmitLoadHidden(a1.Slots[i], a1.Line);
+    for i := 0 to High(a2.Slots) do EmitLoadHidden(a2.Slots[i], a2.Line);
+    FProg.Emit(opCall, FProg.Consts.Add(ValStr(ArraySwap)), Length(a1.Slots) + Length(a2.Slots), a1.Line);
+    FProg.Emit(opPop, 0, 0, a1.Line);
+    FLex.Reset(mEnd);
+    Exit;
+  end;
   // Check each scalar's store into a temporary of its own type, before any write.
   c1 := t2;
   c2 := t1;
@@ -3835,7 +3846,14 @@ begin
     EmitLoadHidden(t1, a2.Line);
     EmitStoreHidden(c2, a2.Line);
   end;
-  // The elements, then the scalars.
+  // An array's element, then what is left, fields before variables.
+  if TargetType(a2) = vtAny then
+  begin
+    EmitWriteTarget(a2, c2);
+    EmitWriteTarget(a1, c1);
+    FLex.Reset(mEnd);
+    Exit;
+  end;
   if a1.IsElem then begin EmitWriteTarget(a1, c1); if FFailed then Exit; end;
   if a2.IsElem then begin EmitWriteTarget(a2, c2); if FFailed then Exit; end;
   if not a1.IsElem then begin EmitWriteTarget(a1, c1); if FFailed then Exit; end;

@@ -3817,7 +3817,7 @@ begin
         begin
           v := Pop();
           if v.Kind <> vkBool then
-            if Fault(MakeError(peTypeMismatch, 'condition is not a boolean')) then Continue else Exit(False);
+            if Fault(MakeError(peTypeMismatch, 'condition is not a boolean, got ' + KindName(v.Kind))) then Continue else Exit(False);
           if not v.Bl then
           begin
             pc := ins.A;

@@ -237,10 +237,11 @@ Thin wrappers over FPC's `Math`. Every argument is the numeric family; `sqr` is
 | `isnan(n) → num` | 1 if `n` is NaN |
 | `isinfinite(n) → num` | 1 if `n` is infinite |
 
-## Array — N-dimensional arrays (28 names / 53 registry entries)
+## Array — N-dimensional arrays (37 names / 97 registry entries)
 
-Arrays are handle objects, 1-based, up to 3 dimensions in the bracket sugar today.
-Three element kinds: numeric (`dim@`), string (`sdim@`), handle/pointer (`pdim@`).
+Arrays are handle objects, 1-based, of one to three dimensions.
+Five element kinds: numeric (`dim@`), integer (`idim@`), string (`sdim@`), boolean (`bdim@`),
+handle/pointer (`pdim@`).
 Element get/set is kind-agnostic — the array knows its own kind. Out-of-bounds and
 fabricated handles are returned as errors.
 
@@ -249,14 +250,17 @@ fabricated handles are returned as errors.
 | function | description |
 | --- | --- |
 | `dim@([n [, n [, n]]]) → handle` | a numeric array with the given dimension sizes; `dim@()` is empty, to grow |
-| `sdim@([n]) → handle` | a string array |
-| `pdim@([n]) → handle` | a handle/pointer array |
+| `idim@([n [, n [, n]]]) → handle` | the same, of int% |
+| `sdim@([n [, n [, n]]]) → handle` | the same, of strings |
+| `bdim@([n [, n [, n]]]) → handle` | the same, of booleans |
+| `pdim@([n [, n [, n]]]) → handle` | the same, of handles |
+| `arr_fill@(a@, v) → handle` | put `v` in every element, whatever the dimensions; answers the array |
 | `ndims(a@) → num` | number of dimensions |
 | `lbound(a@, dim) → num` | lower bound of a dimension — always 1 |
 | `ubound(a@, dim) → num` | upper bound (size) of a dimension |
 | `arraysize(a@) → num` | total element count |
-| `arraytype(a@) → num` | element-kind code: 0 numeric, 1 string, 2 pointer |
-| `arraytypename$(a@) → str` | `"numeric"`, `"string"`, or `"pointer"` |
+| `arraytype(a@) → num` | element-kind code: 0 numeric, 1 string, 2 pointer, 3 integer, 4 boolean |
+| `arraytypename$(a@) → str` | `"numeric"`, `"string"`, `"pointer"`, `"integer"` or `"boolean"` |
 | `arr_free(a@) → num` | free the array handle (1 on success) |
 
 **Grow and shrink** (arrays of one dimension)
@@ -270,6 +274,8 @@ fabricated handles are returned as errors.
 | `arr_pop(a@) → num` | take out the last element of a numeric array and answer it |
 | `arr_pop$(a@) → str` | the same, of a string array |
 | `arr_pop@(a@) → handle` | the same, of a handle array |
+| `arr_pop%(a@) → int` | the same, of an integer array |
+| `arr_pop?(a@) → bool` | the same, of a boolean array |
 | `arr_clear@(a@) → handle` | take everything out |
 
 **Typed get/set** (all 1-based; each is one impl under a typed name)
@@ -278,14 +284,18 @@ fabricated handles are returned as errors.
 | --- | --- |
 | `narr_set@(a@, i.., value) → handle` | set a numeric element (1–3 indices); answers **the array**, so it chains |
 | `narr_get(a@, i..) → num` | read a numeric element (1–3 indices) |
-| `sarr_set@(a@, i, value$) → handle` | set a string element; answers **the array** |
-| `sarr_get$(a@, i) → str` | read a string element |
-| `parr_set@(a@, i, value@) → handle` | set a handle element; answers **the array**, not the handle stored |
-| `parr_get@(a@, i) → handle` | read a handle element |
+| `iarr_set@(a@, i.., value%) → handle` | the same, of an integer array |
+| `iarr_get%(a@, i..) → int` | read an integer element |
+| `sarr_set@(a@, i.., value$) → handle` | set a string element; answers **the array** |
+| `sarr_get$(a@, i..) → str` | read a string element |
+| `barr_set@(a@, i.., value?) → handle` | set a boolean element; answers **the array** |
+| `barr_get?(a@, i..) → bool` | read a boolean element |
+| `parr_set@(a@, i.., value@) → handle` | set a handle element; answers **the array**, not the handle stored |
+| `parr_get@(a@, i..) → handle` | read a handle element |
 
 **Bracket sugar** — the `a@[i, ...]` and `a@[i] = v` syntax compiles to these
 variadic get/set forms (`arr_get` with 1–3 indices; `arr_set@` with 1–3 indices ×
-numeric/string/handle value). Both read the array's own kind.
+numeric/string/handle/boolean value). Both read the array's own kind.
 
 | function | description |
 | --- | --- |

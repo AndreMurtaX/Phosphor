@@ -38,11 +38,10 @@ block (an `if`, a loop, a `function`, a `sub`, a `type`) waits for its terminato
 before running — as does an open `(` or `[`, and a **multi-line JSON literal**. The prompt changes to
 `     ...>` while something is open, and two shapes of that are worth knowing:
 
-- A newline is allowed wherever the literal allows one — before a key, before a
-  value, after a comma, before the closing bracket — but **not between a key and
-  its colon**. `{` then `"k"` on the next line is refused (*expected ':'*) rather
-  than continued, because the colon is the only thing that can follow a key and
-  the line break arrives before it.
+- A line of a literal may end after a bracket, a brace, a comma, a key, a `:` or a
+  whole value, and the prompt waits for the rest: `a@ = {`, then `"k"`, then `: 1}`
+  is one statement. *(A line could not end between a key and its `:` until
+  2026-12-30.)*
 - **An open literal absorbs the line that finally breaks it.** Almost any token
   can start an element, so the prompt keeps waiting until something can only be
   wrong: `a@ = [` then `next` then `println "hi"` reports *'[' on line 1 without a

@@ -3861,6 +3861,9 @@ begin
   CheckDiag('a json object that stops after a key and colon names its opener',
             'a = 1' + LF + 'big@ = {' + LF + '  "n":' + LF,
             2, '''{'' on line 2 without a matching ''}''', True);
+  CheckDiag('and one that stops after the key, so that the prompt asks for more',
+            'a = 1' + LF + 'big@ = {' + LF + '  "n"' + LF,
+            2, '''{'' on line 2 without a matching ''}''', True);
 
   { The three checks INSIDE the literal keep their own wording, because none of
     them can see the end of input any more and each is still right about the real

@@ -107,3 +107,23 @@ assert_eq(json_gets$(first@, "name"), "Alice", "the first user's name")
 assert_eq(json_getn(first@, "score"), 100, "and the first user's score")
 second@ = json_item@(list@, 2)
 assert_eq(json_getn(second@, "score"), 85, "the second user's score")
+
+test_case("jsonlit/in a { } a line may end anywhere but inside a value")
+apart@ = {
+  "k"
+  : 1,
+  "m"
+
+  :
+  [
+    1
+    ,
+    2
+  ]
+  ,
+  "n"
+  : null
+}
+assert_eq(json_getn(apart@, "k"), 1, "between a key and its colon")
+assert_eq(json_len(json_get@(apart@, "m")), 2, "a blank line there, and around a comma")
+assert_eq(json_count(apart@), 3, "and before the colon of a null")

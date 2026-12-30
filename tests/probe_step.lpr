@@ -587,6 +587,22 @@ begin
     eng.Free;
     d.Free;
   end;
+  { Once for each VALUE on the line, as docs/debugging.md says: `x` has none. }
+  eng := TPhosphorEngine.Create();
+  d := NewDrive(eng, [daRun]);
+  try
+    eng.ArmDebug([2], False);
+    rc := eng.Run('function two()'            + #10 +
+                  'local d = 4, x, e = 5'     + #10 +
+                  '  return d + e'            + #10 +
+                  'end function'              + #10 +
+                  'println two()'             + #10);
+    CheckInt(rc, 0, 'a local line with two values runs to the end');
+    CheckStr(d.Trace, Want('B2@1 B2@1'), 'and is stopped on for each value, in one call');
+  finally
+    eng.Free;
+    d.Free;
+  end;
 end;
 
 { STEP OVER, the same fixture, the same stop-at-entry.

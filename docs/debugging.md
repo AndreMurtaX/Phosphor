@@ -192,8 +192,8 @@ its way down, and never when the routine is called, even when default values are
 there. That stop is of no use, so an editor is told that its breakpoint there is not installed.
 (A line that has a statement of the body too, `sub hi() : println "hi" : end sub`, is stopped on
 for that statement, in the terminal and in an editor.) A `local n = …` on a line of its own below
-the `sub` line is a line like any other: the debugger stops on it once a call, before the value
-is stored. A `const` of the program is a place to stop, although nothing happens there; a `const`
+the `sub` line is a line like any other: the debugger stops on it in each call, before the value
+is stored, and once for each value when the line has several, as in `local a = 1, b = 2`. A `const` of the program is a place to stop, although nothing happens there; a `const`
 in the header of a routine is not.
 
 **A `.pbc` being accepted.** Bytecode carries no source and no variable names, so

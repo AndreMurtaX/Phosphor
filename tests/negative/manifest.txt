@@ -122,3 +122,14 @@
 106_statement_after_a_value|expected a comma or the end of the line after the value of a local
 107_local_outside_a_routine|'local' belongs in the header of a function or a sub
 108_assign_a_routine_const|cannot assign to constant a
+109_sign_before_a_text|a sign goes before a number, and this is a text
+110_sign_before_a_text_in_a_header|a sign goes before a number, and this is a text
+111_default_out_of_range|parameter n%: 1E300 is out of range for an int% variable
+112_local_out_of_range|local n%: -1E300 is out of range for an int% variable
+113_const_out_of_range|constant N%: 1E300 is out of range for an int% variable
+114_statement_with_a_comma_after_a_value|expected a comma or the end of the line after the value of a local
+115_signed_default_of_the_wrong_kind|cannot store int into string parameter s$
+116_sub_with_a_default_as_a_value|'s' is a sub and answers nothing
+117_const_list_ends_in_a_comma|expected the name of a constant
+118_local_without_a_name|expected a local variable name
+119_two_consts_with_nothing_between|const value must be a single number or string literal

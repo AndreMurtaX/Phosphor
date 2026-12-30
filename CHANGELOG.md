@@ -17,7 +17,12 @@ How to try what is new, by hand: [docs/try-it.md](docs/try-it.md). To write a ga
   without a word: a second `const` for the same name, a name used above its `const`, a routine's
   constant read outside it, and a `const` after a routine's first statement. A name twice in one
   header (`f(a, a)`, or a local called as a parameter) is refused too. A global given a value above
-  a routine with a `const` of the same name, and read below it, answers its own value now.
+  a routine with a `const` of the same name, and read below it, answers its own value now, and two
+  constants of one name in two different places each have their own value, where the first was used in
+  both. A sign before a text (`const A$ = -"x"`) was ignored and is refused.
+- **A line may end between a key and its `:`** in a `{ }` JSON literal, as it already could everywhere
+  else around a key or a value. **`compile --check`** says a wrong count of arguments apart from a name
+  that another host may have.
 - **Five more games to play and to read**: `examples/jewels.bas`, a puzzle;
   `examples/garden.bas`, a maze; `examples/factory.bas`, a platform game with two levels;
   `examples/swarm.bas`, a ship against waves read from a text; `examples/island.bas`, an

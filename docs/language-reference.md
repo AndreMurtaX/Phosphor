@@ -614,11 +614,12 @@ Hi, Ana!
   not at all when the argument is given. `function stamp$(at$ = time$())` has the time
   of the call, not the time the program began.
 - **It may use the parameters before it**, the constants of the routine's
-  [header](#the-header-of-a-routine), and globals. It may not use itself or a parameter
-  after it: *'b' has no value yet here: values are given from left to right*.
+  [header](#the-header-of-a-routine), and globals. It may not use itself, a parameter after
+  it, or a `local` of the routine: *'b' has no value yet here: values are given from left to right*.
 - **It is stored as an assignment stores.** `n% = 2.5` gives 2. A literal that could
   never be stored is refused before the program runs: *cannot store int into string
-  parameter s$*.
+  parameter s$*, or, for `n% = 1e300`, *parameter n%: 1E300 is out of range for an int%
+  variable*. Any other value is judged at the call.
 
 ```basic
 function area(width, height = width)
@@ -664,8 +665,14 @@ end function
 line 5: 'f' on line 1 can be called with 1 argument already, and so could this one
 ```
 
+Two routines with one name, the same count and no default values are accepted too, and that is
+seldom what was meant: **the first one is always called**, and nothing is said of the second. At
+the [prompt](#your-first-program) this means that a routine typed again keeps its old body.
+
 A call with a count that nobody takes says which there are: *greet takes 1 to 3
-arguments, and was given 4*. As every call, it is checked when it is run and not when
+arguments, and was given 4*. When the library has a function of that name as well, the message
+is only the call that was not found, *no function max:%%%%%*, with a letter or a sign for the
+kind of each argument. As every call, it is checked when it is run and not when
 the program is compiled; `phosphor compile --check` reports it before that.
 
 ### LOCAL with a value
@@ -760,15 +767,15 @@ println price2(50); " "; price2(50, 2)
 
 The grammar, for tools that read Phosphor. Words in quotes are written as they are (in any
 mixture of capitals), `[ ]` is optional, `{ }` is repeated or absent, `|` is a choice. `eol`
-is the end of a line, with the comment before it, if any. Inside the parentheses, and inside
-any `( )` or `[ ]` of an expression, a line break is a space.
+is the end of a line, with the comment before it, if any.
 
 ```text
-routine    = ("function" | "sub") name "(" [ parameter { "," parameter } ] ")"
-             header body ("end function" | "endfunction" | "end sub" | "endsub")
-parameter  = name [ "=" expression ]          once one has a value, all after it do
+routine    = "function" name "(" [ parameters ] ")" header body ("end function" | "endfunction")
+           | "sub" name "(" [ parameters ] ")" header body ("end sub" | "endsub")
+parameters = parameter { "," parameter }      once one has a value, all after it do
+parameter  = name [ "=" expression ]
 
-header     = { gap | locals } { gap | consts }
+header     = { gap | locals } { gap | consts gap }
 gap        = ":" | eol
 locals     = "local" local { "," local }
 local      = name [ "=" expression ]
@@ -776,12 +783,22 @@ consts     = "const" constant { "," constant }
 constant   = name "=" [ "+" | "-" ] number  |  name "=" text
 ```
 
-`local` and `const` begin a declaration only when a name follows; `local = 3` is an assignment
-to a variable called `local`, and so the first statement of the body. After a `locals` whose
-last name has a value, and after every `consts`, comes a `gap`, a `const`, or nothing: a
-statement on the same line needs a `:` before it. A list does not continue on the next
-line after its comma; begin another `local` or `const` there. A label or a line number is no
-part of a header.
+- **What follows a value.** After a `locals` whose last name has a value comes a `gap` or a
+  `const`, and after a `consts` comes a `gap`. Anything else on the same line needs a `:` before
+  it, be it a statement, another `local`, or `end function`: `local a = 1 : return a`. After a
+  `locals` whose last name has no value, nothing is needed.
+- **A `name`** is a letter from `a` to `z` or a `_`, then any number of those and of digits, then
+  one suffix (`$`, `%`, `?`, `@`) or none. Capitals and small letters are the same. The name of a
+  `sub` takes no suffix. `mod` and `rem` cannot be names, and `eof`, `lof`, `loc` and `input$`
+  cannot be the name of a routine. Any other word can, but `true`, `false` and `not` are of no
+  use as one: where a value is wanted they mean what they always mean.
+- **`local` and `const` begin a declaration only when a name follows.** `local = 3` is an
+  assignment to a variable called `local`, and so the first statement of the body.
+- **A line break is a space** inside the parentheses, and inside any `( )` or `[ ]` of an
+  expression. Inside a `{ }` it may stand before and after a brace, a key, a `:`, a comma and a
+  whole value, but not in the middle of a value. Anywhere else it is an `eol`: a list does not
+  continue on the next line after its comma; begin another `local` or `const` there.
+- A label or a line number is no part of a header.
 
 ### SUB: a function that answers nothing
 
@@ -913,8 +930,15 @@ line at fault.
 | *cannot assign to constant MAX* | `=`, `+=`, `read`, `swap`, `input` or a `for` would change it. If it changes, it is a variable: take the word `const` away. |
 | *constant g needs a value: '=' and a number or a string literal* | `const g` on its own declares nothing. |
 | *const value must be a number or a string literal* | A name, `true`, or a call stands there. See the table above. |
-| *const value must be a single number or string literal, not an expression* | Something follows the value: a formula, or a statement that wants a `:` before it. |
+| *const value must be a single number or string literal, not an expression* | Something follows the value: a formula, or a statement or another `const` that wants a `:` before it. |
+| *const value: a sign goes before a number, and this is a text* | `const S$ = -"x"`. Take the sign away. |
 | *cannot store int into string constant S$* | The suffix of the name and the kind of the value disagree. |
+| *constant N%: 1E300 is out of range for an int% variable* | The number is too large for the suffix. |
+| *expected the name of a constant* | A comma, and no name after it. A list does not go on in the next line: begin another `const` there. |
+
+A number that no variable can hold, `1e999`, is refused in a `const` as in any other line: *the
+number 1e999 is out of range*. When the other line that a message speaks of is in another file,
+it says which: *line 2 of lib.bas*, or *line 2 of the main program*.
 
 Two of them, whole:
 
@@ -957,13 +981,19 @@ earlier entry may still be declared; one that is a constant already may not be d
 ### What changed on 2026-12-30
 
 Before that date a `const` was accepted anywhere, and three things went wrong without a word: a
-second one for the same name was ignored, one inside a routine was known to the whole program
-from there on, and a name read above its `const` was 0. Now the first and the last are errors, and
-the middle one is a routine's own.
+second one for the same name was ignored, wherever it stood; one inside a routine was known to
+the whole program from there on; and a name read above its `const` was 0. Now a constant in a
+header is that routine's own, and a second one in the same place, or a name read above its
+`const`, is an error. So is a sign before a text, which was ignored.
 
-A program that runs into one of these errors had the fault already. **One case changes its answer
-with no message**: a global variable `K` that is given a value above a routine with a `const K`,
-and read below it. It answered the constant, and answers the variable now.
+A program that runs into one of these errors had the fault already. **Two cases change their
+answer with no message:**
+
+- **A second `const` that was ignored is obeyed now**, when it stands in another place: `const K
+  = 1` in the header of one routine and `const K = 2` in the header of another, or one in the
+  program and one in a routine. The first value was used in both places; now each has its own.
+- **A global variable `K` that is given a value above a routine with a `const K`**, and read
+  below it. It answered the constant, and answers the variable now.
 
 ---
 

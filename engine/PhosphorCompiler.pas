@@ -86,7 +86,8 @@ type
 
   TRoutineConst = record
     Name, Spelled, Routine: String;
-    Line: Integer;
+    Line, FirstFunc: Integer;          // FirstFunc: whose it is, as in TRoutineInfo
+    Val: TValue;
   end;
 
   { One side of a SWAP, as EmitReadTarget leaves it: a scalar's name; an @-array
@@ -142,6 +143,10 @@ type
     FReadySlots: Integer;
     FVarLines: array of Integer;      // where each global was first named
     FEntryLine: Integer;              // see EntryLine
+    FEntryFiles: Integer;             // how many files the earlier entries included
+    FWatchName: String;               // see WatchFrom
+    FWatchFunc: Integer;
+    FWatching: Boolean;
     // current-function scope (params + locals live in a frame, not the globals)
     FInFunction: Boolean;
     FInSub: Boolean;
@@ -202,7 +207,11 @@ type
     function AtStatementEnd: Boolean;
     function CurIsTerm(const ATerms: array of String): Boolean;
     function SpellingFor(const AName: String): String;
-    function VarIndex(const AName: String): Integer;
+    function VarIndex(const AName: String; ALine: Integer): Integer;
+    function OfThisEntry(ALine: Integer): Boolean;
+    procedure AddConst(const AName, ASpelled: String; ALine: Integer; const AVal: TValue);
+    procedure BeginWatch;
+    function WatchedLocal(const AName: String): Boolean;
     function NewHiddenVar(AType: TVarType): Integer;
     function NewHidden(AType: TVarType): THiddenSlot;         // see THiddenSlot
     procedure EmitStoreHidden(const ASlot: THiddenSlot; ALine: Integer);
@@ -300,6 +309,11 @@ type
     { For a REPL, whose source is every entry so far: the line the new one begins on. A
       name an earlier entry read as a variable may still be declared a constant. }
     property EntryLine: Integer read FEntryLine write FEntryLine;
+    { For a debugger, which compiles the source again with `AName = (expression)` as its
+      last line. From there on a name means what it means in the routine AFunc, an index
+      of UserFuncs: its constants are known, and a constant of the program that a parameter
+      or a local of it hides is not. -1, and '', for the program itself. }
+    procedure WatchFrom(const AName: String; AFunc: Integer);
     { Asked for the constructor of each TYPE; unset, a type may take any name. }
     property OnIsLibraryName: TPhosphorNameQuery read FOnIsLibraryName write FOnIsLibraryName;
     { The files included so far, on a failed compile too. }
@@ -640,7 +654,19 @@ begin
   Result := FLex.SpellingNear(AName);
 end;
 
-function TPhosphorCompiler.VarIndex(const AName: String): Integer;
+{ Does ALine belong to what is being compiled now, and not to an earlier entry of a REPL?
+  The line of an included file is a number above every line of the source (FileOfLine),
+  so it is asked which entry included that file. }
+function TPhosphorCompiler.OfThisEntry(ALine: Integer): Boolean;
+begin
+  if Length(FFiles) = 0 then Result := ALine >= FEntryLine
+  else if ALine < LinesPerFile then Result := ALine >= FEntryLine
+  else Result := ALine div LinesPerFile > FEntryFiles;
+end;
+
+{ ALine: where the name is written, which is not where the parser is when an assignment
+  comes to its target. }
+function TPhosphorCompiler.VarIndex(const AName: String; ALine: Integer): Integer;
 begin
   Result := FVarIdx.Find(AName);
   if Result >= 0 then Exit;
@@ -652,7 +678,7 @@ begin
     SetLength(FVarLines, (FVarCount + 1) * 2);
   end;
   FVarNames[FVarCount] := AName;
-  FVarLines[FVarCount] := FLex.Cur().Line;
+  FVarLines[FVarCount] := ALine;
   FVarSpellings[FVarCount] := SpellingFor(AName);
   FVarTypes[FVarCount] := VarTypeOf(AName);
   FVarIdx.Put(AName, FVarCount);
@@ -665,7 +691,7 @@ var name: String;
 begin
   name := TemporaryNamePrefix + IntToStr(FHidden);
   Inc(FHidden);
-  Result := VarIndex(name);
+  Result := VarIndex(name, 0);
   FVarTypes[Result] := AType;   // override the suffix-derived type
 end;
 
@@ -724,10 +750,22 @@ begin
   Result := FLocalIdx.Find(AName);
 end;
 
+{ Is it a parameter or a local where the watch stands? The expression is compiled outside
+  the routine, so there such a name looks like a global of the program. }
+function TPhosphorCompiler.WatchedLocal(const AName: String): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if FWatching and (FWatchFunc >= 0) then
+    for i := 0 to FProg.LocalCount(FWatchFunc) - 1 do
+      if FProg.LocalName(FWatchFunc, i) = AName then Exit(True);
+end;
+
 function TPhosphorCompiler.ConstIndex(const AName: String): Integer;
 var i: Integer;
 begin
   Result := -1;
+  if FWatching and WatchedLocal(AName) then Exit;
   // From the end: a routine's own constant hides the program's.
   for i := FConstCount - 1 downto 0 do
     if FConstNames[i] = AName then Exit(i);
@@ -757,7 +795,7 @@ begin
   if li >= FReadySlots then
     Fail('''' + FLex.Cur().Raw + ''' has no value yet here: values are given from left to right', ALine)
   else if li >= 0 then FProg.Emit(opLoadLocal, li, 0, ALine)
-  else FProg.Emit(opLoadVar, VarIndex(AName), 0, ALine);
+  else FProg.Emit(opLoadVar, VarIndex(AName, ALine), 0, ALine);
 end;
 
 procedure TPhosphorCompiler.EmitStoreVar(const AName: String; ALine: Integer);
@@ -783,7 +821,7 @@ begin
     Fail('cannot assign to constant ' + FConstSpelled[ConstIndex(AName)], ALine);
     Exit;
   end;
-  FProg.Emit(opStoreVar, VarIndex(AName), 0, ALine);
+  FProg.Emit(opStoreVar, VarIndex(AName, ALine), 0, ALine);
 end;
 
 function TPhosphorCompiler.CompoundOp(K: TTokenKind): TOpcode;
@@ -858,11 +896,50 @@ begin
   Result := IsKeyword('local') and (FLex.Peek().Kind = tkIdent);
 end;
 
+procedure TPhosphorCompiler.AddConst(const AName, ASpelled: String; ALine: Integer; const AVal: TValue);
+begin
+  if FConstCount = Length(FConstNames) then
+  begin
+    SetLength(FConstNames, (FConstCount + 1) * 2);
+    SetLength(FConstVals, (FConstCount + 1) * 2);
+    SetLength(FConstSpelled, (FConstCount + 1) * 2);
+    SetLength(FConstLines, (FConstCount + 1) * 2);
+  end;
+  FConstNames[FConstCount] := AName;
+  FConstVals[FConstCount] := AVal;
+  FConstSpelled[FConstCount] := ASpelled;
+  FConstLines[FConstCount] := ALine;
+  Inc(FConstCount);
+end;
+
+procedure TPhosphorCompiler.WatchFrom(const AName: String; AFunc: Integer);
+begin
+  FWatchName := LowerCase(AName);
+  FWatchFunc := AFunc;
+end;
+
+procedure TPhosphorCompiler.BeginWatch;
+var i, k: Integer;
+begin
+  FWatching := True;
+  if (FWatchFunc < 0) or (FWatchFunc >= FProg.UserFuncCount) then
+  begin
+    FWatchFunc := -1;
+    Exit;
+  end;
+  for i := 0 to High(FRoutines) do
+    if (FWatchFunc >= FRoutines[i].FirstFunc) and
+       (FWatchFunc <= FRoutines[i].FirstFunc + FRoutines[i].Most - FRoutines[i].Least) then
+      for k := 0 to High(FRoutineConsts) do
+        if FRoutineConsts[k].FirstFunc = FRoutines[i].FirstFunc then
+          AddConst(FRoutineConsts[k].Name, FRoutineConsts[k].Spelled, FRoutineConsts[k].Line, FRoutineConsts[k].Val);
+end;
+
 { CONST NAME = literal [, NAME = literal ...], for the program or for ARoutine. }
 procedure TPhosphorCompiler.ParseConsts(const ARoutine: String);
 var
   name: TToken;
-  neg: Boolean;
+  neg, signed: Boolean;
   val, fit: TValue;
   err: TPhosphorError;
   i: Integer;
@@ -878,9 +955,14 @@ begin
       Exit;
     end;
     FLex.Advance();
-    neg := False;
-    if FLex.Cur().Kind = tkMinus then begin neg := True; FLex.Advance(); end
-    else if FLex.Cur().Kind = tkPlus then FLex.Advance();
+    neg := FLex.Cur().Kind = tkMinus;
+    signed := neg or (FLex.Cur().Kind = tkPlus);
+    if signed then FLex.Advance();
+    if signed and (FLex.Cur().Kind = tkString) then     // the sign used to be dropped
+    begin
+      Fail('const value: a sign goes before a number, and this is a text', FLex.Cur().Line);
+      Exit;
+    end;
     case FLex.Cur().Kind of
       tkInt:    if neg then val := ValInt(-FLex.Cur().IntVal) else val := ValInt(FLex.Cur().IntVal);
       tkDouble: if neg then val := ValDouble(-FLex.Cur().DblVal) else val := ValDouble(FLex.Cur().DblVal);
@@ -919,14 +1001,14 @@ begin
       if i >= 0 then
       begin
         Fail('''' + name.Raw + ''' is already a constant, declared on line ' +
-             FProg.LineText(FConstLines[i]), name.Line);
+             FProg.LineSeenFrom(FConstLines[i], name.Line), name.Line);
         Exit;
       end;
       { A name read above its `const` was a variable up to there, holding 0. }
       i := FVarIdx.Find(name.StrVal);
-      if (i >= 0) and (FVarLines[i] >= FEntryLine) then
+      if (i >= 0) and OfThisEntry(FVarLines[i]) then
       begin
-        Fail('''' + name.Raw + ''' is used on line ' + FProg.LineText(FVarLines[i]) +
+        Fail('''' + name.Raw + ''' is used on line ' + FProg.LineSeenFrom(FVarLines[i], name.Line) +
              ', before this ''const'' declares it', name.Line);
         Exit;
       end;
@@ -944,19 +1026,10 @@ begin
       FRoutineConsts[High(FRoutineConsts)].Spelled := name.Raw;
       FRoutineConsts[High(FRoutineConsts)].Routine := ARoutine;
       FRoutineConsts[High(FRoutineConsts)].Line := name.Line;
+      FRoutineConsts[High(FRoutineConsts)].FirstFunc := FProg.UserFuncCount;   // it is added after its header
+      FRoutineConsts[High(FRoutineConsts)].Val := fit;
     end;
-    if FConstCount = Length(FConstNames) then
-    begin
-      SetLength(FConstNames, (FConstCount + 1) * 2);
-      SetLength(FConstVals, (FConstCount + 1) * 2);
-      SetLength(FConstSpelled, (FConstCount + 1) * 2);
-      SetLength(FConstLines, (FConstCount + 1) * 2);
-    end;
-    FConstNames[FConstCount] := name.StrVal;
-    FConstVals[FConstCount] := fit;
-    FConstSpelled[FConstCount] := name.Raw;
-    FConstLines[FConstCount] := name.Line;
-    Inc(FConstCount);
+    AddConst(name.StrVal, name.Raw, name.Line, fit);
   until FLex.Cur().Kind <> tkComma;
 end;
 
@@ -984,25 +1057,41 @@ procedure TPhosphorCompiler.DeclareHeader(const ARoutine: String; out AParams: I
     FLex.Advance();
   end;
 
-  { To the comma or whatever else ends the value. A line may end inside brackets. }
+  { To where ParseExpr will end. Outside brackets a value is operands with an operator
+    between them, so an operand right after an operand is no part of it: it is the `const`
+    that may follow, or a statement with no ':' before it, whose own commas would be read
+    as more locals. The other way round, `const` after an operator is a variable. }
   procedure SkipValue;
-  var depth: Integer;
+  var
+    depth: Integer;
+    k: TTokenKind;
+    ended, called, joins: Boolean;       // an operand has just ended; it is a name; `and`, `or`
   begin
     if FLex.Cur().Kind <> tkEQ then Exit;
     FLex.Advance();
     depth := 0;
+    ended := False;
+    called := False;
     while FLex.Cur().Kind <> tkEOF do
     begin
-      case FLex.Cur().Kind of
-        tkLParen, tkLBracket, tkLBrace: Inc(depth);
-        tkRParen, tkRBracket, tkRBrace:
-          begin
-            if depth = 0 then Exit;
-            Dec(depth);
-          end;
-      else
-        if depth = 0 then
-          if (FLex.Cur().Kind in [tkComma, tkEOL, tkColon]) or ConstAhead() then Exit;
+      k := FLex.Cur().Kind;
+      if depth = 0 then
+      begin
+        joins := IsKeyword('and') or IsKeyword('or');
+        if k in [tkComma, tkEOL, tkColon, tkRParen, tkRBracket, tkRBrace] then Exit;
+        if ended and (k in [tkInt, tkDouble, tkString, tkLBrace]) then Exit;
+        if ended and (k = tkIdent) and not joins then Exit;
+        if ended and (k = tkLParen) and not called then Exit;
+        called := k = tkIdent;
+        ended := (k in [tkInt, tkDouble, tkString]) or
+                 (called and not (ended and joins) and not IsKeyword('not'));
+      end;
+      if k in [tkLParen, tkLBracket, tkLBrace] then Inc(depth)
+      else if k in [tkRParen, tkRBracket, tkRBrace] then
+      begin
+        Dec(depth);
+        ended := True;
+        called := False;
       end;
       FLex.Advance();
     end;
@@ -1062,11 +1151,13 @@ var
       Fail('expected end of line', FLex.Cur().Line);
   end;
 
-  { `= value` for a slot of the header, stored as an assignment stores it. }
+  { `= value` for a slot of the header, stored as an assignment stores it. The 2 at the
+    store tells the machine that it is a parameter's, for its message. }
   procedure ParseValue(ASlot: Integer; const AWhat: String);
   var
     line, bound, first, last: Integer;
     v, fit: TValue;
+    err: TPhosphorError;
     onHeader: Boolean;
   begin
     line := FLex.Cur().Line;
@@ -1085,14 +1176,24 @@ var
        ((last - bound = 1) or (FProg.Instr(last).Op = opNeg)) then
     begin
       v := FProg.Consts.Get(FProg.Instr(bound + 1).A);
-      if StoreCheck(FLocalTypes[ASlot], v, fit).Code = peTypeMismatch then
+      // With its sign: -9223372036854775808 fits an int% and 9223372036854775808 does not.
+      if last - bound = 2 then
+        case v.Kind of
+          vkInt:    v := ValInt(-v.Int);
+          vkDouble: v := ValDouble(-v.Num);
+        end;
+      err := StoreCheck(FLocalTypes[ASlot], v, fit);
+      if IsError(err) then
       begin
-        Fail('cannot store ' + KindName(v.Kind) + ' into ' + VarTypeName(FLocalTypes[ASlot]) +
-             ' ' + AWhat + ' ' + FLocalSpellings[ASlot], line);
+        if err.Code = peTypeMismatch then
+          Fail('cannot store ' + KindName(v.Kind) + ' into ' + VarTypeName(FLocalTypes[ASlot]) +
+               ' ' + AWhat + ' ' + FLocalSpellings[ASlot], line)
+        else
+          Fail(AWhat + ' ' + FLocalSpellings[ASlot] + ': ' + err.Message, line);
         Exit;
       end;
     end;
-    FProg.Emit(opStoreLocal, ASlot, 0, line);
+    FProg.Emit(opStoreLocal, ASlot, 2 * Ord(AWhat = 'parameter'), line);
     FProg.Patch(bound, FProg.Count);
     info.Values.DefFirst[ASlot] := first;
     info.Values.DefLast[ASlot] := FProg.Count - 1;
@@ -1101,9 +1202,8 @@ var
 
   { LOCAL name [= value], ... from the slot after the parameters. }
   procedure ParseLocals;
-  var valued: Boolean;
+  var valued: Boolean;                   // the last name has one
   begin
-    valued := False;
     repeat
       FLex.Advance();
       if FLex.Cur().Kind <> tkIdent then
@@ -1114,11 +1214,8 @@ var
       NeedSlot(FReadySlots);
       if FFailed then Exit;
       FLex.Advance();
-      if FLex.Cur().Kind = tkEQ then
-      begin
-        ParseValue(FReadySlots, 'local');
-        valued := True;
-      end;
+      valued := FLex.Cur().Kind = tkEQ;
+      if valued then ParseValue(FReadySlots, 'local');
       Inc(FReadySlots);
     until FFailed or (FLex.Cur().Kind <> tkComma);
     { `local a, b x = 1` was always taken, a statement with no ':' before it. After a
@@ -1240,11 +1337,6 @@ begin
   if FFailed then Exit;
   if least < 0 then least := paramCount;
   starts[paramCount] := FProg.Count;
-  if IsKeyword('local') and not LocalAhead() then
-  begin
-    Fail('expected a local variable name', FLex.Peek().Line);
-    Exit;
-  end;
   sawConst := False;
   while not FFailed do
   begin
@@ -1265,6 +1357,9 @@ begin
       while not (FLex.Cur().Kind in [tkEOL, tkEOF, tkColon]) do FLex.Advance();
     end
     else if FLex.Cur().Kind in [tkEOL, tkColon] then FLex.Advance()
+    else if IsKeyword('local') and
+            not (FLex.Peek().Kind in [tkEQ, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkLParen]) then
+      Fail('expected a local variable name', FLex.Cur().Line)      // else a variable, or a function
     else Break;
   end;
   if FFailed then Exit;
@@ -1282,7 +1377,7 @@ begin
          (ufIdx <= FRoutines[i].FirstFunc + FRoutines[i].Most - FRoutines[i].Least) and
          ((least < paramCount) or (FRoutines[i].Least < FRoutines[i].Most)) then
       begin
-        Fail('''' + FRoutines[i].Spelled + ''' on line ' + FProg.LineText(FRoutines[i].Line) +
+        Fail('''' + FRoutines[i].Spelled + ''' on line ' + FProg.LineSeenFrom(FRoutines[i].Line, ln) +
              ' can be called with ' + CountOf(k) + ' already, and so could this one', ln);
         FErrAtEof := False;    // the header is whole, and no further line would mend it
         Exit;
@@ -2057,7 +2152,7 @@ begin
   i := FMakerIdx.Find(maker);
   if i >= 0 then
   begin
-    Fail('type ''' + spelled + ''' is already declared on line ' + FProg.LineText(FTypes[i].Line), ln);
+    Fail('type ''' + spelled + ''' is already declared on line ' + FProg.LineSeenFrom(FTypes[i].Line, ln), ln);
     Exit;
   end;
   fields := nil;
@@ -2325,6 +2420,7 @@ var
   read: array of Integer;             // the first line that reads it, 0 for none
   written: array of Boolean;
   ins: TInstr;
+
 begin
   if Length(FRoutineConsts) = 0 then Exit;
   read := nil; written := nil;
@@ -2335,12 +2431,12 @@ begin
   begin
     ins := FProg.Instr(i);
     if ins.Op = opStoreVar then written[ins.A] := True
-    else if (ins.Op = opLoadVar) and (read[ins.A] = 0) and (ins.Line >= FEntryLine) then read[ins.A] := ins.Line;
+    else if (ins.Op = opLoadVar) and (read[ins.A] = 0) and OfThisEntry(ins.Line) then read[ins.A] := ins.Line;
   end;
   for i := 0 to High(FRoutineConsts) do
   begin
     g := FVarIdx.Find(FRoutineConsts[i].Name);
-    if (g < 0) or written[g] or (read[g] = 0) then Continue;
+    if (g < 0) or written[g] or (read[g] = 0) or WatchedLocal(FRoutineConsts[i].Name) then Continue;
     Fail('''' + FRoutineConsts[i].Spelled + ''' is a constant of ''' + FRoutineConsts[i].Routine +
          ''', and is not known outside it', read[g]);
     Exit;
@@ -2436,6 +2532,7 @@ begin
         begin Fail('a JSON object key must be a string', FLex.Cur().Line); Exit; end;
         key := FLex.Cur().StrVal;
         FLex.Advance();
+        if not SkipEolsOk() then Exit;
         Expect(tkColon, ''':''');
         if FFailed then Exit;
         if not SkipEolsOk() then Exit;
@@ -3915,6 +4012,7 @@ begin
     SetLength(FFileKeys, Length(FFiles));
     FFileKeys[High(FFileKeys)] := key;
     FProg.IncludeFiles := Copy(FFiles);
+    if not OfThisEntry(ln) then FEntryFiles := Length(FFiles);
     if not sub.Ok() then
       Fail(sub.ErrorMessage, Length(FFiles) * LinesPerFile + sub.ErrorLine)
     else
@@ -4382,12 +4480,12 @@ begin
       else
       begin
         // let <var>[, <var>...] -- declare only; the VM default-initializes them
-        VarIndex(t.StrVal);
+        VarIndex(t.StrVal, t.Line);
         while (not FFailed) and (FLex.Cur().Kind = tkComma) do
         begin
           FLex.Advance();
           if FLex.Cur().Kind <> tkIdent then begin Fail('expected a variable name', FLex.Cur().Line); Exit; end;
-          VarIndex(FLex.Cur().StrVal);
+          VarIndex(FLex.Cur().StrVal, FLex.Cur().Line);
           FLex.Advance();
         end;
         // `let a, b` declares names only; a value at the end (`let a, b = 5`) is
@@ -4642,6 +4740,7 @@ begin
   FInFunction := False; FInSub := False; FLocalCount := 0; FRetType := vtNumber;
   FConstCount := 0; FConstGlobal := 0; FReadySlots := MaxInt;
   FRoutineConsts := nil; FRoutines := nil;
+  FEntryFiles := 0; FWatching := False;
   FFiles := nil; FFileKeys := nil;
   FTypes := nil; FFieldLine := nil;
   // Created on the first Compile and cleared on every one: a reused compiler
@@ -4754,6 +4853,7 @@ begin
         ParseInclude();
         Continue;
       end;
+      if (FWatchName <> '') and (not FWatching) and IsKeyword(FWatchName) then BeginWatch();
       if TypeAhead() then ParseType()
       else
       ParseStatement();

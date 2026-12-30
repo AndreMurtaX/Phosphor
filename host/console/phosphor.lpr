@@ -1561,10 +1561,11 @@ begin
       if missing > 0 then
       begin
         Writeln(StdErr, 'phosphor: warning: ', missing,
-                ' function name(s) this host does not provide:');
+                ' function name(s) called that nothing here answers:');
         Write(StdErr, report);
-        Writeln(StdErr, '  Fine if the program is meant for a host that registers them.');
-        Writeln(StdErr, '  `phosphor pack` refuses them, because a packed program has');
+        Writeln(StdErr, '  A name is fine if the program is meant for a host that registers it;');
+        Writeln(StdErr, '  a count that a routine of the program does not take is a mistake.');
+        Writeln(StdErr, '  `phosphor pack` refuses both, because a packed program has');
         Writeln(StdErr, '  only the host packed with it.');
       end;
       { r1, 2026-10-08: A CALL WITH ITS PARENTHESES LEFT OFF, USED AS A VALUE.
@@ -2169,6 +2170,7 @@ type
     FBaseCount: Integer;
     FBaseVars: Integer;
     FBaseHidden: String;
+    FBaseProg: TProgram;
     FAction: TPhosphorDebugAction;
     FDisconnected: Boolean;
     FLaunched: Boolean;     // `launch` seen: the program may start
@@ -2231,7 +2233,7 @@ type
     procedure DoStackTrace(ASeq, ALine, ADepth: Integer);
     procedure DoVariables(ASeq, AFrameIx, ADepth: Integer);
     function EvaluateExpr(AFrameIx, ADepth: Integer; const AExpr: String;
-      ACompileOnly: Boolean; out AValue, AKind, AError: String): Boolean;
+      ACompileOnly: Boolean; ALine: Integer; out AValue, AKind, AError: String): Boolean;
     procedure DoEvaluate(ASeq, AFrameIx, ADepth: Integer; const AExpr: String);
     function Handle(ASig: TDbgSignal; const ARaw: String; ALine, ADepth: Integer): Boolean;
     procedure RefuseQueued(const AWhy: String; ADisconnectOk: Boolean);
@@ -2605,6 +2607,7 @@ begin
   end;
   FInbox.Free();
   FLock.Free();
+  FBaseProg.Free;
   inherited Destroy();
 end;
 
@@ -3084,7 +3087,7 @@ begin
   AWhy := '';
   cond := ConditionAt(ALine);
   if cond = '' then Exit(True);
-  if not EvaluateExpr(0, ADepth, cond, False, value, kind, err) then
+  if not EvaluateExpr(0, ADepth, cond, False, ALine, value, kind, err) then
   begin
     AWhy := Format('the condition %s could not be evaluated: %s', [cond, err]);
     Exit(True);
@@ -3385,9 +3388,9 @@ end;
      shadowing rule and not a second copy of it: the compiler resolved the name to
      the global's index because the appended line is at the top level, and
      overwriting that index with the local's value is what an inner binding means
-     (PhosphorCompiler.pas:513-519, which asks the inner binding first in both
-     directions). A `const` needs nothing at all: it never reaches runtime, and
-     compiling the whole source means the compiler still has it in scope.
+     (TPhosphorCompiler.EmitLoadVar asks the inner binding first). A `const` never
+     reaches runtime, and is the compiler's to know: the program's are in scope at the
+     end of the source, and TPhosphorCompiler.WatchFrom gives it those of the routine.
 
   5. RUN IT SOMEWHERE THAT CANNOT REACH THE PROGRAM. A VM created here, freed
      here, with no OnOutput, no OnInput, no OnBreakpoint and no OnDebug, and its
@@ -3490,7 +3493,7 @@ end;
   False with AError set, or True with AValue and AKind. AError is a sentence for a
   person, already the host's own wording, and never a code. }
 function TDebugProto.EvaluateExpr(AFrameIx, ADepth: Integer; const AExpr: String;
-  ACompileOnly: Boolean; out AValue, AKind, AError: String): Boolean;
+  ACompileOnly: Boolean; ALine: Integer; out AValue, AKind, AError: String): Boolean;
 var
   live, vm: TPhosphorVM;
   running, prog: TProgram;
@@ -3522,7 +3525,8 @@ begin
     over what the compile emitted, neither of which touches a VM.
 
     What it CANNOT answer then is whether a name is in scope, because scope is a
-    frame and there is no frame yet. That refusal arrives at the first stop on
+    frame and there is no frame yet. (A routine's constants it does know: ALine, where
+    the breakpoint is, says which routine. It is read only here.) That refusal arrives at the first stop on
     that line and nowhere earlier; see the loop below, which is skipped here for
     exactly that reason. Promising more would be promising a check this host
     cannot make. }
@@ -3587,14 +3591,28 @@ begin
     FBaseVars := prog.VarCount;
     FBaseHidden := DbgEvalHiddenName(prog);
     FBaseKnown := True;
-    prog.Free;
+    FBaseProg := prog;      // kept, to say which routine a line is in
   end;
   baseCount := FBaseCount;
   baseVars := FBaseVars;
   hidden := FBaseHidden;
 
+  { WHOSE NAMES. A `const` of the routine leaves nothing in the running program, and one of
+    the program is folded in where a local of the same name should be read: only the
+    compiler can tell, so it is told which routine the expression stands in. }
+  fn := -1;
+  nLocals := 0;
+  if vmFrame >= 0 then
+  begin
+    fn := live.DbgFrameFunc(vmFrame);
+    nLocals := live.DbgFrameLocalCount(vmFrame);
+  end
+  else if ACompileOnly then
+    fn := FBaseProg.FuncAtLine(ALine);
+
   prog := nil;
   comp := NewCompiler();
+  comp.WatchFrom(hidden, fn);
   try
     if not comp.Compile(FSource + hidden + ' = (' + expr + ')'#10, prog) then
     begin
@@ -3609,14 +3627,6 @@ begin
   end;
 
   try
-    fn := -1;
-    nLocals := 0;
-    if vmFrame >= 0 then
-    begin
-      fn := live.DbgFrameFunc(vmFrame);
-      nLocals := live.DbgFrameLocalCount(vmFrame);
-    end;
-
     { --- 2. THE GATE, over what was emitted ----------------------------------- }
     chunkStart := baseCount;
     stores := 0;
@@ -3773,7 +3783,7 @@ var
   o: TJSONObject;
   value, kind, err: String;
 begin
-  if not EvaluateExpr(AFrameIx, ADepth, AExpr, False, value, kind, err) then
+  if not EvaluateExpr(AFrameIx, ADepth, AExpr, False, 0, value, kind, err) then
   begin
     SendError(ASeq, err);
     Exit;
@@ -4186,7 +4196,7 @@ begin
             UNCONDITIONAL, because the alternative is a mark the user can see and
             the program never honours. }
           if cond <> '' then
-            if not EvaluateExpr(0, 0, cond, True, evVal, evKind, evErr) then
+            if not EvaluateExpr(0, 0, cond, True, Integer(v), evVal, evKind, evErr) then
             begin
               rej := TJSONObject.Create();
               rej.Add('line', Integer(v) - fileBase);
@@ -5527,11 +5537,12 @@ begin
     if missing > 0 then
     begin
       Writeln(StdErr, 'phosphor: ', AInPbc, ': ', missing,
-              ' function name(s) this binary cannot provide:');
+              ' function name(s) called that this binary cannot answer:');
       Write(StdErr, missingReport);
       Writeln(StdErr, '  A packed program has only the host packed with it. This .pbc');
       Writeln(StdErr, '  may still run under a host that registers them -- the test');
-      Writeln(StdErr, '  runners register the assertion library, for instance.');
+      Writeln(StdErr, '  runners register the assertion library, for instance. A count that a');
+      Writeln(StdErr, '  routine of the program does not take is a mistake everywhere.');
       Exit(1);
     end;
     if not LibrariesReady(GPackedNeeds) then Exit(1);
@@ -6716,7 +6727,8 @@ begin
       Writeln('              confined to the program''s directory, 10 s a request,');
       Writeln('              unless told otherwise. docs/libraries/web.md');
       Writeln('       phosphor compile [--check [--names <file>]] <in.bas> <out.pbc>');
-      Writeln('              --check warns about function names this host does not');
+      Writeln('              --check warns about calls with a count of arguments that');
+      Writeln('              nobody takes, about function names this host does not');
       Writeln('              have, and about one of no arguments written without');
       Writeln('              its parentheses where a value is wanted; it never');
       Writeln('              fails, because the file may be meant for a host that');

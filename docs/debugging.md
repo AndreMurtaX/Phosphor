@@ -185,10 +185,16 @@ variables. Values are rendered as `print` would render them.
 
 **Stopping on a line you did not ask for, or not stopping on one you did.** A line
 with no executable statement — a comment, a blank line, `end if` — has nowhere to
-stop, and a `--break` on it simply never fires. Neither has a `function` or `sub` line, even
-when default values are worked out there. A `local n = …` on a line of its own below it is a
-line like any other: the debugger stops on it once a call, before the value is stored. A
-`const` line does nothing when the program runs, and has nowhere to stop.
+stop, and a `--break` on it simply never fires.
+
+A `function` or `sub` line is stopped on **once**, when the program goes past the definition on
+its way down, and never when the routine is called, even when default values are worked out
+there. That stop is of no use, so an editor is told that its breakpoint there is not installed.
+(A line that has a statement of the body too, `sub hi() : println "hi" : end sub`, is stopped on
+for that statement, in the terminal and in an editor.) A `local n = …` on a line of its own below
+the `sub` line is a line like any other: the debugger stops on it once a call, before the value
+is stored. A `const` of the program is a place to stop, although nothing happens there; a `const`
+in the header of a routine is not.
 
 **A `.pbc` being accepted.** Bytecode carries no source and no variable names, so
 `phosphor debug x.pbc` is refused with that reason rather than run half-blind.
@@ -383,7 +389,10 @@ guarantee it, in five steps, and the guarantee is checkable rather than promised
    nothing to save and restore, which is not a smaller version of that problem but
    the absence of it: the alternative needed fifteen fields put back, a list that
    is a snapshot of what `ExecFrom` touches and has no test that is not a second
-   copy of itself.
+   copy of itself. A `const` is in no table of the running program, so the compiler is
+   told which routine the frame is in: a constant of its [header](language-reference.md#the-header-of-a-routine)
+   answers there and nowhere else, and a constant of the program that a parameter or a
+   `local` hides does not. A condition is read as the routine of its line would read it.
 5. **The handle registry is checked either side**, because it is the one piece of
    program state a fresh VM does not isolate — it is process-wide. If the count of
    live handles moved, no answer is sent.

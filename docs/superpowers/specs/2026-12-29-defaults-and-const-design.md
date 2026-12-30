@@ -37,7 +37,7 @@ section says so. A mistake that is silent.
    parameter, a later one, or a `local` of the routine is refused by the compiler; read as a global
    variable it would be 0 without a word.
 4. It is stored as an assignment stores: `a% = 2.5` holds 2. A literal that cannot be stored, as in
-   `s$ = 5`, is refused by the compiler; any other value, at the call.
+   `s$ = 5` or `n% = 1e300`, is refused by the compiler; any other value, at the call.
 5. `f(a)` and `f(a, b)` may still both exist. When one has defaults and both would answer the same
    count of arguments, the second is refused, with the line of the first.
 6. A routine of the program goes before one of a library with the same name and count, as today. With
@@ -66,7 +66,9 @@ end sub
 1. The header ends at the first statement. Empty lines and comments are not statements. After it,
    `local` and `const` are refused, with words that say where they belong.
 2. There may be several lines of each. All of `local` comes before all of `const`.
-3. A name is declared once in a header, whether as parameter, local or constant.
+3. A name is declared once in a header, whether as parameter, local or constant. `local` and `const`
+   begin a declaration only when a name follows, right after the `)` too: `function f(k) local = k`,
+   refused before, assigns to a variable called `local`.
 4. The constants hold in the whole header, above their line too, for the compiler knows their values:
    `local r = PI * 2` may stand above `const PI = 3.1415`. The parameters' default values may use them.
 
@@ -74,7 +76,8 @@ end sub
 
 `local` takes the same `= value`, for any of its names. The values are stored at each call, after the
 parameters, from left to right, and may use the parameters and the locals before them. Using itself or a
-later local is refused. A name without a value begins at 0, `""` or false, as today. It is not a
+later local is refused. When the last name of the line has a value, what follows it on that line is a
+`:` or a `const`. A name without a value begins at 0, `""` or false, as today. It is not a
 `STATIC`: nothing is kept from one call to the next.
 
 ## A call without end
@@ -91,8 +94,9 @@ cannot see (`callfunc`, or a ring that goes through a body) meets the limit of c
 ## A clearer message
 
 A call with the wrong count says `no function f:%` today. When the program has a routine of that
-name, it will say what it takes: `f takes 1 to 3 arguments, and was given 4`. The number that `err()`
-answers does not change.
+name, it will say what it takes: `f takes 1 to 3 arguments, and was given 4`. When the library has a
+function of that name too, the message stays as it was: the counts of the program's routine alone would
+be half of the truth. The number that `err()` answers does not change.
 
 ## CONST
 
@@ -133,16 +137,23 @@ a constant is replaced by its value before the program runs.
    alone, so a name printed before may still be declared.
 6. A name that is a constant of some routine, and outside is read and never given a value, is refused:
    `'K' is a constant of 'f', and is not known outside it`.
-7. The value stays one number or one text, and there must be one.
+7. The value stays one number or one text, and there must be one. A sign goes before a number only:
+   `const A$ = -"x"` was accepted without the sign, and is refused.
+8. A debugger sees what the line sees: `evaluate` and a condition know the constants of the routine where
+   the program stands, and a parameter or a local before a constant of the program that it hides.
 
 ### What changes for programs that exist
 
 Programs that the rules refuse declared a constant twice, got a value other than the one written, or used
 a routine's constant outside it. They stop at compile time, with the line. So does a header that
-declares one name twice, as `f(a, a)` or a local called as a parameter: the second was ignored. **One case changes its answer
-without a message:** a global variable `K` given a value *before* a routine whose header declares
+declares one name twice, as `f(a, a)` or a local called as a parameter: the second was ignored. **Two cases change their answer
+without a message.** A second `const` of the same name in another place, in another routine or in a routine
+under one of the program, was ignored and is obeyed. And a global variable `K` given a value *before* a routine whose header declares
 `const K`, and read after it. It answered the constant; it will answer the variable. No `.bas` file in this
 repository has a `const` inside a routine.
+
+One thing beside the header is accepted that was not: in a `{ }` literal a line may end between a key and
+its `:`, so that the rule about line breaks has no exception there.
 
 ## Documentation
 

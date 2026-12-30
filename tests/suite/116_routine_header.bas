@@ -214,6 +214,76 @@ sub names() local step, to
 end sub
 names()
 assert_eq(out$, "3456", "variables called local and const")
+' `local` straight after the ')' too: a name must follow it to make a declaration.
+function straight(k) local = k
+  return local + 1
+end function
+assert_eq(straight(3), 4, "a variable called local, in the first statement")
+function word(const) local x = const mod 4, B$ = "b"
+  return x
+end function
+assert_eq(word(7), 3, "a parameter called const, before an operator: 7 mod 4")
+function wordtoo?(const?, x? = const? and const?) local y? = x? or const?
+  return y?
+end function
+assert_true(wordtoo?(true), "`and` and `or` go on with the value")
+
+test_case("header/what may follow the value of a local")
+function f1() local a = 1, b local c = 5
+  return a + b + c
+end function
+assert_eq(f1(), 6, "the last name has none, so another `local` may")
+function f2() local a = 1, b return a + 7
+end function
+assert_eq(f2(), 8, "or a statement")
+sub f3() local i = 1 const K3 = 2
+  out$ = str$(i + K3)
+end sub
+f3()
+assert_eq(out$, "3", "a `const` always may")
+function f4(p@) local q = p@[1] + (p@[2]) * -p@[1], s$ = "a" + "b", t@ = {"k"
+  : 1, "m":
+  [2, 3]}
+const K4 = 4
+  return q + json_getn(t@, "k") + K4 + len(s$)
+end function
+p@ = dim@(2)
+p@[1] = 2 : p@[2] = 3
+assert_eq(f4(p@), 3, "2 + 3 * -2 is -4, then 1, 4 and 2")
+
+test_case("header/the smallest int% is a literal that fits")
+function least%(n% = -9223372036854775808) local m% = -9223372036854775808
+  if n% <> m% then return 0
+  return n% + 1
+end function
+assert_int(least%(), -9223372036854775807, "its digits without the sign would not fit")
+
+test_case("header/an error says whose value it is")
+function handled(a = [1, 2])
+  return 1
+end function
+m$ = ""
+on error goto trap
+x = handled()
+on error goto 0
+assert_eq(m$, "cannot store handle into number parameter a", "a parameter")
+function handled2() local a = [1, 2]
+  return 1
+end function
+on error goto trap
+x = handled2()
+on error goto 0
+assert_eq(m$, "cannot store handle into number local", "and a local")
+
+test_case("header/a name of the library, with a count that nobody takes")
+function max(a)
+  return a
+end function
+assert_eq(max(4) + max(1, 2), 6, "the program's by its count, the library's by its own")
+on error goto trap
+x = max(1, 2, 3, 4, 5)
+on error goto 0
+assert_eq(m$, "no function max:%%%%%", "so the counts of the program's alone would be half the truth")
 end
 
 trap:

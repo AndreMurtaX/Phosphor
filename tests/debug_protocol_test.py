@@ -2181,6 +2181,87 @@ check('spelling: and the program did its own work',
 w14.close()
 
 # ---------------------------------------------------------------------------
+# A CONSTANT OF A ROUTINE (2026-12-30) leaves nothing in the running program, and
+# one of the program must not answer for a local that hides it. In `reduced` RATE
+# is 0.05, Z is 2 and LEVEL is the local; in the program they are 0.1, 9 and 10.
+# In `other`, K is a local, although it is a constant of `reduced`.
+# ---------------------------------------------------------------------------
+OWN = ('const RATE = 0.1, LEVEL = 10\n'                  # 1
+       'z = 9\n'                                        # 2
+       'function reduced(price, n = 1) local level = 4\n'   # 3
+       'const RATE = 0.05, Z = 2, K = 7\n'              # 4
+       '  r = price * RATE\n'                           # 5
+       '  return other(r)\n'                            # 6
+       'end function\n'                                 # 7
+       'function other(k)\n'                            # 8
+       '  return k\n'                                   # 9
+       'end function\n'                                 # 10
+       'println reduced(200)\n'                         # 11
+       'end\n')                                         # 12
+w16 = Wire(OWN, 'own_const.bas')
+w16.init()
+
+
+def ask16(seq, **kw):
+    w16.send(seq=seq, **kw)
+    for _ in range(60):
+        m = w16.recv(timeout=15)
+        if m is None or m.get('seq') == seq:
+            return m
+    return None
+
+
+def stop16():
+    for _ in range(60):
+        m = w16.recv(timeout=15)
+        if m is None or m.get('event') in ('stopped', 'exited'):
+            return m
+    return None
+
+
+def ev16(seq, expr, frame=0):
+    a = ask16(seq, cmd='evaluate', frame=frame, expr=expr) or {}
+    return '%s:%s' % (a.get('kind'), a.get('result')) if a.get('ok') else 'error:%s' % a.get('error')
+
+
+r = ask16(10, cmd='setBreakpoints', path=w16.path, lines=[3, 5, 6, 9, 11],
+          conditions=['', 'RATE < 0.06 and K = 7', 'RATE > 0.06', 'k = 10', 'K = 7'])
+check('own const: a condition may use it, on a line of its routine only',
+      (r or {}).get('lines') == [5, 6, 9, 11] and [x.get('line') for x in (r or {}).get('rejected', [])] == [11],
+      str(r))
+check("  and outside it the refusal says whose it is",
+      "'K' is a constant of 'reduced', and is not known outside it" in str((r or {}).get('rejected')), str(r))
+ask16(11, cmd='launch', stopAtEntry=False)
+m = stop16()      # line 11, whose condition was refused, stops always
+check('own const: outside, first', (m or {}).get('line') == 11, str(m))
+check("  the program's constant", ev16(12, 'RATE') == 'number:0.1', ev16(13, 'RATE'))
+ask16(14, cmd='continue')
+m = stop16()
+check('own const: the condition that is true with it stops', (m or {}).get('line') == 5, str(m))
+for i, (expr, want) in enumerate((('RATE', 'number:0.05'), ('Z', 'int:2'), ('K + 1', 'int:8'), ('level', 'int:4'))):
+    g = ev16(20 + i, expr)
+    check('own const: %s in its routine is %s' % (expr, want), g == want, g)
+g = ev16(30, 'z', 1)
+check('own const: Z one frame out is the variable', g == 'int:9', g)
+ask16(31, cmd='continue')
+m = stop16()
+check('own const: the condition that is false with it does not stop on 6; a local called K stops on 9',
+      (m or {}).get('line') == 9, str(m))
+g = ev16(32, 'K')
+check("own const: and is the local, not the other routine's constant", g in ('int:10', 'number:10'), g)
+g = ev16(33, 'K', 1)
+check('own const: which one frame out is the constant', g == 'int:7', g)
+ask16(34, cmd='continue')
+stop16()
+try:
+    out16, _ = w16.proc.communicate(timeout=20)
+except subprocess.TimeoutExpired:
+    w16.proc.kill()
+    out16 = b''
+check('own const: and the program did its own work', out16.replace(b'\r\n', b'\n') == b'10\n', repr(out16[:60]))
+w16.close()
+
+# ---------------------------------------------------------------------------
 # n5 (2026-10-08): THE LAST THREE CLAUSES OF A LEDGER ITEM ABOUT THIS HOST.
 # Every expected value below is the spec's sentence, quoted beside it, and not a
 # run's output:

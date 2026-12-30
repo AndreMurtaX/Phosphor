@@ -733,6 +733,101 @@ begin
   end;
 end;
 
+type
+  { A few files by name, and what a session prints. }
+  TShelf = class
+    Said: String;
+    procedure Output(const AText: String);
+    function Load(const AFrom, AName: String; out AKey, AShown, AText, AWhy: String): Boolean;
+  end;
+
+procedure TShelf.Output(const AText: String);
+begin
+  Said := Said + AText;
+end;
+
+function TShelf.Load(const AFrom, AName: String; out AKey, AShown, AText, AWhy: String): Boolean;
+begin
+  AKey := AName; AShown := AName; AWhy := '';
+  Result := True;
+  if AName = 'const.bas' then AText := 'const A = 1' + #10
+  else if AName = 'q.bas' then AText := #10 + 'function q(a = 1)' + #10 + 'end function' + #10
+  else if AName = 'type.bas' then AText := #10 + #10 + 'type t : x : end type' + #10
+  else if AName = 'reads.bas' then AText := #10 + 'x = LIMIT' + #10 + 'include "deeper.bas"' + #10
+  else if AName = 'deeper.bas' then AText := 'x = DEEP' + #10
+  else begin AText := ''; AWhy := 'no such file'; Result := False; end;
+end;
+
+{ WHERE A REFUSAL POINTS. The negative tests read the words; the line it is reported on,
+  and the line it speaks of, are read here. Each is counted in the source beside it. }
+procedure CheckRefusalPlaces;
+var
+  shelf: TShelf;
+
+  procedure Refused(const AName, ASource: String; ALine: Integer; const AFile, AMsg: String);
+  var e: TPhosphorEngine;
+  begin
+    e := TPhosphorEngine.Create();
+    try
+      e.OnInclude := @shelf.Load;
+      Report(e.Run(ASource) <> 0, 'places: ' + AName + ' is refused');
+      CheckInt(e.ErrorLine, ALine, 'places: ' + AName + ', the line');
+      CheckStr(e.ErrorFile, AFile, 'places: ' + AName + ', the file');
+      CheckStr(e.ErrorMessage, AMsg, 'places: ' + AName + ', the words');
+    finally
+      e.Free;
+    end;
+  end;
+
+  { Each entry must be taken, and the session prints AWant. }
+  procedure Session(const AName: String; const AEntries: array of String; const AWant: String);
+  var
+    e: TPhosphorEngine;
+    i: Integer;
+  begin
+    e := TPhosphorEngine.Create();
+    try
+      e.OnInclude := @shelf.Load;
+      e.OnOutput := @shelf.Output;
+      shelf.Said := '';
+      for i := 0 to High(AEntries) do
+      begin
+        e.ReplRun(AEntries[i]);
+        CheckStr(e.ErrorMessage, '', 'session: ' + AName + ', entry ' + IntToStr(i + 1));
+      end;
+      CheckStr(shelf.Said, AWant, 'session: ' + AName + ', what it prints');
+    finally
+      e.Free;
+    end;
+  end;
+
+begin
+  shelf := TShelf.Create();
+  try
+    Refused('a use in the program, a const in a file', 'x = A' + #10 + 'include "const.bas"' + #10, 1, 'const.bas',
+            '''A'' is used on line 1 of the main program, before this ''const'' declares it');
+    Refused('a const in the program and in a file', #10 + 'const A = 1' + #10 + 'include "const.bas"' + #10, 1, 'const.bas',
+            '''A'' is already a constant, declared on line 2 of the main program');
+    Refused('and the other way round', 'include "const.bas"' + #10 + 'const A = 1' + #10, 2, '',
+            '''A'' is already a constant, declared on line 1 of const.bas');
+    Refused('a routine in both', 'function q(a)' + #10 + 'end function' + #10 + 'include "q.bas"' + #10, 2, 'q.bas',
+            '''q'' on line 1 of the main program can be called with 1 argument already, and so could this one');
+    Refused('a type in both', 'type t : y : end type' + #10 + 'include "type.bas"' + #10, 3, 'type.bas',
+            'type ''t'' is already declared on line 1 of the main program');
+    Refused('a use before a const, under a long value', 'K = (1 +' + #10 + ' 2)' + #10 + 'const K = 3' + #10, 3, '',
+            '''K'' is used on line 1, before this ''const'' declares it');
+    Refused('a routine''s constant read twice outside', 'function f()' + #10 + 'const K = 1' + #10 + 'end function' + #10 +
+            'x = K' + #10 + 'x = K' + #10, 4, '', '''K'' is a constant of ''f'', and is not known outside it');
+    Session('a name an included file read may still be a constant',
+            ['include "reads.bas"', 'const LIMIT = 9', 'const DEEP = 1', 'print LIMIT + DEEP'], '10');
+    Session('and a routine''s constant',
+            ['include "reads.bas"', 'function f()' + #10 + 'const LIMIT = 3, DEEP = 4' + #10 + 'return LIMIT + DEEP' + #10 + 'end function',
+             'print f()'], '7');
+  finally
+    shelf.Free;
+  end;
+end;
+
 { WHAT THE PREPARED PAIR ANSWERS AFTER SOMETHING ELSE RAN. Run, RunBytecode and the
   next Prepare all open by calling Finish, which frees the prepared VM and the
   prepared program. A host that cached the program pointer is holding a freed
@@ -1126,6 +1221,7 @@ begin
   CheckSpellings();
   CheckTwoEnginesDoNotAlias();
   CheckHeaderValues();
+  CheckRefusalPlaces();
 
   Writeln('ok: ', Ok);
   Writeln('fail: ', Failed);

@@ -4273,6 +4273,9 @@ begin
               if ins.B = 1 then      // a default, in the constructor of a record
                 e := MakeError(peTypeMismatch, 'cannot store ' + KindName(v.Kind) + ' into ' + VarTypeName(lt) +
                   ' field ' + DefaultOf(FFrames[FFrameSP - 1].FuncIndex, ins.A))
+              else if ins.B = 2 then // a default, in the header of a routine
+                e := MakeError(peTypeMismatch, TrimRight('cannot store ' + KindName(v.Kind) + ' into ' +
+                  VarTypeName(lt) + ' parameter ' + FProg.LocalSpelling(FFrames[FFrameSP - 1].FuncIndex, ins.A)))
               else
                 e := MakeError(peTypeMismatch, 'cannot store ' + KindName(v.Kind) +
                   ' into ' + VarTypeName(lt) + ' local');
@@ -4903,13 +4906,13 @@ begin
         names whatever faulted last, which may be an inner fault that was
         handled correctly. }
       if abandonedLine > 0 then
-        hLine := 'at line ' + FProg.LineText(abandonedLine)
+        hLine := 'at line ' + FProg.LineSeenFrom(abandonedLine, abandonedFrom)
       else if abandonedInst > 0 then
         // The label is the last thing in the file, so the handler has no body and
         // no line of its own. Name where it was PUT there instead: saying "at the
         // end of the program ... and ran to the end of the program" said the same
         // clause twice and gave the reader nothing to go and look at.
-        hLine := 'installed at line ' + FProg.LineText(abandonedInst)
+        hLine := 'installed at line ' + FProg.LineSeenFrom(abandonedInst, abandonedFrom)
       else
         hLine := 'at the end of the program';
       LastError := MakeError(peRuntime,

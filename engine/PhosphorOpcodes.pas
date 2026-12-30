@@ -305,8 +305,14 @@ type
       the entry point of each user function rather than by guessing at the shape,
       and a line that also carries a real statement still enters the set. }
     function StoppableLines: TPhosphorLines;
+    { The routine a stop on this line is in, by its index in UserFuncs; -1 for the
+      program itself. }
+    function FuncAtLine(ALine: Integer): Integer;
     { A line of this program as a message says it: `12`, or `12 of lib.bas`. }
     function LineText(ALine: Integer): String;
+    { The line of something else, in an error reported at AFrom. A plain number is a line of
+      the program, and beside an error in an included file it would be read as one of that. }
+    function LineSeenFrom(ALine, AFrom: Integer): String;
     property Count: Integer read FCount;
   end;
 
@@ -378,6 +384,13 @@ begin
   Result := IntToStr(LineInFile(IncludeFiles, ALine));
   name := FileOfLine(IncludeFiles, ALine);
   if name <> '' then Result := Result + ' of ' + name;
+end;
+
+function TProgram.LineSeenFrom(ALine, AFrom: Integer): String;
+begin
+  Result := LineText(ALine);
+  if (FileOfLine(IncludeFiles, AFrom) <> '') and (FileOfLine(IncludeFiles, ALine) = '') then
+    Result := Result + ' of the main program';
 end;
 
 function TConstPool.Cell(Index: Integer): PPhosphorValue; inline;
@@ -754,6 +767,24 @@ begin
   SetLength(Result, hdr);
 end;
 {$pop}
+
+function TProgram.FuncAtLine(ALine: Integer): Integer;
+var i, pc: Integer;
+begin
+  Result := -1;
+  { A body lies between its entry and the target of the jump before it. The entries for
+    more arguments are a jump into the same body, and come after the first. }
+  for i := 0 to UserFuncCount - 1 do
+  begin
+    pc := UserFuncs[i].Entry;
+    if (pc < 1) or (pc > FCount) or (FInstrs[pc - 1].Op <> opJump) then Continue;
+    while (pc < FInstrs[UserFuncs[i].Entry - 1].A) and (pc < FCount) do
+    begin
+      if (FInstrs[pc].Op = opStmt) and (FInstrs[pc].B = 0) and (FInstrs[pc].Line = ALine) then Exit(i);
+      Inc(pc);
+    end;
+  end;
+end;
 
 function TProgram.FindUserFunc(const AName: String; AArgCount: Integer): Integer;
 begin

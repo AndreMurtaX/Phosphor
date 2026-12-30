@@ -417,6 +417,7 @@ The failure modes are known, named, and keep recurring. Watch for them in your o
   `end while`, `end if`, `end function`, `end sub`, `end type`, `end select` -- not `endwhile`,
   `wend`, `endif` and the like. Only `for` is closed by `next`, which is preferred over an `end for`.
   The short forms stay in the language, and in the tests that are about them.
+- **BASIC: a comment begins with an apostrophe**, preferred over `rem` (the owner's rule, 2026-12-29).
 - **Pascal: empty parens mark a CALL.** `a := Pop();` at the call site; no parens on the
   declaration, on a `property`, or after `@` (`@Foo()` is a compile error).
 - **Adapt the comments with the code.** When importing or reworking an oracle test, the

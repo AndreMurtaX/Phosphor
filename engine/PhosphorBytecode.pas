@@ -29,7 +29,7 @@ unit PhosphorBytecode;
 interface
 
 uses
-  Classes, SysUtils, PhosphorValue, PhosphorOpcodes, PhosphorRegistry;
+  Classes, SysUtils, PhosphorValue, PhosphorOpcodes, PhosphorRegistry, PhosphorNameIndex;
 
 const
   PBC_MAGIC   = 'PBC';   // 3 bytes at the start of every .pbc stream
@@ -53,9 +53,11 @@ const
   the VM looks in UserFuncs first and reaches the registry second, and this walks
   the same order, so a program's own functions are never reported missing.
 
-  Only the NAME is judged. The registry can also refuse a known name given the
-  wrong argument kinds, but those kinds come from values that exist only while
-  running -- deciding that here would be guessing. }
+  Of a library function only the NAME is judged. The registry can also refuse a known
+  name given the wrong argument kinds, but those kinds come from values that exist only
+  while running -- deciding that here would be guessing. A routine of the program is
+  judged by its COUNT of arguments too, and so is a name that both have: it is reported
+  when neither takes that many. }
 function UnresolvedCalls(AProg: TProgram; AReg: TPhosphorRegistry;
                          out AReport: String): Integer;
 
@@ -260,10 +262,27 @@ var
   name, lit, count: String;
   seen: array of String;
   isNew: Boolean;
+  routines: TNameIndex;                  // the program's own, by name alone
+
+  { Can nothing answer this call? `count` is then what there is to say of its count. }
+  function Unanswered(const AName: String; AGiven: Integer): Boolean;
+  begin
+    count := '';
+    if AProg.FindUserFunc(AName, AGiven) >= 0 then Exit(False);
+    if routines.Find(LowerCase(AName)) >= 0 then
+      count := AReg.CountMessage(AProg.WrongCount(AName, AGiven), AName, AGiven);
+    Result := (count <> '') or not AReg.HasName(AName);
+    if count <> '' then count := ': ' + count;
+  end;
+
 begin
   Result := 0;
   AReport := '';
   SetLength(seen, 0);
+  routines := TNameIndex.Create();
+  try
+  for i := 0 to AProg.UserFuncCount - 1 do
+    routines.Put(LowerCase(AProg.UserFuncs[i].Name), i);
   for i := 0 to AProg.Count - 1 do
   begin
     ins := AProg.Instr(i);
@@ -276,7 +295,7 @@ begin
     // as cautious as it is.
     if IsIndirectCall(name) and LiteralIndirectTarget(AProg, i, lit) then
     begin
-      if (AProg.FindUserFunc(lit, ins.B - 1) < 0) and (not AReg.HasName(lit)) then
+      if Unanswered(lit, ins.B - 1) then
       begin
         isNew := True;
         for j := 0 to High(seen) do
@@ -286,8 +305,6 @@ begin
           SetLength(seen, Length(seen) + 1);
           seen[High(seen)] := lit;
           Inc(Result);
-          count := AProg.WrongCount(lit, ins.B - 1);
-          if count <> '' then count := ': ' + count;
           AReport := AReport + '    ' + lit + '   (named at line ' +
                      AProg.LineText(ins.Line) + ', called indirectly' + count + ')' + LineEnding;
         end;
@@ -295,8 +312,7 @@ begin
       Continue;   // the callfunc name itself is real; the callee has been judged
     end;
     // The program's own functions are resolved before the registry is consulted.
-    if AProg.FindUserFunc(name, ins.B) >= 0 then Continue;
-    if AReg.HasName(name) then Continue;
+    if not Unanswered(name, ins.B) then Continue;
     // Report each name ONCE, at the first line that calls it: a name used in a
     // loop is one problem, not fifty.
     isNew := True;
@@ -306,10 +322,11 @@ begin
     SetLength(seen, Length(seen) + 1);
     seen[High(seen)] := name;
     Inc(Result);
-    count := AProg.WrongCount(name, ins.B);
-    if count <> '' then count := ': ' + count;
     AReport := AReport + '    ' + name + '   (first called at line ' +
                AProg.LineText(ins.Line) + count + ')' + LineEnding;
+  end;
+  finally
+    routines.Free;
   end;
 end;
 

@@ -2423,8 +2423,8 @@ function NoFunction(AProg: TProgram; AReg: TPhosphorRegistry; const AName: Strin
                     const AArgs: array of TValue): String;
 begin
   Result := '';
-  if (AProg <> nil) and ((AReg = nil) or not AReg.HasName(AName)) then
-    Result := AProg.WrongCount(AName, Length(AArgs));
+  if AProg <> nil then Result := AProg.WrongCount(AName, Length(AArgs));
+  if AReg <> nil then Result := AReg.CountMessage(Result, AName, Length(AArgs));
   if Result = '' then Result := 'no function ' + SignatureOf(AName, AArgs);
 end;
 

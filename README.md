@@ -264,7 +264,7 @@ host IS known now check:
 - **`phosphor compile --check` warns** and carries on, exit 0, `.pbc` written. A
   name this host lacks is not necessarily a mistake; the file may be meant for a
   host that has it. A call that gives a routine of the program a count of arguments it
-  does not take is listed too, with the counts it takes. It also lists a function written **without its parentheses
+  does not take is listed too, at the first such call, with the counts it takes. It also lists a function written **without its parentheses
   where a value is wanted** — `p$ = date$` reads a variable nobody assigned and
   leaves `p$` empty — when the program never assigns that name itself.
   `--names <file>` judges against the host the file is meant for: one signature

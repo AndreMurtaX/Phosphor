@@ -728,6 +728,20 @@ begin
     CheckInt(UnresolvedCalls(e.PreparedProgram, e.Registry, said), 1, 'header values: and listed before it');
     CheckStr(Trim(said), 'add   (first called at line 9: add takes 1 to 2 arguments, and was given 0)',
              'header values: with the counts it takes');
+    { A name the library has too: listed when neither takes that many, and not when the
+      library does, whatever the kinds. Direct and through callfunc. }
+    Report(e.Prepare('function max(a)' + #10 + '  return a' + #10 + 'end function' + #10 + 'end' + #10 +
+                     'x = max(1) + max(1, 2)' + #10 + 'x = max("a", "b")' + #10 +
+                     'x = callfunc("max", 1, 2)' + #10) = 0, 'header values: a name of the library');
+    CheckInt(UnresolvedCalls(e.PreparedProgram, e.Registry, said), 0, 'header values: the library takes two');
+    Report(e.Prepare('function max(a)' + #10 + '  return a' + #10 + 'end function' + #10 + 'end' + #10 +
+                     'x = max(1, 2, 3, 4, 5)' + #10) = 0, 'header values: and nobody five');
+    CheckInt(UnresolvedCalls(e.PreparedProgram, e.Registry, said), 1, 'header values: so it is listed');
+    CheckStr(Trim(said), 'max   (first called at line 5: max takes 1 argument, and was given 5, ' +
+             'which the library''s max does not take either)', 'header values: with both said');
+    Report(e.Prepare('function max(a)' + #10 + '  return a' + #10 + 'end function' + #10 + 'end' + #10 +
+                     'x = callfunc("max", 1, 2, 3, 4, 5)' + #10) = 0, 'header values: the same by callfunc');
+    CheckInt(UnresolvedCalls(e.PreparedProgram, e.Registry, said), 1, 'header values: is listed too');
   finally
     e.Free;
   end;

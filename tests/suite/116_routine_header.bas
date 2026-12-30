@@ -283,7 +283,13 @@ assert_eq(max(4) + max(1, 2), 6, "the program's by its count, the library's by i
 on error goto trap
 x = max(1, 2, 3, 4, 5)
 on error goto 0
-assert_eq(m$, "no function max:%%%%%", "so the counts of the program's alone would be half the truth")
+assert_eq(m$, "max takes 1 argument, and was given 5, which the library's max does not take either", "both are said")
+' The library takes two, but not these two: a count is not what is wrong.
+m$ = ""
+on error goto trap
+x = max("a", "b")
+on error goto 0
+assert_eq(m$, "no function max:$$", "a count that the library takes, with other kinds")
 end
 
 trap:

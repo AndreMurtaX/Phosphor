@@ -1525,6 +1525,20 @@ the sweep above. Verify before fixing, as with everything on this page.
 
 ## Retrospective log (appended each round)
 
+- **2026-12-30 · default values, the header of a routine, and `const`.** Three rounds of judges: no
+  blocker, 26 majors, and more than half of them sentences of the documentation.
+  **A grammar in a page is code, and is tested as code.** One judge wrote a recogniser from the page
+  alone and set it against the compiler on tens of thousands of headers. It found what five readings
+  had not, in both directions: what the page allowed and the compiler refused, and the reverse.
+  **A correction makes other sentences false.** Letting a line end after a JSON key was right, and a
+  paragraph 700 lines above still said that it was refused. After a change of behaviour search every
+  page for the OLD behaviour, not only for the name of the new one.
+  **A scope the compiler closes is one the debugger must open again.** An expression to watch is
+  compiled as if at the end of the program, where a routine's constants are gone: it answered with
+  the global of the same name, without a word. For each new kind of name, stop inside its scope and ask.
+  **"Reports it" is a claim about every case.** `compile --check` skipped each name that the library
+  had, which was right while it judged names only, and became a hole when it began to judge counts.
+
 - **2026-12-29 · the examples on a real Linux desktop.** The first look at them on Ubuntu's own
   screen, after months of green runs under Xvfb, found a chart that could not be read: white letters
   on white paper, for its paper was ours and its ink was the theme's.

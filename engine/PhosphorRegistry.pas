@@ -173,6 +173,11 @@ type
       running. This answers the question a static check can actually settle: the
       name is unknown to this host entirely, so no call to it can ever work. }
     function HasName(const AName: String): Boolean;
+    { What to say of a call with AGiven arguments that no routine of the program takes,
+      given what TProgram.WrongCount says of the program: the same words when the library
+      has nothing of that name, with the library's part when it has and does not take that
+      many either, and '' when it does take that many, or the program has no such routine. }
+    function CountMessage(const AProgramSays, AName: String; AGiven: Integer): String;
     class function CodeOf(K: TValueKind): Char;
   end;
 
@@ -518,6 +523,23 @@ begin
     b := (b + 1) and FHashMask;
     s := FNameHash[b];
   end;
+end;
+
+function TPhosphorRegistry.CountMessage(const AProgramSays, AName: String;
+  AGiven: Integer): String;
+var
+  i, n: Integer;
+  lname: String;
+begin
+  Result := AProgramSays;
+  if (Result = '') or not HasName(AName) then Exit;
+  lname := LowerCase(AName);
+  for i := 0 to FCount - 1 do
+  begin
+    n := NameLen(FKeys[i]);      // after it a colon, and then one code for each argument
+    if (Length(FKeys[i]) - n - 1 = AGiven) and NameIs(FKeys[i], n, lname) then Exit('');
+  end;
+  Result := Result + ', which the library''s ' + lname + ' does not take either';
 end;
 
 function TPhosphorRegistry.Resolve(const AName: String;

@@ -95,8 +95,9 @@ cannot see (`callfunc`, or a ring that goes through a body) meets the limit of c
 
 A call with the wrong count says `no function f:%` today. When the program has a routine of that
 name, it will say what it takes: `f takes 1 to 3 arguments, and was given 4`. When the library has a
-function of that name too, the message stays as it was: the counts of the program's routine alone would
-be half of the truth. The number that `err()` answers does not change.
+function of that name too, the counts of the program's routine alone would be half of the truth: if the
+library does not take that many either, the message says both, and if it does, the message stays as it
+was, for then it is the kinds that are wrong. `phosphor compile --check` judges in the same way. The number that `err()` answers does not change.
 
 ## CONST
 

@@ -231,3 +231,23 @@ One phase, for the parts lean on one another. Written before any judge has read 
 Judges: one of the language, one of errors and the debugger and hosts, one of old programs and cost, one
 who reads the documentation with nothing else, and one who writes the grammar's reader from the page alone.
 A sentence of the documentation that is false is a **major** here, by the owner's word of 2026-12-29.
+
+### What the judges said, 2026-12-30
+
+Five judges, a refuter and a builder; three rounds. No judge found a blocker.
+
+- **Round 1**: 24 majors stood, many of them one fault seen by several judges. In the code: the
+  debugger's `evaluate` and conditions did not know a routine's own constants; the prompt refused a
+  `const` whose name a file of an earlier entry had read; `n% = 1e300` was refused only at the call; a
+  sign before a text was dropped; a missing `:` was reported as a name declared twice; a line of the
+  main program was named, from an included file, as if it were of that file. In the pages: the grammar
+  promised more, and less, than the compiler takes. All corrected.
+- **Round 2**: one major. The first section of the language reference still said that a line may not
+  end between a key and its `:`, which the corrections of round 1 had made possible. Corrected.
+- **Round 3**: one major. `compile --check` said nothing of a wrong count when the library has a
+  function of the same name, and two pages said that it did. The check was corrected, and the message
+  at the call with it. **This last correction, and the minors of round 3, were not judged again**: they
+  have tests, which were seen to fail without them.
+
+Old programs: every `.bas` of the repository gives the same bytecode as before, except the tests of what
+is now refused.

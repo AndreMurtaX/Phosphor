@@ -615,10 +615,11 @@ Hi, Ana!
 - **It may use the parameters before it**, the constants of the routine's
   [header](#the-header-of-a-routine), and globals. It may not use itself, a parameter after
   it, or a `local` of the routine: *'b' has no value yet here: values are given from left to right*.
-- **It is stored as an assignment stores.** `n% = 2.5` gives 2. A literal that could
-  never be stored is refused before the program runs: *cannot store int into string
-  parameter s$*, or, for `n% = 1e300`, *parameter n%: 1E300 is out of range for an int%
-  variable*. Any other value is judged at the call.
+- **It is stored as an assignment stores.** `n% = 2.5` gives 2. A number, a text, `true` or
+  `false`, written out, that could never be stored is refused before the program runs: *cannot
+  store int into string parameter s$*, or, for `n% = 1e300`, *parameter n%: 1E300 is out of
+  range for an int% variable*. Any other value, a `[ ]` or `{ }` literal too, is judged at the
+  call.
 
 ```basic
 function area(width, height = width)
@@ -669,10 +670,11 @@ seldom what was meant: **the first one is always called**, and nothing is said o
 the [prompt](#your-first-program) this means that a routine typed again keeps its old body.
 
 A call with a count that nobody takes says which there are: *greet takes 1 to 3
-arguments, and was given 4*. When the library has a function of that name as well, the message
-is only the call that was not found, *no function max:%%%%%*, with a letter or a sign for the
-kind of each argument. As every call, it is checked when it is run and not when
-the program is compiled; `phosphor compile --check` reports it before that.
+arguments, and was given 4*. When the library has a function of that name as well, and it does
+not take that many either, the message says so: *max takes 1 argument, and was given 5, which the
+library's max does not take either*. As every call, it is checked when it is run and not when the
+program is compiled; `phosphor compile --check` reports it before that, once for each name, at its
+first wrong call.
 
 ### LOCAL with a value
 
@@ -790,7 +792,10 @@ constant   = name "=" [ "+" | "-" ] number  |  name "=" text
   one suffix (`$`, `%`, `?`, `@`) or none. Capitals and small letters are the same. The name of a
   `sub` takes no suffix. `mod` and `rem` cannot be names, and `eof`, `lof`, `loc` and `input$`
   cannot be the name of a routine. Any other word can, but `true`, `false` and `not` are of no
-  use as one: where a value is wanted they mean what they always mean.
+  use as one: where a value is wanted they mean what they always mean. In the same way a word
+  that begins a statement (`print`, `if`, `for`, `close`, `trace` and the others) keeps that
+  meaning at the start of a statement: `close(1)` there closes a file, and never calls a
+  `sub close`. Better not to use such a word as a name.
 - **`local` and `const` begin a declaration only when a name follows.** `local = 3` is an
   assignment to a variable called `local`, and so the first statement of the body.
 - **A line break is a space** inside the parentheses, and inside any `( )` or `[ ]` of an

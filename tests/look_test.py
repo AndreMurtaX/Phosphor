@@ -109,11 +109,15 @@ def front():
 BLUE, RED, BLACK = (0, 0, 255), (255, 0, 0), (0, 0, 0)
 GAME, WINDOW, DRAWN, MODAL = (os.path.join(ROOT, 'tests', 'look', n) for n in ('game.bas', 'window.bas', 'drawn.bas', 'modal.bas'))
 
+UNSEEN = 'xvfb-run' in os.environ.get('XAUTHORITY', '')
+
+
 class Display:
-    '''On X11, what another program sees and can have while this one is looked at.'''
+    '''What another program sees and can have while this one is looked at. Only under xvfb-run:
+    it asks for the keyboard, and of a desktop that would be the one of the person.'''
     def __enter__(self):
-        self.said, self.stop, self.x = 'not X11', False, None
-        if not sys.platform.startswith('linux') or not os.environ.get('DISPLAY'):
+        self.said, self.stop, self.x = 'not under xvfb-run', False, None
+        if not UNSEEN:
             return self
         import ctypes
         import threading
@@ -256,7 +260,7 @@ check('the clipboard is one of its own', out.startswith('[]\nmine\n'), (code, sa
 # X11 by name: GTK takes the session of the person before the display it is given.
 GTK = ("import os\nos.environ['GDK_BACKEND'] = 'x11'\nimport gi\ngi.require_version('Gtk', '3.0')\nfrom gi.repository import Gtk, Gdk\n"
        "c = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)\n")
-if 'xvfb-run' in os.environ.get('XAUTHORITY', '') and subprocess.run(
+if UNSEEN and subprocess.run(
         [sys.executable, '-c', GTK], capture_output=True).returncode == 0:
     # Only where the clipboard is nobody's.
     holder = subprocess.Popen([sys.executable, '-c', GTK + "c.set_text('of the person', -1)\nGtk.main()\n"])

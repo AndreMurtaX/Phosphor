@@ -278,10 +278,15 @@ number is explained in [particles](libraries/game.md#particles).
 
 ```
 phosphor compile examples/stars.bas stars.pbc
-phosphor pack --no-console --assets examples/stars stars.pbc out/Stars.exe
+phosphor pack --no-console --assets examples/stars stars.pbc out/Stars.exe      # on Windows
+phosphor pack --assets examples/stars stars.pbc out/Stars                       # on Linux
+phosphor pack --assets examples/stars stars.pbc out/Stars.app                   # on macOS
 ```
 
+Run the line for your system: `pack` makes a program for the system it runs on, and for no other.
+To give the game to people on all three, take `stars.pbc` and the pictures to each one and pack it there.
+
 The folder `out`, made beforehand, then has all it needs: the program, its pictures and sounds,
-and the SDL3 files. On macOS name it `out/Stars.app`, and everything goes inside the application.
+and the SDL3 files. On macOS everything goes inside `Stars.app`.
 
 Every function is in [game](libraries/game.md) and [game-audio](libraries/game-audio.md).

@@ -12,6 +12,8 @@
 '
 '    phosphor compile examples/stars.bas stars.pbc
 '    phosphor pack --assets examples/stars stars.pbc Stars.exe
+'
+'  That is on Windows: name it Stars on Linux and Stars.app on macOS.
 ' ===============================================================
 
 const WIDE = 320

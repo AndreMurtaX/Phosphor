@@ -85,6 +85,21 @@ whole command line is its program's.
 The REPL waits for input: start it from a terminal you type into, and leave it
 with end-of-file -- Ctrl+Z then Enter on Windows, Ctrl+D on Linux and macOS.
 
+## A program of its own
+
+`pack` puts a compiled program into a copy of the `phosphor` that is running, so what comes
+out is for that same system, and there is no option to make one for another:
+
+```
+phosphor compile notes.bas notes.pbc       # on any of them
+phosphor pack notes.pbc Notes.exe          # on Windows
+phosphor pack notes.pbc notes              # on Linux, and on macOS for the terminal
+phosphor pack notes.pbc Notes.app          # on macOS, for the Finder
+```
+
+The `.pbc` is the same on all three: compile once, and pack it on each. `pack` writes the
+program, not an installer.
+
 ## On a Mac
 
 **The first run.** The binary is not notarised by Apple, so a copy that a browser

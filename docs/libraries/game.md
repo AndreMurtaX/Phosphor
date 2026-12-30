@@ -371,13 +371,19 @@ step before, and is true for one step however long it is held.
 ```text
 phosphor compile game.bas game.pbc
 mkdir out
-phosphor pack --no-console --assets art game.pbc out/Game.exe
+phosphor pack --no-console --assets art game.pbc out/Game.exe      # on Windows
+phosphor pack --assets art game.pbc out/game                       # on Linux
+phosphor pack --assets art game.pbc out/Game.app                   # on macOS
 ```
 
+Run the line for your system: `pack` makes a program for the system it runs on, and for no other.
+
 `--assets` copies a folder beside the program, under its own name, so `"art/ship.png"` is
-found as it is written; it may be given more than once. The files of SDL go too, when the
+found as it is written; it may be given more than once. The program cannot have the very name
+of that folder: packing `art` with `out/art` fails, and the folder is not copied. The files of SDL go too, when the
 program calls anything of this page. On Windows and Linux the folder `out` is then what to
-hand over, whole. On macOS, `pack … Game.app` puts everything inside the application and signs it.
+hand over, whole. On macOS everything goes inside `Game.app`, which `pack` signs for that machine;
+[On a Mac](../getting-started.md#on-a-mac) says what another one needs.
 
 Files are read from where they are: nobody has to be in the right folder for them to be
 found. A game can have [charts, windows and boxes](../gui-components.md) before and after,

@@ -52,7 +52,9 @@ before running — as does an open `(` or `[`, and a **multi-line JSON literal**
 
 You can also `phosphor compile file.bas out.pbc` (bytecode) or
 `phosphor compile [--check] file.bas app.pbc` followed by `phosphor pack app.pbc app.exe`
-(a standalone executable — `pack` takes compiled bytecode, not source).
+(a standalone executable — `pack` takes compiled bytecode, not source). It makes one for
+the system it runs on: `app.exe` on Windows, `app` on Linux and macOS, or `App.app` on macOS for
+an application the Finder opens. The `.pbc` is the same everywhere, so pack it once on each.
 
 ---
 

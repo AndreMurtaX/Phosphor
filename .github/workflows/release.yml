@@ -171,7 +171,8 @@ jobs:
           Copy-Item examples "$d\examples" -Recurse
           Compress-Archive -Path $d -DestinationPath "$d.zip"
           $h = (Get-FileHash -Algorithm SHA256 "$d.zip").Hash.ToLower()
-          Set-Content -Path "$d.zip.sha256" -Value "$h  $d.zip" -Encoding ascii
+          # A line that ends as sha256sum -c wants it, on whichever system it is checked.
+          Set-Content -Path "$d.zip.sha256" -Value "$h  $d.zip`n" -Encoding ascii -NoNewline
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release

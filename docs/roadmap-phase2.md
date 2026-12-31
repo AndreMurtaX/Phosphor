@@ -185,7 +185,7 @@ VM gtk2 build flags that worked (fpc direct, Lazarus 4.8 at `/usr/share/lazarus/
    `host/gui/phosphorguitest.lpr` (headless runner,
    `FileWrite(StdOutputHandle)` summary), mirroring `host/console/`. **The
    interactive one is gone**, folded into the single `phosphor` binary by
-   `15187b7` ("one binary -- phosphor brings the GUI up itself, or runs
+   `f744b85` ("one binary -- phosphor brings the GUI up itself, or runs
    headless"); only the headless runner is still a separate program. `scripts/test-gui.{ps1,sh}` build against the
    platform widgetset and run the GUI manifest byte-exact.
 

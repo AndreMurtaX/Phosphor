@@ -589,7 +589,7 @@ one ceiling; and `gzip_compress$`, `zip_compress` and `zip_close`, whose deflate
 costs ten times more on random bytes than on a log file, are asked for the
 cheapest input's price before they start and then charged the wall time they
 actually took. `reverse$` is charged its measured price -- a character step,
-5.5 ns a byte -- since 45c0363; until then it kept the old quadratic-append
+5.5 ns a byte -- since 0e94a0d; until then it kept the old quadratic-append
 price, about 18 times its cost, because a probe pinned a refusal of 40 MB that
 the measured price allows (`scripts/probe_budget.lpr` now asks for 160 MB).
 

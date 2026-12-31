@@ -4514,7 +4514,7 @@ begin
         sat unread in FInbox for the rest of the run. The editor's Pause button
         did nothing at all, and every frame queued behind it died with it.
         Measured: no ack, no `stopped`, program ran to completion, three runs of
-        three, against a pre-95fb4fb build that answered in 0.00 s.
+        three, against a pre-ff9cd0e build that answered in 0.00 s.
       * A `pause` arriving in the ENTRY queue was answered `ok:true` and then
         destroyed by the very interrupt it set, because the entry drain never
         looked at FPauseWanted and the next boundary's drain cleared it before

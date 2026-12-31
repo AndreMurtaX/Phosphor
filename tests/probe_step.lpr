@@ -317,7 +317,7 @@ end;
   outside the park fits. The second half is an assumption about the machine, and
   on the Linux VM it is false often enough to matter -- that VM has been measured
   oversleeping a 0.1 s sleep by half a second and stalling a 1 s recv for 7.2 s
-  (2026-10-05, bf01fb7). A suite run there reported `probe_step (ok: 224 fail: 1)`
+  (2026-10-05, fa23131). A suite run there reported `probe_step (ok: 224 fail: 1)`
   once and then never again in 27 reruns; under load the same checks failed in
   4 of 12 parallel runs, every time with the UNPARKED control of the same cell
   passing a moment earlier.

@@ -17,7 +17,7 @@ last one survived.
 
 The same scan then found two claims older than that day, and git said what had
 happened to each: docs/roadmap-phase2.md still described `host/gui/phosphorgui.lpr`
-as built, when 15187b7 had folded the interactive GUI host into the single
+as built, when f744b85 had folded the interactive GUI host into the single
 `phosphor` binary; and docs/roadmap.md still described `tests/suite/03a_functions.bas`
 as the current state, when eb4171d had replaced that subset with the full file at
 step 8. Neither was wrong when written. Both read, to somebody planning work, as
@@ -72,7 +72,7 @@ EXEMPT = {
         "record that it is NOT imported, and tests/suite/13_global_limit.bas "
         "says which half of the limit it guards instead",
     'host/gui/phosphorgui.lpr':
-        "retired by 15187b7, which folded the interactive GUI host into the "
+        "retired by f744b85, which folded the interactive GUI host into the "
         "single phosphor binary. docs/roadmap-phase2.md names it to say it is "
         "gone, which is history and not a claim about the tree",
     'docs/debug-protocol.md':

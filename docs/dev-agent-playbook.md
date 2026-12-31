@@ -1217,7 +1217,7 @@ introduces a defect.
     months earlier and still listed, and #44/#52 are one defect filed twice. A
     reader treats an open entry as a description of the tree. If you fix something
     here, say so here.
-50. **scripts/test-suite.ps1:220** [medium] -- test-suite.{ps1,sh} and test-gui.{ps1,sh} discard the -vewn log for nine sources and judge the build by file existence -- the class commit c65807a fixed only in build.* and test-packages.* -- and a live warning sits in scripts/probe_budget.lpr:588 because of it
+50. **scripts/test-suite.ps1:220** [medium] -- test-suite.{ps1,sh} and test-gui.{ps1,sh} discard the -vewn log for nine sources and judge the build by file existence -- the class commit f508125 fixed only in build.* and test-packages.* -- and a live warning sits in scripts/probe_budget.lpr:588 because of it
     **CLOSED 2026-09-15.** All eight invocations in test-suite.{ps1,sh} and
     test-gui.{ps1,sh} route through strict_build / Assert-CleanBuild in
     scripts/lib/runner.{sh,ps1} -- one copy, where test-packages.* had carried the
@@ -1333,7 +1333,7 @@ introduces a defect.
 63. ~~**docs/function-reference.md:88** [low]~~ -- CLOSED 2026-09-10, and the numbers
    were counted off the source rather than taken from the finding: Str is 64 names /
    69 entries, the page's twenty-three headings now sum to 828, and 715 names is
-   unchanged because `stri$` and `str$` were already names -- 103491e added an
+   unchanged because `stri$` and `str$` were already names -- db7e494 added an
    arity to each, not a function. The entries column still has no gate, so it will
    drift again the same way.
 
@@ -2811,7 +2811,7 @@ the sweep above. Verify before fixing, as with everything on this page.
     command line. The bracket stops a pattern matching ITSELF, not matching
     its parent. Wait on a sentinel file instead.
 
-- **2026-10-08 · a fourth pass, over the third (c7c4c49): seven findings, all
+- **2026-10-08 · a fourth pass, over the third (2b2c0ad): seven findings, all
   fixed -- and the bound the day kept chasing finally sits at every wait.**
   Two reviewers. The HTTP deadline had been fixed, by turns, at the address,
   the request, the handshake and the read; this pass found it still missing
@@ -2845,7 +2845,7 @@ the sweep above. Verify before fixing, as with everything on this page.
     show. And the run-ledger noted a file BEFORE running it, so a case that
     only compiled it counted -- it now notes after a case that ran it passed.
 
-- **2026-10-08 · a third pass, over the second round's fixes (edb3dd5): the
+- **2026-10-08 · a third pass, over the second round's fixes (a8a38a4): the
   fixes were wrong again, in new ways, and two old defects came out.** Three
   reviewers; every finding run before it was accepted.
   - **A deadline guard is only as good as the call it can interrupt.** The
@@ -4041,7 +4041,7 @@ the sweep above. Verify before fixing, as with everything on this page.
   its lock fingerprints whatever a line says WHEN THE LOCK IS WRITTEN: **a
   citation that was wrong at lock time is locked wrong, and the gate then defends
   it.** No check can catch that; only reading the claim beside the number can.
-  That document describes code as it stood before `fce3db1`, so it now names
+  That document describes code as it stood before `abaf6e7`, so it now names
   routines, not lines.
 
 
@@ -4331,7 +4331,7 @@ the sweep above. Verify before fixing, as with everything on this page.
   shipped on 2026-09-10 with "proven both ways in `test-suite.{ps1,sh}`" in the commit
   message, and that sentence was true of Windows and unverifiable on Linux, and nobody
   could tell which.
-  Landed as `9867b3c`, green on both operating systems, with the line
+  Landed as `1600d4c`, green on both operating systems, with the line
   `runner refuses when stale (exit 3), answers when fresh (exit 0)` appearing on Linux
   for the first time.
 

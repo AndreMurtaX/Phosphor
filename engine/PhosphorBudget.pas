@@ -304,7 +304,7 @@ const
       0.2      path_combine$       }   MOVE      0.375 ns ->   48
       5.2      reverse$            } a walk with a Move per character
                                        CHAR      5.5 ns  ->  704 (applied by
-                                       CpReverse since 45c0363)
+                                       CpReverse since 0e94a0d)
 
     and a search's own scan of its haystack is the RTL's IndexByte, BLOCK, not
     SCAN. TEXT is left in the table and no longer used: a split counts its

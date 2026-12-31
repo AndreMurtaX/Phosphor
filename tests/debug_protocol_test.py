@@ -1546,7 +1546,7 @@ class Wire(object):
 # A FRAME ARRIVING ON A LINE ARMED WITH A CONDITION THAT IS FALSE.
 #
 # The ordinary "stop when i = 5000" mark, on a line the program is running
-# through. Between 95fb4fb and 2026-09-18 this stranded the editor's whole
+# through. Between ff9cd0e and 2026-09-18 this stranded the editor's whole
 # queue for the rest of the run.
 #
 # The mechanism, because it is worth knowing and nothing else in this file
@@ -1559,7 +1559,7 @@ class Wire(object):
 # every frame queued behind it died with it.
 #
 # Measured against the build before the repair: no ack, no `stopped`, program
-# ran to completion, three runs of three. Against 95fb4fb^ the same script is
+# ran to completion, three runs of three. Against ff9cd0e^ the same script is
 # answered in 0.00 s -- which is what makes it a regression and not a gap.
 # ---------------------------------------------------------------------------
 # NO CLOCK IN THIS SESSION, AND NO BOUNDARY LEFT UNARMED. Both halves are
@@ -1689,7 +1689,7 @@ w7.close()
 # disabled. A false condition on a line inside the call reaches the identical
 # code path with no second thread and no sleep, 100% of the time.
 #
-# PRE-EXISTING, not a regression: measured identically against 95fb4fb^.
+# PRE-EXISTING, not a regression: measured identically against ff9cd0e^.
 # ---------------------------------------------------------------------------
 w8 = Wire('rem a step-over across a call with a boundary inside it\n'
           'function slow() local s, j\n'
@@ -1742,12 +1742,12 @@ w8.close()
 # ---------------------------------------------------------------------------
 # A `pause` IN THE SAME SEGMENT AS `launch`.
 #
-# fbf74d4 taught the entry boundary to drain that queue, so the frame is read
+# c8b8ee6 taught the entry boundary to drain that queue, so the frame is read
 # and answered `ok:true` -- and then the entry resume, which asked only about
 # FPendingArm and ArmedAt, threw the decision away. The interrupt the pause had
 # just set fired at the next boundary, whose drain cleared FPauseWanted as its
 # first statement, and the program ran to completion. Measured at 42.66 s to
-# exit with no `stopped` event; before fbf74d4 the same frame got no reply at
+# exit with no `stopped` event; before c8b8ee6 the same frame got no reply at
 # all, so the day's work turned silence into a false `ok`.
 # ---------------------------------------------------------------------------
 w9 = Wire('rem a pause that arrives before the program draws breath\n'

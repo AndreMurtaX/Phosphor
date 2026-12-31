@@ -60,7 +60,7 @@ Each step names its gate (exit criteria) and its cost of deferral. As in phases
 1–2, verify against reality — byte-exact where output is deterministic, on Windows
 **and** Linux — and keep the engine host-agnostic (the boundary check must pass).
 
-1. **`ON ERROR` — catchable runtime errors.** *DONE (2026-09-01, commit bdc1b44).*
+1. **`ON ERROR` — catchable runtime errors.** *DONE (2026-09-01, commit dc959d8).*
    `on error goto <label>` installs a handler, `on error goto 0` clears it; inside
    it `err()` / `errmsg$()` / `erl()` read the code / message / line, `err_clear()`
    resets them, `resume` retries the failing statement and `resume next` continues
@@ -73,7 +73,7 @@ Each step names its gate (exit criteria) and its cost of deferral. As in phases
    A user-requested addition landed too: **`on error call func`** — on a fault, run
    `function func(code%, msg$)` and continue by its return value (0 resumes next,
    non-zero aborts), a callback form with no label/resume boilerplate (commit
-   8126d31). **Gate met:** `tests/suite/49_on_error` (13 asserts — catch + resume
+   5821c9a). **Gate met:** `tests/suite/49_on_error` (13 asserts — catch + resume
    next, resume retry, `error()`, `err_clear`, an error caught from a called
    function, and the call form) byte-exact green on Windows and Linux;
    `negative/13_resume_no_handler` rejects `resume` with no handler,
@@ -84,7 +84,7 @@ Each step names its gate (exit criteria) and its cost of deferral. As in phases
    resume — a later refinement can lift that.
 
 2. **Execution limits — safe to embed untrusted scripts.** *DONE (2026-09-01,
-   commit 98857df).* Three opt-in ceilings on `TPhosphorEngine`, `0` (the default)
+   commit 732d0e3).* Three opt-in ceilings on `TPhosphorEngine`, `0` (the default)
    meaning unlimited and costing nothing: **MaxSteps** (an instruction budget --
    the answer to an infinite loop), **MaxOutputBytes** (total bytes through
    OnOutput), **TimeoutMs** (a wall-clock ceiling, checked every 4096 steps).

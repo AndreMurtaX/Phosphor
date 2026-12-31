@@ -254,7 +254,7 @@ is now refused.
 
 ## What the judges said, 2026-12-30, arrays of every kind
 
-Two judges on 9e7c60e: the adversary, and one that was guardian and reader. Both found the same
+Two judges on a093f03: the adversary, and one that was guardian and reader. Both found the same
 blocker, by the letter of the list: `swap` of two elements read them again after the second index had
 run, so an index function that changes the other element gave another answer than before. Two majors
 of the same cause: a `swap` of a field with an element could leave the element written when the field's record

@@ -45,7 +45,7 @@ type
     inner activation then overwrote the outer one's cell, and the outer one
     carried on with the inner value -- silently, and only ever wrongly.
 
-    Commit c042d1a found this at the FOR bound ("a FOR loop's upper bound
+    Commit 8d42099 found this at the FOR bound ("a FOR loop's upper bound
     belongs to the activation, not the program") and fixed FOR by hand. The
     other five were the same defect and kept it: `select case n / case g(n)`
     where g re-enters f took the WRONG branch, because the tests for the

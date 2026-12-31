@@ -10,7 +10,7 @@
   round 11 for every Double. This probe holds it to that claim.
 
   THE ORACLE is a verbatim copy of the round-11 code -- RemPio2, the kernel and
-  SinCosD from engine/libs/PhosphorNumLib.pas at commit 2e3f08d, renamed O* --
+  SinCosD from engine/libs/PhosphorNumLib.pas at commit 0eb5aaa, renamed O* --
   so the comparison is against the definition as shipped, not against a value
   anyone chose. It is checked against four values the round-11 test pinned
   from Python's decimal module (tests/suite/104_trig_log_round11.bas), so a

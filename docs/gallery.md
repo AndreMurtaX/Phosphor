@@ -11,10 +11,11 @@ In **Change it**, the first of each list says exactly what to write in place of 
 and works as it stands. The others are for you to find out.
 
 - [Games](#games): [stars](#stars), [cave](#cave), [jewels](#jewels), [garden](#garden),
-  [factory](#factory), [swarm](#swarm), [island](#island), and [sparks](#sparks), which is only to look at
+  [factory](#factory), [swarm](#swarm), [island](#island), [stellartide](#stellartide), and
+  [sparks](#sparks), which is only to look at
 - [Windows](#windows): [gui_demo](#gui_demo), [taskbar](#taskbar), [sales_chart](#sales_chart),
   [contact_manager](#contact_manager)
-- [The console](#the-console): [inventory](#inventory), [interactive](#interactive),
+- [The console](#the-console): [hello](#hello), [inventory](#inventory), [interactive](#interactive),
   [file_report](#file_report), [binary_file](#binary_file), [crt_demo](#crt_demo),
   [crt_dashboard](#crt_dashboard), [crt_keys](#crt_keys)
 
@@ -161,6 +162,26 @@ bit by bit.
    grumpy.
 3. Let somebody else have the lens, by the maps and the text alone.
 
+### stellartide
+
+![Stellar Tide](images/game-stellartide.png)
+
+```
+phosphor examples/stellartide.bas
+```
+
+Shoals of deep space come down in currents, and the ship has a force field that spends energy. What it says
+on the screen is in Portuguese. **Keys**: the arrows, or W A S D; SPACE shoots, SHIFT held is the field, P waits.
+
+**Read it for** three kinds of creature that each move by a formula of their age, pictures that are copies of
+a hidden one, and sounds that come from the side where the thing is.
+
+**Change it**
+
+1. `const KILLS_FOR_CAPSULE = 12` → `const KILLS_FOR_CAPSULE = 4`: a capsule comes much sooner.
+2. `examples/stellartide` has the ship as an SVG, which is text. Paint it another colour.
+3. Make a fourth creature, with a way of its own to come down.
+
 ### sparks
 
 ![Sparks: fireworks, a fire, snow and a fountain](images/game-sparks.png)
@@ -262,6 +283,26 @@ and a test of itself.
 3. Add a field to the company, all the way from the table to the screen.
 
 ## The console
+
+### hello
+
+```
+phosphor examples/hello.bas
+```
+
+```text
+Name: andré murta
+Proper name: André Murta
+```
+
+**Read it for** a name written in five ways, and what an accent asks for: `ucase$` leaves the é as it is, and
+`aucase$` does not.
+
+**Change it**
+
+1. `"andré murta"` → `"josé conceição"`: more accents to try.
+2. Ask for the name with `input`.
+3. Write it backwards.
 
 ### inventory
 

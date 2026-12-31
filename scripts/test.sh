@@ -932,9 +932,10 @@ else echo 'FAIL  S:a diagnostic lost or transcoded a byte'; fi
 # Two locales here for the same reason block S runs two: C is this platform's
 # `chcp 850`, and without it the block cannot fail.
 #
-# NO GOLDEN CAN SEE THIS. Every byte-exact expectation in this tree is ASCII --
-# no file under tests/ or examples/ carries a byte >= 0x80, which is the corpus
-# gap that let the read half sit unnoticed behind the write half.
+# NO GOLDEN CAN SEE THIS. When this was written every byte-exact expectation in the
+# tree was ASCII, which is the corpus gap that let the read half sit unnoticed behind
+# the write half. examples/hello has an accent since 2026-12-31, in what it writes: it
+# reads nothing.
 printf 'input a$\nprintln a$\nend\n' > "$tmpdir/cpin.bas"
 printf 'caf\303\251\n' > "$tmpdir/cpin.in"
 okT=0

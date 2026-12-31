@@ -1,0 +1,10 @@
+What is here and is not of this repository. Both are CC0: public domain, no credit
+asked. It is given all the same.
+
+sons/          7 of "The Essential Retro Video Game Sound Effects Collection
+               [512 sounds]", by Juhani Junkala
+               https://opengameart.org/content/512-sound-effects-8-bit-style
+alien*.png,    from "Alien Set", by The_Scientist___
+splat_*.png    https://opengameart.org/content/alien-set
+
+The three .svg were drawn for the game.

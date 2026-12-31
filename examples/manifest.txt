@@ -13,6 +13,7 @@ crt_dashboard|run
 crt_demo|run
 crt_keys|run
 file_report|run
+hello|run
 gui_demo|compile
 interactive|input
 inventory|run
@@ -23,6 +24,7 @@ jewels|compile
 garden|compile
 factory|compile
 swarm|compile
+stellartide|compile
 sparks|compile
 island|compile
 taskbar|compile

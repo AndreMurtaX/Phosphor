@@ -328,9 +328,9 @@ window; to embed the engine in your own Pascal program, see
   stack and variables in the terminal, the socket protocol an editor attaches to,
   and five things to try with the output each should produce.
 - **[examples/](examples/)** — runnable programs (`crt_demo.bas`, `crt_dashboard.bas`,
-  `inventory.bas`, `gui_demo.bas`, `sales_chart.bas`, `taskbar.bas`, `sparks.bas`, and seven
+  `hello.bas`, `inventory.bas`, `gui_demo.bas`, `sales_chart.bas`, `taskbar.bas`, `sparks.bas`, and eight
   games: `stars.bas` and `cave.bas`, which are small, and `jewels.bas`, `garden.bas`,
-  `factory.bas`, `swarm.bas` and `island.bas`, above, …). The largest is
+  `factory.bas`, `swarm.bas`, `island.bas` and `stellartide.bas`, …). The largest is
   [`contact_manager.bas`](examples/contact_manager.bas): a desktop application for
   suppliers, customers and their contacts, kept in SQLite behind a login with
   hashed passwords, in one file of BASIC — and it tests itself. Its tour, with

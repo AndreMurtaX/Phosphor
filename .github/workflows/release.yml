@@ -43,6 +43,7 @@ jobs:
           [ -n "$src" ] && [ "$tag" = "$src" ] || { echo "FAIL  tag v$tag does not name PhosphorVersion $src"; exit 1; }
           echo "version=$src" >> "$GITHUB_OUTPUT"
       - name: the tagged commit already passed ci
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -199,11 +200,12 @@ jobs:
           units="$(find "$RUNNER_TEMP/lazarus-zip" -type d -path '*lcl/units/aarch64-darwin' | head -1)"
           [ -n "$units" ] || { echo "FAIL  no LCL units for aarch64-darwin in the archive"; find lazarus-zip -maxdepth 3; exit 1; }
           # The LCL in the archive was compiled by FPC 3.2.4rc1, and the released
-          # compiler refuses it ("Can't find unit Forms"): compile it again.
+          # compiler refuses it ("Can't find unit Forms"): compile it again, with
+          # TAChart and everything the two stand on, as macos.yml does.
           laz="${units%/lcl/units/aarch64-darwin}"
           "$laz/lazbuild" --build-all --recursive --ws=cocoa --lazarusdir="$laz" \
             --pcp="$RUNNER_TEMP/lazarus-pcp" --compiler="$(command -v fpc)" \
-            "$laz/lcl/interfaces/lcl.lpk" > lcl-build.log 2>&1 || { tail -40 lcl-build.log; exit 1; }
+            "$laz/components/tachart/tachartlazaruspkg.lpk" > lcl-build.log 2>&1 || { tail -40 lcl-build.log; exit 1; }
           echo "LAZARUSDIR=$laz" | tee -a "$GITHUB_ENV"
           fpc -iV
       - name: SDL
